@@ -5,6 +5,7 @@ import PersonScreen from '@/app/rolodex/[id]';
 import RolodexScreen from '@/app/rolodex/index';
 import { DRAWER_ITEMS } from '@/components/app-drawer';
 import { PeopleList } from '@/components/people-ui';
+import { PersonRow } from '@/components/person-row';
 import type { Contact, ContactFields, ContactNote } from '@/lib/people';
 import { clearPeople, refreshPeople } from '@/lib/people-store';
 import { pushRoute } from '@/lib/push-route';
@@ -97,6 +98,15 @@ describe('The Rolodex: my connections and the people I add, in one list of its o
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/rolodex/[id]', params: { id: 'u-a' } });
     await fireEvent.press(screen.getByRole('button', { name: 'Grandma, Time to catch up' }));
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/rolodex/[id]', params: { id: 'g1' } });
+  });
+
+  it('shows each row’s line without the circles icon', async () => {
+    const svgs = () => (JSON.stringify(screen.toJSON()).match(/RNSVGSvgView/g) ?? []).length;
+    await render(<PersonRow id="g1" name="Grandma Rosa" note="Time to catch up" onPress={() => undefined} />);
+    expect(svgs()).toBe(1); // a circles line keeps its people icon
+    await render(<PersonRow id="g1" name="Grandma Rosa" note="Time to catch up" noteIcon={null} onPress={() => undefined} />);
+    expect(svgs()).toBe(0);
+    expect(screen.getByText('Time to catch up')).toBeTruthy();
   });
 
   it('adds someone who isn’t on Circlo by name, then opens their page', async () => {

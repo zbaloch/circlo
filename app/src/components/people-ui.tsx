@@ -88,6 +88,7 @@ export function PeopleList({ people, today }: { people: Contact[]; today: Date }
             name={c.name}
             handle={c.person?.username}
             note={rowLine(c, today) || (c.person ? undefined : 'Not on Circlo')}
+            noteIcon={null}
             avatarUrl={c.person?.avatarUrl}
             onPress={() => openPerson(c)}
           />

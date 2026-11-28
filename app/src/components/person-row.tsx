@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
-import { Icon } from '@/components/ui/icon';
+import { Icon, type IconName } from '@/components/ui/icon';
 import { ContentText } from '@/components/content-text';
 import { Text } from '@/components/ui/text';
 import { usePalette } from '@/theme/use-palette';
@@ -11,13 +11,15 @@ import { usePalette } from '@/theme/use-palette';
  * One person in a list, X followers-list style: photo, name, @handle and bio, with an optional button on the right.
  * Tapping the row opens their profile; without `onPress` (someone whose profile I can't open yet) it's not a button.
  */
-export function PersonRow({ id, name, handle, bio, note, avatarUrl, onPress, action }: {
+export function PersonRow({ id, name, handle, bio, note, noteIcon = 'people-outline', avatarUrl, onPress, action }: {
   id: string;
   name: string;
   handle?: string;
   bio?: string;
   /** A line of my own about them, such as the circles I put them in (only I see it). */
   note?: string;
+  /** The icon before the note: the people icon for circles (the default), or none (a Rolodex line). */
+  noteIcon?: IconName | null;
   avatarUrl?: string | null;
   onPress?: () => void;
   action?: ReactNode;
@@ -43,7 +45,7 @@ export function PersonRow({ id, name, handle, bio, note, avatarUrl, onPress, act
         {note ? (
           <View className="flex-row items-center gap-1">
             {/* Grey, like the audience under a post: information, not a link. */}
-            <Icon name="people-outline" size={14} color={palette.muted} />
+            {noteIcon ? <Icon name={noteIcon} size={14} color={palette.muted} /> : null}
             <Text numberOfLines={2} className="flex-1 text-sm text-muted dark:text-muted-dark">{note}</Text>
           </View>
         ) : null}
