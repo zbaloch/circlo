@@ -72,6 +72,11 @@ circlo:
     # The web app (linked from the emails) and this server's public address (for their unsubscribe link).
     web-base: ${CIRCLO_WEB_BASE:https://app.hellocirclo.com}
     api-base: ${CIRCLO_API_BASE:https://api.hellocirclo.com}
+  # Anonymous usage counts in NeatStats (UsageCounter): a path like /ios/posts/created and a time, nothing about anyone.
+  # Off unless the key and site are set; production only.
+  usage:
+    neatstats-key: ${CIRCLO_NEATSTATS_KEY:}
+    neatstats-site: ${CIRCLO_NEATSTATS_SITE:}
   # Reading (web feeds): each followed feed is checked this often, once for everyone who follows it.
   reading:
     check-every: ${CIRCLO_READING_CHECK_EVERY:30m}

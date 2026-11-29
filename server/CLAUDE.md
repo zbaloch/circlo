@@ -26,6 +26,9 @@
   (random port, Flyway clean+migrate per class, generated JWT key); `TestUser` signs up through the real code flow.
 - Boot 4 module names: `spring-boot-starter-webmvc`, `spring-boot-starter-flyway` (without it migrations don't run),
   `spring-boot-starter-webmvc-test`. Jackson 3. Error responses are `{"error": code}` plus fixed details only.
+- Usage counts (`usage.*`, owner request 2026-11-29): a successful call to a route in `UsageActions.ROUTES` is sent to
+  NeatStats as a path like `/ios/posts/created` and a time; never ids, IPs, user agents or content. Add only actions
+  people take, not reads or polling, and keep `UsageCountsIT` passing. Tests never reach the real NeatStats.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.
