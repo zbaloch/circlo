@@ -16,7 +16,7 @@ lose) and makes the web app possible.
 | Phone numbers, contacts, address book uploads | There are no such fields, and the app never asks for contacts. |
 | IP addresses | Not stored or logged anywhere. Tomcat's access log is off. The login rate limiter keeps a salted hash (random salt per server start) in memory for one minute, then forgets it. |
 | Location, device model, OS, language, time zone | The app doesn't ask for them. Photo/video metadata (GPS, camera) is removed on the device before upload. |
-| Analytics, crash reports, ads, install attribution | No analytics, crash-reporting or ad SDKs. Android: install-referrer and advertising-ID permissions are stripped from the build. iOS: the privacy manifest declares no tracking. |
+| Analytics, crash reports, ads, install attribution | No analytics, crash-reporting or ad SDKs. Android: install-referrer and advertising-ID permissions are stripped from the build. iOS: the privacy manifest declares no tracking. The server counts a short list of actions anonymously (see NeatStats below). |
 | "Last seen", online status | Nothing records when someone was last active. Read state in chats is a message number, not a time. |
 | Passwords | Only an Argon2id hash is stored; the password itself is never stored or logged. |
 | Request bodies, codes | Never logged (`NoPayloadLoggingIT`). |
@@ -64,6 +64,15 @@ a link to your account) and your reports lose their link to you.
 - **The sites you follow in Feeds** (YouTube included) see one Circlo server fetching their feed, their logo and the pictures in
   their articles, never who follows or reads them. When you tap through to the original you're on their site, so they see your IP address and their own cookies apply, as with any link. When you play a podcast episode, your phone streams it from the podcast's own server, which sees your IP address as with any podcast app (so creators' download counts stay right). Where you stopped in each episode is kept only on your phone and forgotten when you sign out. Links
   lose their tracking parameters first.
+- **NeatStats** (Neatnik LLC, Finland) gets anonymous usage counts from the server (`usage.UsageCounter`, owner
+  request 2026-11-29): for each successful action in `usage.UsageActions` (account created, signed in or deleted, app
+  opened, post, reply, like, message, invite used, friend request and connection, circle, profile edit, Rolodex
+  entry or note, to-do or list, feed followed or article read, report, block), a path like `/ios/posts/created` and
+  the time. Nothing else: no account, device or post ids, no IP, user agent or content, so NeatStats can't tell
+  people apart or link two counts. Counts wait in memory up to a minute and are dropped if NeatStats is down. Off
+  unless `CIRCLO_NEATSTATS_KEY` and `CIRCLO_NEATSTATS_SITE` are set. The website (www.hellocirclo.com, not the
+  web app) also counts page views with NeatStats' script: page path and referrer; NeatStats uses the visitor's IP
+  only for a city and doesn't store it.
 - **The hosting provider and the storage (S3) provider** see IP addresses of connections at the network level, and
   hold the stored data. Our code doesn't record IPs, but their logs might (see the deployment rules below).
 
@@ -75,7 +84,8 @@ These keep the rules true outside our code:
    or CDN, or at least drop the client IP and request line (e.g. nginx `access_log off;`).
 2. **No storage access logs**: don't enable S3 server-access logging, CloudTrail data events or MinIO audit logs on
    the media bucket.
-3. **No APM or analytics agents** on the server or the web app (they capture IPs and request data by default).
+3. **No APM or analytics agents** on the server or the web app (they capture IPs and request data by default). The
+   NeatStats usage counts are sent by our own code with only a path and a time.
 4. **Encryption at rest for the database, its backups and the bucket** (the provider's disk/volume encryption and
    S3 server-side encryption), and restricted access to all three: they now hold content as written.
 5. Keep the server's secrets (JWT key, SMTP credentials, bucket keys) in a secret store, separate from backups.
