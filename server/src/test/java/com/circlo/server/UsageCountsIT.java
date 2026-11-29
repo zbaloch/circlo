@@ -20,8 +20,8 @@ import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * Anonymous usage counts (owner request 2026-11-29): the server tells NeatStats when someone did one of a short list of
- * things (posted, replied, opened the app, ...), as a path like /posts/created, a time and a fixed user agent for the
- * platform. Never who, nothing from the request, no ids, no IP or real user agent; only successful actions; reads and background polling aren't counted.
+ * things (posted, replied, opened the app, ...), as a path like /ios/posts/created, a time and a fixed user agent for
+ * the platform. Never who, nothing from the request, no ids, no IP or real user agent; only successful actions; reads and background polling aren't counted.
  * Here a fake NeatStats on localhost receives them.
  */
 class UsageCountsIT extends IntegrationTest {
@@ -105,9 +105,9 @@ class UsageCountsIT extends IntegrationTest {
         // The platform is a fixed user agent, never the request's own (this client sends Java's); account actions have none.
         assertThat(views).extracting(v -> v.get("path") + " " + v.get("user_agent")).containsExactly(
                 "/account/created null", "/account/created null",
-                "/app/opened " + ios, "/app/opened " + web,
-                "/friends/invite-used " + web, "/friends/requested " + web, "/friends/connected " + ios,
-                "/posts/created " + ios, "/posts/replied " + web, "/posts/liked " + web);
+                "/ios/app/opened " + ios, "/web/app/opened " + web,
+                "/web/friends/invite-used " + web, "/web/friends/requested " + web, "/ios/friends/connected " + ios,
+                "/ios/posts/created " + ios, "/web/posts/replied " + web, "/web/posts/liked " + web);
         // Only those and when: no IP, referrer, country or anything else.
         assertThat(views).allSatisfy(v -> {
             assertThat(v.keySet()).isSubsetOf("path", "time", "user_agent");
@@ -151,7 +151,7 @@ class UsageCountsIT extends IntegrationTest {
         TestUser dana = user("us_dana");
         dana.post("hello", "everyone", List.of());
         List<Map<String, Object>> views = views();
-        assertThat(views).extracting(v -> v.get("path")).containsExactly("/account/created", "/posts/created");
+        assertThat(views).extracting(v -> v.get("path")).containsExactly("/account/created", "/unknown/posts/created");
         assertThat(views).allSatisfy(v -> assertThat(v).doesNotContainKey("user_agent"));
     }
 

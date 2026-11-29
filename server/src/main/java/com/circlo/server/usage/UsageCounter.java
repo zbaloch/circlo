@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Counts what people do in Circlo, anonymously, in NeatStats (owner request 2026-11-29): each counted action
- * ({@link UsageActions}) becomes a "view" of a path like {@code /posts/created}, with the time it happened and a fixed
+ * ({@link UsageActions}) becomes a "view" of a path like {@code /ios/posts/created}, with the time it happened and a fixed
  * user agent naming the platform ({@link #USER_AGENTS}), and nothing else: no account, device or post ids, no IP, real
  * user agent or content. NeatStats can't tell people apart.
  *
@@ -92,6 +92,18 @@ public class UsageCounter {
             "android", "Mozilla/5.0 (Linux; Android) Circlo Android app",
             "web", "Mozilla/5.0 (Web) Circlo web app");
 
+    /**
+     * NeatStats' path for a count: the platform first for signed-in actions ("unknown" if the app never said which
+     * kind it is), none for account actions, which happen signed out or as the device goes away.
+     */
+    static String path(String action, UUID device, Map<UUID, String> kinds) {
+        if (device == null || action.startsWith("account/")) {
+            return "/" + action;
+        }
+        String kind = kinds.get(device);
+        return "/" + (kind == null ? "unknown" : kind) + "/" + action;
+    }
+
     /** The fixed user agent for a count's platform, or null: signed out, account actions, or an app that never said. */
     static String userAgent(String action, UUID device, Map<UUID, String> kinds) {
         if (device == null || action.startsWith("account/")) {
@@ -138,7 +150,8 @@ public class UsageCounter {
             for (int i = 0; i < batch.size(); i++) {
                 Count c = batch.get(i);
                 // Only UsageActions' fixed names and USER_AGENTS: nothing to escape.
-                json.append(i == 0 ? "" : ",").append("{\"path\":\"/").append(c.action()).append("\",\"time\":").append(c.time());
+                json.append(i == 0 ? "" : ",").append("{\"path\":\"").append(path(c.action(), c.device(), known))
+                        .append("\",\"time\":").append(c.time());
                 String ua = userAgent(c.action(), c.device(), known);
                 if (ua != null) {
                     json.append(",\"user_agent\":\"").append(ua).append('"');

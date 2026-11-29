@@ -67,7 +67,7 @@ a link to your account) and your reports lose their link to you.
 - **NeatStats** (Neatnik LLC, Finland) gets anonymous usage counts from the server (`usage.UsageCounter`, owner
   request 2026-11-29): for each successful action in `usage.UsageActions` (account created, signed in or deleted, app
   opened, post, reply, like, message, invite used, friend request and connection, circle, profile edit, Rolodex
-  entry or note, to-do or list, feed followed or article read, report, block), a path like `/posts/created`, the
+  entry or note, to-do or list, feed followed or article read, report, block), a path like `/ios/posts/created`, the
   time, and for signed-in actions a fixed user agent naming only the platform (iOS app, Android app or web app; the
   same for everyone, no versions or real browser details). Nothing else: no account, device or post ids, no IP, real user agent or content, so NeatStats can't tell
   people apart or link two counts. Counts wait in memory up to a minute and are dropped if NeatStats is down. Off

@@ -44,6 +44,11 @@ class UsageCounterTest {
         assertThat(UsageCounter.userAgent("posts/created", old, kinds)).isNull();
         assertThat(UsageCounter.userAgent("account/deleted", ios, kinds)).isNull();
         assertThat(UsageCounter.userAgent("account/created", null, kinds)).isNull();
+        assertThat(UsageCounter.path("posts/created", ios, kinds)).isEqualTo("/ios/posts/created");
+        assertThat(UsageCounter.path("posts/created", web, kinds)).isEqualTo("/web/posts/created");
+        assertThat(UsageCounter.path("posts/created", old, kinds)).isEqualTo("/unknown/posts/created");
+        assertThat(UsageCounter.path("account/deleted", ios, kinds)).isEqualTo("/account/deleted");
+        assertThat(UsageCounter.path("account/created", null, kinds)).isEqualTo("/account/created");
         // Hand-written JSON: nothing in them may need escaping.
         assertThat(UsageCounter.USER_AGENTS.values()).allSatisfy(ua -> assertThat(ua).doesNotContain("\"", "\\"));
     }
