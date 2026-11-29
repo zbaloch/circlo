@@ -29,8 +29,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Counts what people do in Circlo, anonymously, in NeatStats (owner request 2026-11-29): each counted action
- * ({@link UsageActions}) becomes a "view" of a path like {@code /ios/posts/created}, with the time it happened and
- * nothing else: no account, device or post ids, no IP, user agent or content. NeatStats can't tell people apart.
+ * ({@link UsageActions}) becomes a "view" of a path like {@code /posts/created}, with the time it happened and a fixed
+ * user agent naming the platform ({@link #USER_AGENTS}), and nothing else: no account, device or post ids, no IP, real
+ * user agent or content. NeatStats can't tell people apart.
  *
  * <p>Counts wait in memory (at most {@link #MAX_QUEUED}, with the device id only so the platform can be looked up) and
  * go out once a minute in batches of up to 1,000. If NeatStats can't be reached they're dropped: nothing is retried,
@@ -82,15 +83,22 @@ public class UsageCounter {
     }
 
     /**
-     * NeatStats' path for a count: the platform first for signed-in actions ("unknown" if the app never said which
-     * kind it is), none for account actions, which happen signed out or as the device goes away.
+     * Fixed user agents, one per kind of app, so NeatStats' Platforms chart shows iOS, Android and the web app. Made
+     * up by us and the same for everyone: no versions, models or real browser details (owner decision 2026-11-29).
+     * NeatStats doesn't document its parser; adjust these if a platform shows up as unknown there.
      */
-    static String path(String action, UUID device, Map<UUID, String> kinds) {
+    static final Map<String, String> USER_AGENTS = Map.of(
+            "ios", "Mozilla/5.0 (iPhone; CPU iPhone OS like Mac OS X) Circlo iOS app",
+            "android", "Mozilla/5.0 (Linux; Android) Circlo Android app",
+            "web", "Mozilla/5.0 (Web) Circlo web app");
+
+    /** The fixed user agent for a count's platform, or null: signed out, account actions, or an app that never said. */
+    static String userAgent(String action, UUID device, Map<UUID, String> kinds) {
         if (device == null || action.startsWith("account/")) {
-            return "/" + action;
+            return null;
         }
         String kind = kinds.get(device);
-        return "/" + (kind == null ? "unknown" : kind) + "/" + action;
+        return kind == null ? null : USER_AGENTS.get(kind);
     }
 
     @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
@@ -129,9 +137,13 @@ public class UsageCounter {
             Map<UUID, String> known = devices.isEmpty() ? Map.of() : kinds.apply(devices);
             for (int i = 0; i < batch.size(); i++) {
                 Count c = batch.get(i);
-                // Paths are built only from UsageActions' fixed names and the device kind enum: nothing to escape.
-                json.append(i == 0 ? "" : ",").append("{\"path\":\"").append(path(c.action(), c.device(), known))
-                        .append("\",\"time\":").append(c.time()).append('}');
+                // Only UsageActions' fixed names and USER_AGENTS: nothing to escape.
+                json.append(i == 0 ? "" : ",").append("{\"path\":\"/").append(c.action()).append("\",\"time\":").append(c.time());
+                String ua = userAgent(c.action(), c.device(), known);
+                if (ua != null) {
+                    json.append(",\"user_agent\":\"").append(ua).append('"');
+                }
+                json.append('}');
             }
             json.append("]}");
             String site = URLEncoder.encode(props.neatstatsSite(), StandardCharsets.UTF_8);

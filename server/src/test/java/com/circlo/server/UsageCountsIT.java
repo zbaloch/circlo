@@ -20,8 +20,8 @@ import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * Anonymous usage counts (owner request 2026-11-29): the server tells NeatStats when someone did one of a short list of
- * things (posted, replied, opened the app, ...), as a path like /ios/posts/created and a time. Never who, nothing
- * from the request, no ids, no IP or user agent; only successful actions; reads and background polling aren't counted.
+ * things (posted, replied, opened the app, ...), as a path like /posts/created, a time and a fixed user agent for the
+ * platform. Never who, nothing from the request, no ids, no IP or real user agent; only successful actions; reads and background polling aren't counted.
  * Here a fake NeatStats on localhost receives them.
  */
 class UsageCountsIT extends IntegrationTest {
@@ -100,14 +100,17 @@ class UsageCountsIT extends IntegrationTest {
         assertThat(bilal.status("PUT", "/v1/posts/" + post + "/like", null)).isIn(200, 204);
 
         List<Map<String, Object>> views = views();
-        assertThat(views).extracting(v -> v.get("path")).containsExactly(
-                "/account/created", "/account/created",
-                "/ios/app/opened", "/web/app/opened",
-                "/web/friends/invite-used", "/web/friends/requested", "/ios/friends/connected",
-                "/ios/posts/created", "/web/posts/replied", "/web/posts/liked");
-        // Only the path and when: no IP, user agent, referrer, country or anything else.
+        String ios = "Mozilla/5.0 (iPhone; CPU iPhone OS like Mac OS X) Circlo iOS app";
+        String web = "Mozilla/5.0 (Web) Circlo web app";
+        // The platform is a fixed user agent, never the request's own (this client sends Java's); account actions have none.
+        assertThat(views).extracting(v -> v.get("path") + " " + v.get("user_agent")).containsExactly(
+                "/account/created null", "/account/created null",
+                "/app/opened " + ios, "/app/opened " + web,
+                "/friends/invite-used " + web, "/friends/requested " + web, "/friends/connected " + ios,
+                "/posts/created " + ios, "/posts/replied " + web, "/posts/liked " + web);
+        // Only those and when: no IP, referrer, country or anything else.
         assertThat(views).allSatisfy(v -> {
-            assertThat(v).containsOnlyKeys("path", "time");
+            assertThat(v.keySet()).isSubsetOf("path", "time", "user_agent");
             assertThat(((Number) v.get("time")).longValue()).isCloseTo(System.currentTimeMillis() / 1000, org.assertj.core.data.Offset.offset(120L));
         });
 
@@ -147,7 +150,9 @@ class UsageCountsIT extends IntegrationTest {
     void appsThatNeverSaidWhichKindAreCountedWithoutAPlatform() throws Exception {
         TestUser dana = user("us_dana");
         dana.post("hello", "everyone", List.of());
-        assertThat(paths()).containsExactly("/account/created", "/unknown/posts/created");
+        List<Map<String, Object>> views = views();
+        assertThat(views).extracting(v -> v.get("path")).containsExactly("/account/created", "/posts/created");
+        assertThat(views).allSatisfy(v -> assertThat(v).doesNotContainKey("user_agent"));
     }
 
     @Autowired
