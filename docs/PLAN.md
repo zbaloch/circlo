@@ -196,8 +196,10 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
     are free for non-commercial use; the day Circlo takes money (a paid plan or ads) they need a TMDB commercial
     licence (about $149/month reported), an IGDB partnership (price on request) and MetaBrainz support (pay what
     you can), or that kind goes back to add-by-name. Open Library stays free (cache, register the app). Settings →
-    About credits each source; TMDB's notice ("This product uses the TMDB API but is not endorsed or certified by
-    TMDB") is required.
+    About credits each source, with TMDB's logo (smaller than Circlo's own marks) and its required notice: "This
+    application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB." TMDB's
+    terms also limit caching its content to 6 months: Shelf keeps a person's own entries (title, year) as their
+    data and only the cover's address, never the image.
 - **Server** (`shelf` package, **V43**): `shelf_items` (my items: kind, state, title, byline, year, source,
   source_id, cover_url, created_at, updated_at; one item per catalogue entry per person) and `post_shelf` (what a
   post is about, as it was posted: kind, state, title, byline, year, cover_url, and the item it came from, which
