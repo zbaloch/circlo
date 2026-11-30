@@ -23,6 +23,14 @@ export default function AboutScreen() {
         <LinkRow title="Child safety standards" url={LINKS.childSafety} />
         <LinkRow title="Help and support" url={LINKS.support} />
       </Section>
+      {/* Shelf's catalogues ask to be credited; TMDB requires this notice. */}
+      <Section title="Shelf">
+        <Text className="px-4 pb-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">
+          Books from Open Library, films and series from TMDB, albums from MusicBrainz and the Cover Art Archive, games
+          from IGDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Covers belong to their
+          owners.
+        </Text>
+      </Section>
       {version ? (
         <Section>
           <Row title="Version">

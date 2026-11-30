@@ -119,6 +119,7 @@ function Navigator() {
         <Stack.Screen name="feeds/add" options={page('Add a source')} />
         <Stack.Screen name="feeds/sources" options={page('Sources')} />
         <Stack.Screen name="feeds/[id]" options={page('Feeds')} />
+        <Stack.Screen name="shelf/index" options={page('Shelf')} />
         <Stack.Screen name="todos/index" options={page('Todos')} />
         <Stack.Screen name="todos/[id]" options={page('To-do')} />
         <Stack.Screen name="rolodex/index" options={page(ROLODEX)} />

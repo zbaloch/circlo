@@ -9,6 +9,9 @@
   another user can fetch. The one exception is `social.CircleMates` (owner decision 2026-11-20): people in a circle
   with `members_visible` on see each other on the owner's profile, as one list sorted by name with no circle id,
   name or grouping, minus people with `show_in_circles` off and blocks; they may send each other friend requests.
+  Shelf (`shelf.*`, owner 2026-11-30): my items are returned only to me; anyone else's Shelf is built from the
+  posts about it they may see (`PostAccess.VISIBLE`), never from `shelf_items`. Catalogues are asked only by the
+  server; only cover addresses that came from a catalogue answer are ever signed.
   Responses about other people use `People.Person` (name, username, photo), never their email. The only signed-out
   read of a person is `GET /v1/invites/{token}/card` (name and photo of a current link's owner, for link previews).
   `GET /v1/admin/growth` (admins by email, `growth.Admins`) returns counts only, never about one person.

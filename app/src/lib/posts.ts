@@ -9,10 +9,12 @@ import { loadAddressBook, type AddressBook, type Audience } from './addressbook'
 import { apiAudience, fromApiAudience, validAudience } from './circles';
 import type { StoredAccount } from './keystore';
 import { discardPicked, discardPrepared, prepare, upload, type Attachment, type PickedMedia, type PreparedItem } from './media';
+import { cardFrom, postShelfBody, type ShelfCard, type ShelfPick, type ShelfState } from './shelf';
 
 export const MAX_POST_CHARS = 1500;
 
-export type Draft = { text: string; audience: Audience; media: PickedMedia[] };
+/** `shelf`: what the post is about (a Shelf item, in a state), if anything. */
+export type Draft = { text: string; audience: Audience; media: PickedMedia[]; shelf?: { pick: ShelfPick; state: ShelfState } | null };
 
 export type FeedPost = {
   postId: string;
@@ -29,6 +31,8 @@ export type FeedPost = {
   replyCount: number;
   likeCount: number;
   likedByMe: boolean;
+  /** What the post is about (a Shelf item as posted), if anything. */
+  shelf?: ShelfCard | null;
 };
 
 type PostRow = components['schemas']['Post'];
@@ -50,6 +54,7 @@ export function fromRow(row: PostRow, myId: string): FeedPost {
     replyCount: row.replyCount,
     likeCount: row.likeCount,
     likedByMe: row.likedByMe,
+    shelf: row.shelf ? cardFrom(row.shelf) : null,
   };
 }
 
@@ -58,7 +63,7 @@ export function validateDraft(d: Draft, book: Pick<AddressBook, 'circleDefs'>): 
   const chars = [...d.text.trim()].length;
   const images = d.media.filter((m) => m.type === 'image').length;
   const videos = d.media.filter((m) => m.type === 'video').length;
-  if (chars === 0 && d.media.length === 0) return 'Write something or add a photo or video.';
+  if (chars === 0 && d.media.length === 0 && !d.shelf) return 'Write something or add a photo or video.';
   if (chars > MAX_POST_CHARS) return `Posts can be up to ${MAX_POST_CHARS} characters.`;
   if (videos > 1 || (videos === 1 && images > 0)) return 'Add up to 4 photos or 1 video.';
   if (images > 4) return 'Add up to 4 photos or 1 video.';
@@ -74,7 +79,8 @@ export async function publishPost(account: StoredAccount, draft: Draft, onProgre
   try {
     for (const m of draft.media) prepared.push(await prepare(m));
     const media = await upload(prepared, (f) => onProgress?.(f * 0.95));
-    const row = ok(await api.POST('/v1/posts', { body: { text: draft.text.trim(), audience: apiAudience(draft.audience), media } }));
+    const shelf = draft.shelf ? postShelfBody(draft.shelf.pick, draft.shelf.state) : undefined;
+    const row = ok(await api.POST('/v1/posts', { body: { text: draft.text.trim(), audience: apiAudience(draft.audience), media, shelf } }));
     onProgress?.(1);
     discardPicked(draft.media); // kept until success so a failed upload can be retried
     return fromRow(row, account.userId);

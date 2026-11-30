@@ -7,12 +7,14 @@ import { usePostActions } from "@/components/post-actions";
 import { PostCard } from "@/components/post-card";
 import { emptyFilterText, filterValue, PostFilterBar, postFilterOptions } from "@/components/post-filter-bar";
 import { ReplyCard } from "@/components/reply-card";
+import { ShelfHeading, ShelfRow } from "@/components/shelf-ui";
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { loadAddressBook, type AddressBook } from "@/lib/addressbook";
 import { openViewer, photoAttachment, putPosts, useFeed } from "@/lib/feed-store";
 import type { StoredAccount } from "@/lib/keystore";
 import { fetchAuthorPosts, type FeedPost } from "@/lib/posts";
+import { fetchShelf, shelfSections, type ShelfEntry } from "@/lib/shelf";
 import { fetchUserReplies, type UserReply } from "@/lib/thread";
 import { useNow } from "@/lib/use-now";
 import { postsForTab, profileTabs, type ProfileTab } from "@/lib/view-logic";
@@ -21,6 +23,7 @@ import { ContentText } from "@/components/content-text";
 const TAB_LABEL: Record<ProfileTab, string> = {
   posts: "Posts",
   replies: "Replies",
+  shelf: "Shelf",
   media: "Media",
   likes: "Likes",
 };
@@ -74,6 +77,8 @@ export function ProfileFeed({
   const loadId = useRef(0);
   const [replies, setReplies] = useState<UserReply[] | null>(null);
   const [repliesMore, setRepliesMore] = useState(true);
+  // Shelf: all of mine on my own profile; on theirs, what their posts I can see are about.
+  const [shelf, setShelf] = useState<ShelfEntry[] | null>(null);
   const now = useNow();
 
   const loadReplies = useCallback(() => {
@@ -84,6 +89,10 @@ export function ProfileFeed({
       },
       () => setReplies([]),
     );
+  }, [account, userId]);
+
+  const loadShelf = useCallback(() => {
+    fetchShelf(account, userId).then(setShelf, () => setShelf([]));
   }, [account, userId]);
 
   const load = useCallback(() => {
@@ -106,7 +115,8 @@ export function ProfileFeed({
   useFocusEffect(
     useCallback(() => {
       if (tab === "replies") loadReplies();
-    }, [tab, loadReplies]),
+      if (tab === "shelf") loadShelf();
+    }, [tab, loadReplies, loadShelf]),
   );
   const actionsFor = usePostActions(account, book, { onChange: load });
 
@@ -143,12 +153,17 @@ export function ProfileFeed({
   const live = (authored ?? []).map(
     (p) => timeline.posts.find((t) => t.postId === p.postId) ?? p,
   );
-  type Row = { key: string; post?: FeedPost; reply?: UserReply };
+  type Row = { key: string; post?: FeedPost; reply?: UserReply; heading?: string; entry?: ShelfEntry };
   const data: Row[] =
-    tab === "replies"
+    tab === "shelf"
+      ? shelfSections(shelf ?? []).flatMap((s) => [
+          { key: `h-${s.state}`, heading: s.title },
+          ...s.entries.map((e) => ({ key: e.itemId ?? e.postId ?? e.title, entry: e })),
+        ])
+      : tab === "replies"
       ? (replies ?? []).map((r) => ({ key: r.reply.replyId, reply: r }))
       : postsForTab(tab, live, timeline.posts).map((p) => ({ key: p.postId, post: p }));
-  const waiting = tab === "replies" ? replies === null : authored === null;
+  const waiting = tab === "shelf" ? shelf === null : tab === "replies" ? replies === null : authored === null;
 
   return (
     <>
@@ -156,7 +171,7 @@ export function ProfileFeed({
         className="flex-1 bg-surface dark:bg-surface-dark"
         data={data}
         keyExtractor={(r) => r.key}
-        onEndReached={tab === "likes" ? undefined : more}
+        onEndReached={tab === "likes" || tab === "shelf" ? undefined : more}
         onEndReachedThreshold={0.5}
         ListHeaderComponent={
           <View>
@@ -214,6 +229,7 @@ export function ProfileFeed({
                   onPress={() => {
                     setTab(t);
                     if (t === "replies" && replies === null) loadReplies();
+                    if (t === "shelf" && shelf === null) loadShelf();
                   }}
                   className="flex-1 items-center pt-3"
                 >
@@ -252,6 +268,10 @@ export function ProfileFeed({
             <Text className="px-6 py-10 text-center text-muted dark:text-muted-dark">
               {emptyFilterText(filterOption, tab === "media") && (tab === "posts" || tab === "media")
                 ? emptyFilterText(filterOption, tab === "media")
+                : tab === "shelf"
+                ? own
+                  ? "Add what you’re reading, watching, listening to and playing from Shelf in the menu."
+                  : "Nothing on their Shelf that’s shared with you yet."
                 : tab === "likes"
                 ? "Posts you like appear here."
                 : tab === "replies"
@@ -266,7 +286,19 @@ export function ProfileFeed({
           loadingMore ? <Spinner className="py-6" /> : undefined
         }
         renderItem={({ item }) =>
-          item.reply ? (
+          item.heading ? (
+            <ShelfHeading title={item.heading} />
+          ) : item.entry ? (
+            <ShelfRow
+              entry={item.entry}
+              own={own}
+              onPress={(() => {
+                const postId = item.entry?.postId;
+                if (postId) return () => router.push(`/post/${postId}`);
+                return own ? () => router.push("/shelf") : undefined;
+              })()}
+            />
+          ) : item.reply ? (
             <ReplyCard item={item.reply} now={now} />
           ) : item.post ? (
             <PostCard post={item.post} {...actionsFor.cardProps(item.post)} hideYou={own} />

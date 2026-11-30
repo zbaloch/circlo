@@ -1,0 +1,107 @@
+import {
+  bylineLine,
+  cardFrom,
+  coverUri,
+  parseComposeShelf,
+  pickFromEntry,
+  postShelfBody,
+  shelfSections,
+  stateChoices,
+  stateWords,
+  type ShelfEntry,
+} from '@/lib/shelf';
+
+jest.mock('@/api/client', () => ({ api: {}, ok: jest.fn(), API_URL: 'http://api.test' }));
+
+const entry = (title: string, kind: ShelfEntry['kind'], state: ShelfEntry['state'], extra: Partial<ShelfEntry> = {}): ShelfEntry => ({
+  kind,
+  state,
+  title,
+  byline: null,
+  year: null,
+  cover: null,
+  postId: null,
+  updatedAtMs: 0,
+  ...extra,
+});
+
+describe('Shelf words', () => {
+  it('says each state the way its kind does', () => {
+    expect(stateWords('book', 'now')).toBe('Reading');
+    expect(stateWords('book', 'finished')).toBe('Finished reading');
+    expect(stateWords('film', 'want')).toBe('Want to watch');
+    expect(stateWords('series', 'finished')).toBe('Watched');
+    expect(stateWords('music', 'now')).toBe('Listening to');
+    expect(stateWords('game', 'finished')).toBe('Played');
+    expect(stateChoices('game').map((c) => c.label)).toEqual(['Want to play', 'Playing', 'Played']);
+  });
+
+  it('joins byline and year, leaving out what is missing', () => {
+    expect(bylineLine({ byline: 'Andy Weir', year: 2021 })).toBe('Andy Weir · 2021');
+    expect(bylineLine({ byline: null, year: 2026 })).toBe('2026');
+    expect(bylineLine({})).toBe('');
+  });
+});
+
+describe('Shelf sections', () => {
+  const all = [
+    entry('Dune', 'book', 'want'),
+    entry('Elden Ring', 'game', 'now'),
+    entry('Slow Horses', 'series', 'now'),
+    entry('Abbey Road', 'music', 'finished'),
+    entry('Arrival', 'film', 'finished'),
+  ];
+
+  it('goes Now, Want to, Finished, keeping the server’s order and leaving out empty ones', () => {
+    expect(shelfSections(all).map((s) => [s.title, s.entries.map((e) => e.title)])).toEqual([
+      ['Now', ['Elden Ring', 'Slow Horses']],
+      ['Want to', ['Dune']],
+      ['Finished', ['Abbey Road', 'Arrival']],
+    ]);
+  });
+
+  it('filters by kind, with films and series together', () => {
+    expect(shelfSections(all, 'screen').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Slow Horses', 'Arrival']);
+    expect(shelfSections(all, 'books').map((s) => s.title)).toEqual(['Want to']);
+    expect(shelfSections(all, 'games').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Elden Ring']);
+  });
+});
+
+describe('Shelf and the server', () => {
+  it('puts the API address in front of signed covers', () => {
+    expect(coverUri('/v1/reading/image?u=abc&e=1&s=x', 'http://api.test/')).toBe('http://api.test/v1/reading/image?u=abc&e=1&s=x');
+    expect(coverUri(null)).toBeNull();
+    expect(cardFrom({ kind: 'book', state: 'now', title: 'Dune', cover: '/v1/reading/image?u=a' }, 'http://api.test')).toEqual({
+      kind: 'book',
+      state: 'now',
+      title: 'Dune',
+      byline: null,
+      year: null,
+      cover: 'http://api.test/v1/reading/image?u=a',
+    });
+  });
+
+  it('posts about my item by its id, and about anything else by what was picked', () => {
+    expect(postShelfBody({ kind: 'book', title: 'Dune', itemId: 'i1', byline: 'Frank Herbert' }, 'finished')).toEqual({ itemId: 'i1', state: 'finished' });
+    expect(postShelfBody({ kind: 'book', title: 'Project Hail Mary', source: 'openlibrary', sourceId: 'OL1W', byline: 'Andy Weir', year: 2021 }, 'now'))
+      .toEqual({ kind: 'book', state: 'now', title: 'Project Hail Mary', source: 'openlibrary', sourceId: 'OL1W', byline: 'Andy Weir', year: 2021 });
+    expect(postShelfBody({ kind: 'game', title: 'Typed', byline: null, year: null }, 'want')).toEqual({ kind: 'game', state: 'want', title: 'Typed' });
+    expect(pickFromEntry(entry('Dune', 'book', 'want', { itemId: 'i1', byline: 'Frank Herbert' }))).toEqual({
+      kind: 'book',
+      title: 'Dune',
+      itemId: 'i1',
+      byline: 'Frank Herbert',
+      year: null,
+      cover: null,
+    });
+  });
+
+  it('reads what the Shelf page hands the composer, ignoring anything malformed', () => {
+    const handed = { pick: { kind: 'book', title: 'Dune', itemId: 'i1' }, state: 'now' };
+    expect(parseComposeShelf(JSON.stringify(handed))).toEqual(handed);
+    expect(parseComposeShelf(undefined)).toBeNull();
+    expect(parseComposeShelf('{not json')).toBeNull();
+    expect(parseComposeShelf(JSON.stringify({ pick: { kind: 'podcast', title: 'x' }, state: 'now' }))).toBeNull();
+    expect(parseComposeShelf(JSON.stringify({ pick: { kind: 'book', title: 'x' }, state: 'later' }))).toBeNull();
+  });
+});

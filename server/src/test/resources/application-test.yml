@@ -5,6 +5,11 @@ spring:
     import: optional:file:./.env[.properties]
   datasource:
     url: ${CIRCLO_TEST_DB_URL:jdbc:mariadb://localhost:3306/circlo_test}
+    # Test classes with their own settings each keep a Spring context (and its pool) alive: small pools that let idle
+    # connections go keep them all under MariaDB's connection limit (151 by default).
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 1
   flyway:
     clean-disabled: false
     # Every test class cleans and re-migrates, so a stale test database must not stop the context from starting.

@@ -18,6 +18,8 @@ type Item = { label: string; icon: IconName; href: Href; dot?: 'reading' };
 
 export const DRAWER_ITEMS: Item[] = [
   { label: 'Profile', icon: 'person-outline', href: '/profile' },
+  // Shelf (owner 2026-11-30): what I'm reading, watching, listening to and playing. Mine; friends see what I post about.
+  { label: 'Shelf', icon: 'library', href: '/shelf' },
   // The personal tools (2.0), people first (owner 2026-11-28): Rolodex, Todos, Feeds.
   // Rolodex: my personal CRM, people on Circlo and not, birthdays and catch-ups. No dot (reminders come on the phone).
   { label: ROLODEX, icon: 'book-user', href: '/rolodex' },

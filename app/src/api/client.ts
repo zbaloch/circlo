@@ -60,7 +60,21 @@ const auth: Middleware = {
   },
 };
 
+/**
+ * What this app understands, on every call (a fixed list, the same for every copy of this version): the server keeps
+ * older apps working by, for example, putting a Shelf post's line into its text for apps that don't say "shelf".
+ */
+export const CLIENT_FEATURES = 'shelf';
+
+const features: Middleware = {
+  onRequest({ request }) {
+    request.headers.set('X-Circlo-Features', CLIENT_FEATURES);
+    return request;
+  },
+};
+
 export const api = createClient<paths>({ baseUrl: API_URL });
+api.use(features);
 api.use(auth);
 
 /** Fixed details some errors carry (never request data). */

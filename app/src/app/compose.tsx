@@ -1,7 +1,7 @@
 import { Icon } from '@/components/ui/icon';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { BackHandler, Platform, Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { useFollowCaret } from '@/components/follow-caret';
@@ -11,6 +11,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AudiencePicker, audienceLine } from '@/components/audience-sheet';
 import { Avatar } from '@/components/avatar';
 import { CharRing } from '@/components/char-ring';
+import { ChoiceChips } from '@/components/sheet';
+import { ShelfPicker } from '@/components/shelf-picker';
+import { ShelfPostCard } from '@/components/shelf-ui';
 import { Button, ErrorText } from '@/components/form';
 import { describeError } from '@/lib/account';
 import { loadAddressBook, type AddressBook, type Audience } from '@/lib/addressbook';
@@ -23,6 +26,7 @@ import { useMe } from '@/lib/me';
 import { enqueuePost } from '@/lib/outbox';
 import { MAX_POST_CHARS, validateDraft } from '@/lib/posts';
 import { useSession } from '@/lib/session';
+import { parseComposeShelf, stateChoices, type ComposeShelf } from '@/lib/shelf';
 import { usePalette } from '@/theme/use-palette';
 import { Text, TextInput } from '@/components/ui/text';
 import { textDirection, usesSystemFont } from '@/lib/script';
@@ -39,8 +43,9 @@ function toPicked(a: ImagePicker.ImagePickerAsset): PickedMedia {
 }
 
 /**
- * The compose sheet (PLAN.md 2A), in two steps: write (text with counter ring, up to 4 photos or 1 video), then choose
- * who can see it. Step 2 starts with nothing chosen, so every post's audience is a deliberate choice.
+ * The compose sheet (PLAN.md 2A), in two steps: write (text with counter ring, up to 4 photos or 1 video, and what
+ * it's about from my Shelf), then choose who can see it. Step 2 starts with nothing chosen, so every post's audience
+ * is a deliberate choice.
  */
 export default function ComposeScreen() {
   const session = useSession();
@@ -55,6 +60,17 @@ export default function ComposeScreen() {
   const follow = useFollowCaret(scroll, text);
   const [media, setMedia] = useState<PickedMedia[]>([]);
   const [error, setError] = useState<string>();
+  // What the post is about (Shelf): picked here, or handed over by the Shelf page's "Post about it".
+  const [shelf, setShelf] = useState<ComposeShelf | null>(null);
+  const [pickingShelf, setPickingShelf] = useState(false);
+  const { shelf: shelfParam } = useLocalSearchParams<{ shelf?: string }>();
+  // A new hand-over takes effect as the screen renders with it (no effect needed).
+  const [handedParam, setHandedParam] = useState<string | undefined>();
+  if (shelfParam !== handedParam) {
+    setHandedParam(shelfParam);
+    const handed = parseComposeShelf(shelfParam);
+    if (handed) setShelf(handed);
+  }
 
   // Reload circles on every visit (the screen stays mounted), so one made since the last post shows up.
   useFocusEffect(
@@ -92,7 +108,7 @@ export default function ComposeScreen() {
     });
   };
   usePastedImages(paste);
-  const content = { text: text.trim(), media };
+  const content = { text: text.trim(), media, ...(shelf ? { shelf } : {}) };
   const used = [...text].length;
   // Step 1 checks only the content; the audience is chosen in step 2.
   const writable = !!book && validateDraft({ ...content, audience: ONLY_ME }, book) === null;
@@ -122,6 +138,7 @@ export default function ComposeScreen() {
     setMedia([]);
     setError(undefined);
     setAudience(null);
+    setShelf(null);
     setStep('write');
   };
 
@@ -148,6 +165,11 @@ export default function ComposeScreen() {
             {content.text ? (
               <Text numberOfLines={3} className="text-base text-ink dark:text-ink-dark">
                 {content.text}
+              </Text>
+            ) : null}
+            {shelf ? (
+              <Text numberOfLines={1} className="text-sm text-muted dark:text-muted-dark">
+                {shelf.pick.title}
               </Text>
             ) : null}
             {media.length ? (
@@ -180,6 +202,14 @@ export default function ComposeScreen() {
         <Icon name="camera-outline" size={24} color={palette.primary} />
       </Pressable>
       <PasteImageButton onImages={paste} disabled={!canAdd} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Add from your Shelf"
+        disabled={!!shelf}
+        onPress={() => setPickingShelf(true)}
+        className={shelf ? 'opacity-40' : ''}>
+        <Icon name="library" size={24} color={palette.primary} />
+      </Pressable>
       <View className="flex-1" />
       <CharRing used={used} limit={MAX_POST_CHARS} />
     </View>
@@ -268,6 +298,21 @@ export default function ComposeScreen() {
               ))}
             </ScrollView>
           ) : null}
+          {shelf ? (
+            <View className="gap-2 pl-12">
+              <View className="relative">
+                <ShelfPostCard card={{ ...shelf.pick, state: shelf.state, byline: shelf.pick.byline ?? null, year: shelf.pick.year ?? null, cover: shelf.pick.cover ?? null }} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove from post"
+                  onPress={() => setShelf(null)}
+                  className="absolute right-1.5 top-1.5 h-7 w-7 items-center justify-center rounded-full bg-black/60">
+                  <Icon name="close" size={16} color="#FFFFFF" />
+                </Pressable>
+              </View>
+              <ChoiceChips label="State" options={stateChoices(shelf.pick.kind)} selected={shelf.state} onSelect={(state) => setShelf({ ...shelf, state })} />
+            </View>
+          ) : null}
           {web ? toolbar : null}
           <ErrorText>{error}</ErrorText>
         </ScrollView>
@@ -275,6 +320,14 @@ export default function ComposeScreen() {
         {web ? null : toolbar}
       </View>
       <KeyboardSpacer />
+      <ShelfPicker
+        visible={pickingShelf}
+        onClose={() => setPickingShelf(false)}
+        onPick={(pick) => {
+          setPickingShelf(false);
+          setShelf({ pick, state: 'now' });
+        }}
+      />
     </SafeAreaView>
   );
 }

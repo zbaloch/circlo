@@ -1,0 +1,188 @@
+/**
+ * Shelf (PLAN.md "Shelf", owner decisions 2026-11-30): the books, films, series, albums and games I want to get to,
+ * am into now, or have finished. My Shelf is mine; other people see an item only through a post about it that they
+ * may see, so the server builds their view of my Shelf from those posts. Catalogue search runs on the server, so the
+ * catalogues never see who searches; covers come through Circlo's signed image links.
+ */
+import { api, API_URL, ok } from '@/api/client';
+import type { components } from '@/api/schema';
+import type { IconName } from '@/components/ui/icon';
+
+import type { StoredAccount } from './keystore';
+import { imageUri } from './reading';
+
+export type ShelfKind = components['schemas']['ShelfKind'];
+export type ShelfState = components['schemas']['ShelfState'];
+export type ShelfSource = components['schemas']['ShelfSource'];
+
+/** What a post is about, or an entry's look: `cover` is a full address (or null for the kind's tile). */
+export type ShelfCard = { kind: ShelfKind; state: ShelfState; title: string; byline: string | null; year: number | null; cover: string | null };
+
+/** An entry on someone's Shelf. `itemId` only on my own; `postId` is the newest post about it I may see. */
+export type ShelfEntry = ShelfCard & { itemId?: string; postId: string | null; updatedAtMs: number };
+
+/** A catalogue search result. */
+export type ShelfResult = { source: ShelfSource; sourceId: string; title: string; byline: string | null; year: number | null; cover: string | null };
+
+/** Something picked to add or post about: one of my items, a catalogue entry, or a typed title. */
+export type ShelfPick = {
+  kind: ShelfKind;
+  title: string;
+  itemId?: string;
+  source?: ShelfSource;
+  sourceId?: string;
+  byline?: string | null;
+  year?: number | null;
+  cover?: string | null;
+};
+
+export const SHELF_KINDS: { kind: ShelfKind; label: string; icon: IconName; byline: string }[] = [
+  { kind: 'book', label: 'Book', icon: 'book-outline', byline: 'Author' },
+  { kind: 'film', label: 'Film', icon: 'film-outline', byline: 'Director' },
+  { kind: 'series', label: 'Series', icon: 'tv-outline', byline: 'Network or creator' },
+  { kind: 'music', label: 'Album', icon: 'musical-notes-outline', byline: 'Artist' },
+  { kind: 'game', label: 'Game', icon: 'game-controller-outline', byline: 'Studio' },
+];
+
+export function kindInfo(kind: ShelfKind) {
+  return SHELF_KINDS.find((k) => k.kind === kind) ?? SHELF_KINDS[0];
+}
+
+const WORDS: Record<ShelfKind, [string, string, string]> = {
+  book: ['Want to read', 'Reading', 'Finished reading'],
+  film: ['Want to watch', 'Watching', 'Watched'],
+  series: ['Want to watch', 'Watching', 'Watched'],
+  music: ['Want to listen to', 'Listening to', 'Listened to'],
+  game: ['Want to play', 'Playing', 'Played'],
+};
+
+export const SHELF_STATES: ShelfState[] = ['want', 'now', 'finished'];
+
+/** "Reading", "Want to watch", "Played": a state, said the way the kind says it. Pure. */
+export function stateWords(kind: ShelfKind, state: ShelfState): string {
+  return WORDS[kind][SHELF_STATES.indexOf(state)];
+}
+
+/** The three states as chip choices for a kind. Pure. */
+export function stateChoices(kind: ShelfKind): { value: ShelfState; label: string }[] {
+  return SHELF_STATES.map((s) => ({ value: s, label: stateWords(kind, s) }));
+}
+
+/** "Andy Weir · 2021". Pure. */
+export function bylineLine(c: { byline?: string | null; year?: number | null }): string {
+  return [c.byline, c.year ? String(c.year) : null].filter(Boolean).join(' · ');
+}
+
+export type ShelfFilter = 'all' | 'books' | 'screen' | 'music' | 'games';
+
+export const SHELF_FILTERS: { value: ShelfFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'books', label: 'Books' },
+  { value: 'screen', label: 'Film & TV' },
+  { value: 'music', label: 'Music' },
+  { value: 'games', label: 'Games' },
+];
+
+function inFilter(kind: ShelfKind, filter: ShelfFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'books') return kind === 'book';
+  if (filter === 'screen') return kind === 'film' || kind === 'series';
+  if (filter === 'music') return kind === 'music';
+  return kind === 'game';
+}
+
+export type ShelfSection = { state: ShelfState; title: string; entries: ShelfEntry[] };
+
+const SECTION_ORDER: { state: ShelfState; title: string }[] = [
+  { state: 'now', title: 'Now' },
+  { state: 'want', title: 'Want to' },
+  { state: 'finished', title: 'Finished' },
+];
+
+/** Now, Want to, Finished (empty ones left out), each keeping the server's order (newest change first). Pure. */
+export function shelfSections(entries: ShelfEntry[], filter: ShelfFilter = 'all'): ShelfSection[] {
+  const shown = entries.filter((e) => inFilter(e.kind, filter));
+  return SECTION_ORDER.map((s) => ({ ...s, entries: shown.filter((e) => e.state === s.state) })).filter((s) => s.entries.length > 0);
+}
+
+/** A signed cover path as a full address on this API (null stays null). Pure. */
+export function coverUri(cover: string | null | undefined, apiUrl = API_URL): string | null {
+  return cover ? imageUri(cover, apiUrl) : null;
+}
+
+type CardRow = components['schemas']['ShelfCard'];
+type EntryRow = components['schemas']['MyShelfItem'];
+
+/** The app's form of a post's card. Pure. */
+export function cardFrom(row: CardRow, apiUrl = API_URL): ShelfCard {
+  return { kind: row.kind, state: row.state, title: row.title, byline: row.byline ?? null, year: row.year ?? null, cover: coverUri(row.cover, apiUrl) };
+}
+
+function entryFrom(row: EntryRow): ShelfEntry {
+  return { ...cardFrom(row), itemId: row.itemId, postId: row.postId ?? null, updatedAtMs: Date.parse(row.updatedAt) };
+}
+
+/** What a post sends about its item: my item by id, or the picked entry (the server adds it to my Shelf). Pure. */
+export function postShelfBody(pick: ShelfPick, state: ShelfState): components['schemas']['PostShelf'] {
+  if (pick.itemId) return { itemId: pick.itemId, state };
+  return newItemBody(pick, state);
+}
+
+function newItemBody(pick: ShelfPick, state: ShelfState): components['schemas']['NewShelfItem'] {
+  return {
+    kind: pick.kind,
+    state,
+    title: pick.title,
+    ...(pick.source ? { source: pick.source, sourceId: pick.sourceId } : {}),
+    ...(pick.byline ? { byline: pick.byline } : {}),
+    ...(pick.year ? { year: pick.year } : {}),
+  };
+}
+
+/** A pick from an entry on my Shelf (to post about it). Pure. */
+export function pickFromEntry(e: ShelfEntry): ShelfPick {
+  return { kind: e.kind, title: e.title, itemId: e.itemId, byline: e.byline, year: e.year, cover: e.cover };
+}
+
+/** What the Shelf page hands the composer ("Post about it"): an item and its state, as JSON in the `shelf` param. */
+export type ComposeShelf = { pick: ShelfPick; state: ShelfState };
+
+/** Reads the composer's `shelf` param; anything malformed is ignored. Pure. */
+export function parseComposeShelf(param: string | undefined): ComposeShelf | null {
+  if (!param) return null;
+  try {
+    const v = JSON.parse(param) as ComposeShelf;
+    const kinds = SHELF_KINDS.map((k) => k.kind);
+    return v?.pick && typeof v.pick.title === 'string' && kinds.includes(v.pick.kind) && SHELF_STATES.includes(v.state) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------- the server ----------
+
+export async function searchShelf(kind: ShelfKind, q: string): Promise<{ searchable: boolean; results: ShelfResult[] }> {
+  const r = ok(await api.GET('/v1/shelf/search', { params: { query: { kind, q } } }));
+  return {
+    searchable: r.searchable,
+    results: r.results.map((x) => ({ ...x, byline: x.byline ?? null, year: x.year ?? null, cover: coverUri(x.cover) })),
+  };
+}
+
+/** Someone's Shelf as I may see it (all of mine). */
+export async function fetchShelf(_account: StoredAccount, userId: string): Promise<ShelfEntry[]> {
+  return ok(await api.GET('/v1/users/{userId}/shelf', { params: { path: { userId } } })).items.map(entryFrom);
+}
+
+/** Adds to my Shelf (only I see it), or moves the item already there. */
+export async function addToShelf(pick: ShelfPick, state: ShelfState): Promise<ShelfEntry> {
+  return entryFrom(ok(await api.POST('/v1/shelf', { body: newItemBody(pick, state) })));
+}
+
+export async function moveShelfItem(itemId: string, state: ShelfState): Promise<ShelfEntry> {
+  return entryFrom(ok(await api.PATCH('/v1/shelf/{itemId}', { params: { path: { itemId } }, body: { state } })));
+}
+
+export async function removeShelfItem(itemId: string): Promise<void> {
+  ok(await api.DELETE('/v1/shelf/{itemId}', { params: { path: { itemId } } }));
+}

@@ -23,18 +23,21 @@ export function likersLine(names: string[], others: number): string | null {
   return `Liked by ${shown.join(rest ? ', ' : ' and ')}${rest ? ` and ${rest} ${rest === 1 ? 'other' : 'others'}` : ''}`;
 }
 
-export type ProfileTab = 'posts' | 'replies' | 'media' | 'likes';
+export type ProfileTab = 'posts' | 'replies' | 'shelf' | 'media' | 'likes';
 
-/** Tabs for a profile, as on X: Posts, Replies, Media, and Likes only on my own (PLAN.md 2A) while likes are shown. */
+/**
+ * Tabs for a profile, as on X: Posts, Replies, Shelf (what they're reading, watching… as their posts I can see show
+ * it), Media, and Likes only on my own (PLAN.md 2A) while likes are shown.
+ */
 export function profileTabs(own: boolean, likes = LIKES_ENABLED): ProfileTab[] {
-  return own && likes ? ['posts', 'replies', 'media', 'likes'] : ['posts', 'replies', 'media'];
+  return own && likes ? ['posts', 'replies', 'shelf', 'media', 'likes'] : ['posts', 'replies', 'shelf', 'media'];
 }
 
 /** Posts shown under each tab. Likes come from the timeline I've loaded (posts I can read and liked). */
 export function postsForTab(tab: ProfileTab, authored: FeedPost[], timeline: FeedPost[]): FeedPost[] {
   if (tab === 'media') return authored.filter((p) => p.media.length > 0);
   if (tab === 'likes') return timeline.filter((p) => p.likedByMe);
-  if (tab === 'replies') return [];
+  if (tab === 'replies' || tab === 'shelf') return [];
   return authored;
 }
 
