@@ -189,6 +189,38 @@ describe('adding by name', () => {
   });
 });
 
+describe('searching', () => {
+  it('keeps the last results (faded) while the next search loads, and never shows another kind’s', async () => {
+    shelfApi().fetchShelf.mockResolvedValue([]);
+    let answer: (v: unknown) => void = () => {};
+    const dune = { source: 'openlibrary', sourceId: 'OL1W', title: 'Dune', byline: 'Frank Herbert', year: 1965, cover: null };
+    shelfApi()
+      .searchShelf.mockResolvedValueOnce({ searchable: true, results: [dune] })
+      .mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await render(<ShelfScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add something' }));
+    await fireEvent.changeText(screen.getByLabelText('Search for a book'), 'dune');
+    await screen.findByRole('button', { name: 'Dune, Frank Herbert · 1965' }, { timeout: 3000 });
+
+    // More words: the old results stay put while the new ones load, with a spinner in the field.
+    await fireEvent.changeText(screen.getByLabelText('Search for a book'), 'dune messiah');
+    await waitFor(() => expect(shelfApi().searchShelf).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(screen.getByRole('button', { name: 'Dune, Frank Herbert · 1965' })).toBeTruthy();
+    expect(screen.getByTestId('shelf-searching')).toBeTruthy();
+    expect(screen.queryByText(/by name/)).toBeNull(); // offered once these words have an answer
+    await act(async () => answer({ searchable: true, results: [] }));
+    expect(screen.getByText('Nothing found.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Dune, Frank Herbert · 1965' })).toBeNull();
+
+    // Another kind with the same words: nothing from books is shown as a film.
+    await fireEvent.changeText(screen.getByLabelText('Search for a book'), 'dune');
+    await fireEvent.press(screen.getByRole('button', { name: 'Film' }));
+    expect(screen.queryByText('Nothing found.')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Dune/ })).toBeNull();
+    expect(screen.getByTestId('shelf-searching')).toBeTruthy();
+  });
+});
+
 describe('a post about something', () => {
   it('shows what it is about on the card', async () => {
     const post: FeedPost = {
