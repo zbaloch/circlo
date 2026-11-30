@@ -22,9 +22,21 @@ type Found = { kind: ShelfKind; query: string; searchable: boolean; results: She
  * height with the kinds and the search field pinned at its top, only the results scroll, and the last results stay
  * (faded) until the next ones arrive, with a small spinner inside the field instead of a block that changes height.
  */
-export function ShelfPicker({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (pick: ShelfPick) => void }) {
+export function ShelfPicker({ visible, onClose, onPick, initialKind }: {
+  visible: boolean;
+  onClose: () => void;
+  onPick: (pick: ShelfPick) => void;
+  /** The kind it opens on (the Shelf's tab, or what was added last). Without it, the kind used last time. */
+  initialKind?: ShelfKind;
+}) {
   const palette = usePalette();
-  const [kind, setKind] = useState<ShelfKind>('book');
+  const [kind, setKind] = useState<ShelfKind>(initialKind ?? 'book');
+  // Each time it opens, start on `initialKind` (set as it renders open, so the first frame is already right).
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible && initialKind) setKind(initialKind);
+  }
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Found | null>(null);
   const [typing, setTyping] = useState<{ title: string; byline: string; year: string } | null>(null);

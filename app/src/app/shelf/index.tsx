@@ -25,6 +25,7 @@ import {
   stateChoices,
   type ShelfEntry,
   type ShelfFilter,
+  type ShelfKind,
   type ShelfPick,
   type ShelfState,
 } from '@/lib/shelf';
@@ -122,6 +123,8 @@ export default function ShelfScreen() {
     ]);
 
   const sections = shelfSections(entries ?? [], filter);
+  // Add opens on the tab's kind; under All, on the kind added or changed last (the newest entry), else Book.
+  const addKind: ShelfKind = filter !== 'all' ? filter : (entries?.[0]?.kind ?? 'book');
   const rows: Row[] = sections.flatMap((s) => [
     { key: `h-${s.state}`, heading: s.title },
     ...s.entries.map((e) => ({ key: e.itemId ?? e.title, entry: e })),
@@ -168,6 +171,7 @@ export default function ShelfScreen() {
 
       <ShelfPicker
         visible={picking}
+        initialKind={addKind}
         onClose={() => setPicking(false)}
         onPick={(pick) => {
           setPicking(false);

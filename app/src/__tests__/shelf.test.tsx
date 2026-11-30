@@ -189,6 +189,22 @@ describe('adding by name', () => {
   });
 });
 
+describe('Add opens on the right kind', () => {
+  it('opens on the tab’s kind, and under All on the kind added or changed last', async () => {
+    shelfApi().fetchShelf.mockResolvedValue([entry('i1', 'Elden Ring', 'game', 'now'), entry('i2', 'Dune', 'book', 'want')]);
+    await render(<ShelfScreen />);
+    await screen.findByText('Elden Ring');
+
+    await pressHeaderAdd(); // All: the newest entry is a game
+    expect(screen.getByLabelText('Search for a game')).toBeTruthy();
+    await fireEvent.press(screen.getAllByLabelText('Close')[0]);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Albums' }));
+    await pressHeaderAdd();
+    expect(screen.getByLabelText('Search for an album')).toBeTruthy();
+  });
+});
+
 describe('searching', () => {
   it('keeps the last results (faded) while the next search loads, and never shows another kind’s', async () => {
     shelfApi().fetchShelf.mockResolvedValue([]);
