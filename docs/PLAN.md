@@ -189,8 +189,9 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
     No key; at most one request a second, as MusicBrainz asks.
   - Games: **IGDB** (games; covers from images.igdb.com). Keys: `CIRCLO_IGDB_CLIENT_ID`, `CIRCLO_IGDB_CLIENT_SECRET`
     (a free Twitch developer app).
-  - **Add by name** is offered only once a search finds nothing (owner 2026-11-30). A kind whose catalogue has no
-    key, or fails, finds nothing, so it's add by name only (`searchable: false`). Not used: Google
+  - **Add by name** follows every finished search, below its results ("Not here? Add “…” by name"), since what
+    someone wants may not be among them; it isn't offered before a search (owner 2026-11-30). A kind whose catalogue
+    has no key, or fails, finds nothing, so it's add by name only (`searchable: false`). Not used: Google
     Books (its terms forbid ever charging users), Steam (undocumented endpoints, PC games only).
   - **Covers** go through Circlo's signed image links (`ReadingImages`, `/v1/reading/image`), as in Feeds, so the
     catalogues never see who looks. Only cover addresses that came from a catalogue answer are ever signed; the

@@ -155,14 +155,17 @@ export function ShelfPicker({ visible, onClose, onPick }: { visible: boolean; on
             {found && found.query === q && found.searchable && found.results.length === 0 ? (
               <Text className="text-sm text-muted dark:text-muted-dark">Nothing found.</Text>
             ) : null}
-            {/* Adding by name is offered only once a search for these words found nothing (owner 2026-11-30). */}
-            {found && found.query === q && found.results.length === 0 ? (
+            {/* Adding by name follows every finished search, below its results, since what they're after may not be
+                among them; before a search it isn't offered (owner 2026-11-30). */}
+            {found && found.query === q ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setTyping({ title: q, byline: '', year: '' })}
                 className="flex-row items-center gap-2 py-2 active:opacity-60">
                 <Icon name="add" size={18} color={palette.primary} />
-                <Text className="text-base font-semibold text-primary dark:text-primary-dark">{`Add “${q}” by name`}</Text>
+                <Text className="text-base font-semibold text-primary dark:text-primary-dark">
+                  {found.results.length ? `Not here? Add “${q}” by name` : `Add “${q}” by name`}
+                </Text>
               </Pressable>
             ) : null}
           </>

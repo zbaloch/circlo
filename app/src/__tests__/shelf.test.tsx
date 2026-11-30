@@ -137,8 +137,8 @@ describe('my Shelf', () => {
 
     await fireEvent.changeText(screen.getByLabelText('Search for a book'), 'hail mary');
     const found = await screen.findByRole('button', { name: 'Project Hail Mary, Andy Weir · 2021' }, { timeout: 3000 });
-    // Something was found, so adding by name isn't offered.
-    expect(screen.queryByRole('button', { name: 'Add “hail mary” by name' })).toBeNull();
+    // Results came back, but what I want may not be among them: adding by name follows them.
+    expect(screen.getByRole('button', { name: 'Not here? Add “hail mary” by name' })).toBeTruthy();
     await fireEvent.press(found);
     expect(shelfApi().searchShelf).toHaveBeenCalledWith('book', 'hail mary');
 
@@ -177,7 +177,7 @@ describe('my Shelf', () => {
 });
 
 describe('adding by name', () => {
-  it('is offered only when a search finds nothing', async () => {
+  it('is offered after a search, even one that finds nothing', async () => {
     shelfApi().fetchShelf.mockResolvedValue([]);
     shelfApi().searchShelf.mockResolvedValue({ searchable: true, results: [] });
     await render(<ShelfScreen />);
