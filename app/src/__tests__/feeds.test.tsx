@@ -199,7 +199,7 @@ describe('Feeds logic', () => {
   });
 
   it('sits in the drawer last of the personal tools, before Settings', () => {
-    expect(DRAWER_ITEMS.map((i) => i.label)).toEqual(['Profile', 'Rolodex', 'Todos', 'Feeds', 'Settings and privacy']);
+    expect(DRAWER_ITEMS.map((i) => i.label)).toEqual(['Profile', 'Shelf', 'Rolodex', 'Todos', 'Feeds', 'Settings and privacy']);
   });
 });
 

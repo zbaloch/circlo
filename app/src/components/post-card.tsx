@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { audienceIcon } from '@/components/audience-icon';
 import { Avatar } from '@/components/avatar';
 import { MediaGrid } from '@/components/post-media';
+import { ShelfPostCard } from '@/components/shelf-ui';
 import type { OutboxItem } from '@/lib/outbox';
 import type { FeedPost } from '@/lib/posts';
 import { fullTime, relativeTime } from '@/lib/time';
@@ -88,6 +89,7 @@ export function PostDetail({ post, name, handle, avatarUrl, audience, onReply, o
         ) : null}
       </View>
       {post.text ? <PostText text={post.text} className="text-[17px] leading-6 text-ink dark:text-ink-dark" /> : null}
+      {post.shelf ? <ShelfPostCard card={post.shelf} /> : null}
       {post.media.length ? <MediaGrid media={post.media} onPress={onMediaPress} /> : null}
       <View className="flex-row flex-wrap items-center gap-2">
         <Text className="text-[15px] text-muted dark:text-muted-dark">{fullTime(post.createdAtMs)}</Text>
@@ -150,6 +152,7 @@ export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onRe
           </View>
           {post.text ? <PostText text={post.text} className="text-[15px] leading-5 text-ink dark:text-ink-dark" /> : null}
         </View>
+        {post.shelf ? <ShelfPostCard card={post.shelf} /> : null}
         {post.media.length ? <MediaGrid media={post.media} onPress={onMediaPress} /> : null}
         {onReply || (LIKES_ENABLED && onLike) ? (
           <View className="flex-row items-center gap-10 pt-1">
@@ -183,7 +186,7 @@ export function OutboxCard({ item, onRetry, onDismiss }: { item: OutboxItem; onR
   return (
     <View className="gap-2 border-b border-border bg-surface-raised px-4 py-3 dark:border-border-dark dark:bg-surface-raised-dark">
       <Text numberOfLines={2} className="text-base text-ink dark:text-ink-dark">
-        {item.draft.text || `${item.draft.media.length} ${item.draft.media.length === 1 ? 'attachment' : 'attachments'}`}
+        {item.draft.text || item.draft.shelf?.pick.title || `${item.draft.media.length} ${item.draft.media.length === 1 ? 'attachment' : 'attachments'}`}
       </Text>
       {item.status === 'failed' ? (
         <View className="flex-row items-center gap-4">

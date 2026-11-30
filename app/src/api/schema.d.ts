@@ -695,7 +695,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A copy of my data (profile, circles, friends, posts, replies, chats, reading sources) as JSON */
+        /** A copy of my data (profile, circles, friends, posts, replies, chats, reading sources, to-dos, Rolodex, Shelf) as JSON */
         get: {
             parameters: {
                 query?: never;
@@ -2409,10 +2409,11 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description Up to 1,500 characters; may be empty with media */
+                        /** @description Up to 1,500 characters; may be empty with media or a Shelf item */
                         text: string;
                         audience: components["schemas"]["Audience"];
                         media?: components["schemas"]["NewAttachment"][];
+                        shelf?: components["schemas"]["PostShelf"];
                     };
                 };
             };
@@ -3714,6 +3715,199 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/shelf/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search a catalogue for Shelf (books Open Library, films and series TMDB, music MusicBrainz, games IGDB), asked by the server and cached for a day. searchable is false when that catalogue has no key or did not answer (add by name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400) */
+        get: {
+            parameters: {
+                query: {
+                    kind: components["schemas"]["ShelfKind"];
+                    q: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Up to 10 results */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            searchable: boolean;
+                            results: components["schemas"]["ShelfResult"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add to my Shelf (only I see it), or move the item already there to this state. A catalogue entry I searched for in the last day takes its title, byline, year and cover from the catalogue. Errors invalid_title, invalid_source, shelf_full (400) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewShelfItem"];
+                };
+            };
+            responses: {
+                /** @description The item */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyShelfItem"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shelf/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take an item off my Shelf, and off everyone's view of my Shelf. Posts about it stay. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    itemId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Move my item to another state (nobody is told) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    itemId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        state: components["schemas"]["ShelfState"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The item */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyShelfItem"];
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/v1/users/{userId}/shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A person's Shelf: all of mine (with itemId); anyone else's from the posts about it I may see, one per item with the newest such post's state (no itemId). A stranger's is empty. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Items, most recently changed or posted first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["MyShelfItem"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/todos": {
         parameters: {
             query?: never;
@@ -4872,6 +5066,68 @@ export interface components {
             likedByMe: boolean;
             /** @description Only on my own posts */
             audience?: components["schemas"]["Audience"] | null;
+            /** @description What the post is about (a Shelf item as posted), or null */
+            shelf?: components["schemas"]["ShelfCard"] | null;
+        };
+        /** @enum {string} */
+        ShelfKind: "book" | "film" | "series" | "music" | "game";
+        /** @enum {string} */
+        ShelfState: "want" | "now" | "finished";
+        /** @enum {string} */
+        ShelfSource: "openlibrary" | "tmdb" | "musicbrainz" | "igdb";
+        ShelfCard: {
+            kind: components["schemas"]["ShelfKind"];
+            state: components["schemas"]["ShelfState"];
+            title: string;
+            byline?: string | null;
+            year?: number | null;
+            /** @description A signed Circlo image path (put the API address in front) */
+            cover?: string | null;
+        };
+        ShelfResult: {
+            source: components["schemas"]["ShelfSource"];
+            sourceId: string;
+            title: string;
+            byline?: string | null;
+            year?: number | null;
+            cover?: string | null;
+        };
+        MyShelfItem: {
+            itemId?: components["schemas"]["Id"];
+            kind: components["schemas"]["ShelfKind"];
+            state: components["schemas"]["ShelfState"];
+            title: string;
+            byline?: string | null;
+            year?: number | null;
+            cover?: string | null;
+            /**
+             * Format: uuid
+             * @description The newest post about it (that I may see)
+             */
+            postId?: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        NewShelfItem: {
+            kind: components["schemas"]["ShelfKind"];
+            state: components["schemas"]["ShelfState"];
+            source?: components["schemas"]["ShelfSource"];
+            sourceId?: string;
+            /** @description Up to 300 characters; needed unless the server found the entry */
+            title?: string;
+            byline?: string;
+            year?: number;
+        };
+        /** @description One of my items (itemId), or a new one as in NewShelfItem */
+        PostShelf: {
+            itemId?: components["schemas"]["Id"];
+            kind?: components["schemas"]["ShelfKind"];
+            state: components["schemas"]["ShelfState"];
+            source?: components["schemas"]["ShelfSource"];
+            sourceId?: string;
+            title?: string;
+            byline?: string;
+            year?: number;
         };
         Reply: {
             replyId: components["schemas"]["Id"];

@@ -5,6 +5,11 @@ spring:
     import: optional:file:./.env[.properties]
   datasource:
     url: ${CIRCLO_TEST_DB_URL:jdbc:mariadb://localhost:3306/circlo_test}
+    # Test classes with their own settings each keep a Spring context (and its pool) alive: small pools that let idle
+    # connections go keep them all under MariaDB's connection limit (151 by default).
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 1
   flyway:
     clean-disabled: false
     # Every test class cleans and re-migrates, so a stale test database must not stop the context from starting.
@@ -32,3 +37,13 @@ circlo:
     # Tests check feeds themselves (ReadingRefresher.refreshDue) and serve them from localhost, which production refuses.
     scheduled: false
     allow-private-hosts: true
+  shelf:
+    # Never ask the real catalogues from tests, even if server/.env has keys (ShelfIT serves them locally).
+    open-library-url: http://127.0.0.1:9
+    tmdb-url: http://127.0.0.1:9
+    music-brainz-url: http://127.0.0.1:9
+    igdb-url: http://127.0.0.1:9
+    twitch-url: http://127.0.0.1:9
+    tmdb-token: ""
+    igdb-client-id: ""
+    igdb-client-secret: ""

@@ -1,5 +1,6 @@
 package com.circlo.server.account;
 
+import com.circlo.server.shelf.ShelfItems;
 import com.circlo.server.auth.Accounts;
 import com.circlo.server.auth.AuthService;
 import com.circlo.server.auth.TokenService;
@@ -49,9 +50,11 @@ public class AccountController {
     private final AuthService auth;
     private final SecurityAlerts security;
     private final Admins admins;
+    private final ShelfItems shelf;
 
     public AccountController(JdbcTemplate jdbc, MediaUrlSigner signer, MediaStore store, Attachments attachments, TokenService tokens,
-            AuthService auth, SecurityAlerts security, Admins admins) {
+            AuthService auth, SecurityAlerts security, Admins admins, ShelfItems shelf) {
+        this.shelf = shelf;
         this.security = security;
         this.admins = admins;
         this.jdbc = jdbc;
@@ -249,6 +252,7 @@ public class AccountController {
             byte[] id = (byte[]) p.get("id");
             p.put("id", Ids.uuid(id));
             p.put("media", media.getOrDefault(Ids.uuid(id), List.of()));
+            p.put("shelf", shelf.exportOfPost(id));
             p.put("replies", jdbc.queryForList("""
                     SELECT u.username AS author, r.body AS text, r.created_at FROM post_replies r JOIN users u ON u.id = r.author_id
                     WHERE r.post_id = ? ORDER BY r.created_at""", (Object) id));
@@ -300,6 +304,7 @@ public class AccountController {
                     (n, k) -> Map.of("body", n.getString(1), "caughtUp", n.getBoolean(2), "at", n.getTimestamp(3).toInstant()), rs.getBytes("id"), me));
             return c;
         }, (Object) me));
+        out.put("shelf", shelf.export(me));
         return out;
     }
 

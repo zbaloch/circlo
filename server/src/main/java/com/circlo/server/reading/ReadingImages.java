@@ -17,8 +17,9 @@ import org.springframework.stereotype.Component;
 /**
  * Signed links to article images, so they're fetched by Circlo and the publisher never sees who reads. A link is
  * {@code /v1/reading/image?u=<address>&e=<expiry>&s=<signature>}, signed with a key derived from CIRCLO_JWT_KEY
- * ("circlo.reading-image.v1"). Only articles' own images are ever signed, and only for people who follow their
- * source, so the image endpoint isn't an open proxy. Links last two to three days and are the same all day, so
+ * ("circlo.reading-image.v1"). Only articles' own images (for people who follow their source) and Shelf covers that
+ * came from a catalogue's answer (ShelfItems) are ever signed, never an address someone sent, so the image endpoint
+ * isn't an open proxy. Links last two to three days and are the same all day, so
  * phones and browsers cache them.
  */
 @Component

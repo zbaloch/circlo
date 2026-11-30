@@ -1,0 +1,115 @@
+package com.circlo.server.shelf;
+
+import com.circlo.server.auth.TokenService;
+import com.circlo.server.web.ApiException;
+import com.circlo.server.web.Ids;
+import com.circlo.server.web.RateLimiter;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Shelf (owner decisions 2026-11-30): searching the catalogues, my Shelf, and a person's Shelf as I may see it. My items
+ * are returned only to me; anyone else's Shelf is built from the posts about it that I may see ({@link ShelfItems}).
+ * Nothing searched or added is logged.
+ */
+@RestController
+public class ShelfController {
+
+    private final ShelfCatalogs catalogs;
+    private final ShelfItems items;
+    private final RateLimiter limiter;
+
+    public ShelfController(ShelfCatalogs catalogs, ShelfItems items, RateLimiter limiter) {
+        this.catalogs = catalogs;
+        this.items = items;
+        this.limiter = limiter;
+    }
+
+    private static byte[] me(Jwt jwt) {
+        return Ids.bytes(TokenService.userOf(jwt));
+    }
+
+    public record SearchResult(String source, String sourceId, String title, String byline, Integer year, String cover) {}
+
+    public record SearchView(boolean searchable, List<SearchResult> results) {}
+
+    /** Up to 10 catalogue entries for `q` (2 to 100 characters). Covers are signed Circlo links. */
+    @GetMapping("/v1/shelf/search")
+    public SearchView search(@AuthenticationPrincipal Jwt jwt, @RequestParam("kind") String kind, @RequestParam("q") String q) {
+        if (!kind.matches(ShelfItems.KINDS)) {
+            throw ApiException.badRequest("invalid_kind");
+        }
+        String query = q.strip();
+        if (query.codePointCount(0, query.length()) < 2 || query.length() > 100) {
+            throw ApiException.badRequest("invalid_query");
+        }
+        if (!limiter.tryAcquire("shelf-search", me(jwt), 60, 60_000)) {
+            throw ApiException.rateLimited();
+        }
+        ShelfCatalogs.Search s = catalogs.search(kind, query);
+        return new SearchView(s.searchable(), s.results().stream()
+                .map(f -> new SearchResult(f.source(), f.sourceId(), f.title(), f.byline(), f.year(), items.signedCover(f.cover())))
+                .toList());
+    }
+
+    /** A person's Shelf: all of mine, or theirs as the posts I may see show it. A stranger's is empty. */
+    @GetMapping("/v1/users/{userId}/shelf")
+    public Map<String, List<?>> shelf(@AuthenticationPrincipal Jwt jwt, @PathVariable("userId") UUID userId) {
+        return Map.of("items", items.shelfOf(me(jwt), userId));
+    }
+
+    private void writing(byte[] me) {
+        if (!limiter.tryAcquire("shelf", me, 300, 3_600_000)) {
+            throw ApiException.rateLimited();
+        }
+    }
+
+    /** Adds an item to my Shelf (only I see it), or moves the one already there. 201 either way. */
+    @PostMapping("/v1/shelf")
+    @Transactional
+    public ResponseEntity<ShelfItems.MyItem> add(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ShelfItems.NewItem n) {
+        byte[] me = me(jwt);
+        writing(me);
+        UUID id = items.add(me, n);
+        return ResponseEntity.status(HttpStatus.CREATED).body(items.mine(me, id));
+    }
+
+    public record StateChange(@NotNull @Pattern(regexp = ShelfItems.STATES) String state) {}
+
+    /** Moves my item to Want to, Now or Finished. Nobody is told. */
+    @PatchMapping("/v1/shelf/{itemId}")
+    @Transactional
+    public ShelfItems.MyItem change(@AuthenticationPrincipal Jwt jwt, @PathVariable("itemId") UUID itemId, @Valid @RequestBody StateChange c) {
+        byte[] me = me(jwt);
+        writing(me);
+        items.changeState(me, itemId, c.state());
+        return items.mine(me, itemId);
+    }
+
+    /** Takes an item off my Shelf, and so off everyone's view of it. Posts about it stay. */
+    @DeleteMapping("/v1/shelf/{itemId}")
+    @Transactional
+    public Map<String, String> remove(@AuthenticationPrincipal Jwt jwt, @PathVariable("itemId") UUID itemId) {
+        byte[] me = me(jwt);
+        writing(me);
+        items.remove(me, itemId);
+        return Map.of("status", "removed");
+    }
+}

@@ -93,10 +93,10 @@ describe('timeline and profile tabs', () => {
     expect(mergeIds(['a', 'c'], ['b', 'a', 'd'], (id) => t[id])).toEqual(['d', 'a', 'b', 'c']);
   });
   it('shows Replies on every profile and Likes only on my own', () => {
-    expect(profileTabs(true, true)).toEqual(['posts', 'replies', 'media', 'likes']);
-    expect(profileTabs(false, true)).toEqual(['posts', 'replies', 'media']);
+    expect(profileTabs(true, true)).toEqual(['posts', 'replies', 'shelf', 'media', 'likes']);
+    expect(profileTabs(false, true)).toEqual(['posts', 'replies', 'shelf', 'media']);
     // Likes hidden: no Likes tab anywhere.
-    expect(profileTabs(true, false)).toEqual(['posts', 'replies', 'media']);
+    expect(profileTabs(true, false)).toEqual(['posts', 'replies', 'shelf', 'media']);
   });
   it('drops like notifications while likes are hidden', () => {
     const item = (kind: ActivityItem['kind']) => ({ kind, postId: 'p', postText: '', actorId: 'a', actorName: 'A', actorHandle: 'a', createdAt: '' }) as ActivityItem;

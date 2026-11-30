@@ -1,0 +1,194 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { ReactElement } from 'react';
+
+import ShelfScreen from '@/app/shelf/index';
+import { PostCard } from '@/components/post-card';
+import type { FeedPost } from '@/lib/posts';
+import type { ShelfEntry } from '@/lib/shelf';
+
+jest.setTimeout(20_000);
+
+const mockPush = jest.fn();
+let mockHeaderRight: (() => ReactElement | null) | undefined;
+jest.mock('expo-router', () => ({
+  router: { push: (p: unknown) => mockPush(p), back: jest.fn() },
+  useLocalSearchParams: () => ({}),
+  useNavigation: () => ({
+    setOptions: (o: { headerRight?: () => ReactElement | null }) => {
+      mockHeaderRight = o.headerRight;
+    },
+  }),
+  useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
+}));
+jest.mock('@/components/post-media', () => ({ MediaGrid: () => null }));
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: { View: jest.requireActual('react-native').View },
+  useSharedValue: (v: number) => ({ value: v }),
+  useAnimatedStyle: () => ({}),
+  withTiming: (v: number) => v,
+}));
+jest.mock('@/api/client', () => ({ api: {}, ok: jest.fn(), API_URL: 'http://api.test' }));
+jest.mock('@/components/keyboard-spacer', () => ({ KeyboardSpacer: () => null }));
+// One session object, as the app's is: a new account on every render would reload the Shelf each time.
+const mockSession = { status: 'signedIn', account: { userId: 'me', handle: 'me' } };
+jest.mock('@/lib/session', () => ({ useSession: () => mockSession }));
+const mockToast = jest.fn();
+jest.mock('@/lib/toast', () => ({ showToast: (m: string) => mockToast(m) }));
+type Btn = { text: string; style?: string; onPress?: () => void };
+const mockAlert = jest.fn((_t: string, _m?: string, buttons?: Btn[]) => buttons?.find((b) => b.style === 'destructive')?.onPress?.());
+jest.mock('@/lib/dialog', () => ({ showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
+jest.mock('@/lib/shelf', () => ({
+  ...jest.requireActual('@/lib/shelf'),
+  fetchShelf: jest.fn(),
+  searchShelf: jest.fn(),
+  addToShelf: jest.fn(),
+  moveShelfItem: jest.fn(),
+  removeShelfItem: jest.fn(async () => {}),
+}));
+
+const shelfApi = () => jest.requireMock('@/lib/shelf') as Record<string, jest.Mock>;
+
+const entry = (itemId: string, title: string, kind: ShelfEntry['kind'], state: ShelfEntry['state'], extra: Partial<ShelfEntry> = {}): ShelfEntry => ({
+  itemId,
+  kind,
+  state,
+  title,
+  byline: null,
+  year: null,
+  cover: null,
+  postId: null,
+  updatedAtMs: 0,
+  ...extra,
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockHeaderRight = undefined;
+});
+
+/** Presses the header's Add button (the header is the navigator's, so its element is pressed directly). */
+const pressHeaderAdd = async () => {
+  await waitFor(() => expect(mockHeaderRight).toBeDefined());
+  const button = mockHeaderRight!() as ReactElement<{ accessibilityLabel: string; onPress: () => void }>;
+  expect(button.props.accessibilityLabel).toBe('Add to Shelf');
+  await act(async () => button.props.onPress());
+};
+
+describe('my Shelf', () => {
+  it('shows Now, Want to and Finished, marks what only I see, and filters by kind', async () => {
+    shelfApi().fetchShelf.mockResolvedValue([
+      entry('i1', 'Project Hail Mary', 'book', 'now', { byline: 'Andy Weir', year: 2021, postId: 'p1' }),
+      entry('i2', 'Elden Ring', 'game', 'want'),
+      entry('i3', 'Arrival', 'film', 'finished'),
+    ]);
+    await render(<ShelfScreen />);
+    expect(await screen.findByText('Now')).toBeTruthy();
+    expect(screen.getByText('Want to')).toBeTruthy();
+    expect(screen.getByText('Finished')).toBeTruthy();
+    expect(screen.getByText('Book · Andy Weir · 2021')).toBeTruthy(); // posted about: no "Only you"
+    expect(screen.getByText('Game · Only you')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Games' }));
+    expect(screen.queryByText('Project Hail Mary')).toBeNull();
+    expect(screen.getByText('Elden Ring')).toBeTruthy();
+  });
+
+  it('opens an entry to move it, see its post, post about it, or remove it', async () => {
+    const book = entry('i1', 'Project Hail Mary', 'book', 'now', { postId: 'p1' });
+    shelfApi().fetchShelf.mockResolvedValue([book]);
+    shelfApi().moveShelfItem.mockResolvedValue({ ...book, state: 'finished' });
+    await render(<ShelfScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: /^Project Hail Mary/ }));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Finished reading' }));
+    expect(shelfApi().moveShelfItem).toHaveBeenCalledWith('i1', 'finished');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'See post' }));
+    expect(mockPush).toHaveBeenCalledWith('/post/p1');
+
+    await fireEvent.press(await screen.findByRole('button', { name: /^Project Hail Mary/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Post about it' }));
+    const handed = mockPush.mock.calls[1][0] as { pathname: string; params: { shelf: string } };
+    expect(handed.pathname).toBe('/compose');
+    expect(JSON.parse(handed.params.shelf)).toEqual({ pick: expect.objectContaining({ itemId: 'i1', title: 'Project Hail Mary' }), state: 'finished' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: /^Project Hail Mary/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove from Shelf' }));
+    expect(mockAlert).toHaveBeenCalledWith('Remove Project Hail Mary?', 'Posts about it stay.', expect.anything());
+    expect(shelfApi().removeShelfItem).toHaveBeenCalledWith('i1');
+    await waitFor(() => expect(screen.queryByText('Project Hail Mary')).toBeNull());
+  });
+
+  it('adds something found in a catalogue, only for me, or adds it and posts about it', async () => {
+    shelfApi().fetchShelf.mockResolvedValue([]);
+    shelfApi().searchShelf.mockResolvedValue({
+      searchable: true,
+      results: [{ source: 'openlibrary', sourceId: 'OL1W', title: 'Project Hail Mary', byline: 'Andy Weir', year: 2021, cover: null }],
+    });
+    shelfApi().addToShelf.mockImplementation(async (pick: { title: string; kind: 'book' }, state: 'now') =>
+      entry('new', pick.title, pick.kind, state),
+    );
+    await render(<ShelfScreen />);
+    expect(await screen.findByText('Your Shelf')).toBeTruthy();
+    await pressHeaderAdd();
+
+    await fireEvent.changeText(screen.getByLabelText('Search for a book'), 'hail mary');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Project Hail Mary, Andy Weir · 2021' }, { timeout: 3000 }));
+    expect(shelfApi().searchShelf).toHaveBeenCalledWith('book', 'hail mary');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Want to read' }));
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: 'Add to Shelf' }));
+    });
+    expect(shelfApi().addToShelf).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'book', source: 'openlibrary', sourceId: 'OL1W', title: 'Project Hail Mary' }),
+      'want',
+    );
+    expect(mockToast).toHaveBeenCalledWith('Added to your Shelf');
+    expect(await screen.findByText('Want to')).toBeTruthy();
+  });
+
+  it('adds something by name when the catalogue can’t search it', async () => {
+    shelfApi().fetchShelf.mockResolvedValue([]);
+    shelfApi().searchShelf.mockResolvedValue({ searchable: false, results: [] });
+    shelfApi().addToShelf.mockImplementation(async (pick: { title: string; kind: 'game' }, state: 'now') => entry('g', pick.title, pick.kind, state));
+    await render(<ShelfScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add something' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Game' }));
+    await fireEvent.changeText(screen.getByLabelText('Search for a game'), 'Hollow Knight');
+    expect(await screen.findByText(/Search isn’t available for games yet/, {}, { timeout: 3000 })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add “Hollow Knight” by name' }));
+    await fireEvent.changeText(screen.getByLabelText('Studio'), 'Team Cherry');
+    await fireEvent.changeText(screen.getByLabelText('Year'), '2017');
+    await fireEvent.press(screen.getByRole('button', { name: 'Use this' }));
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: 'Add and post' }));
+    });
+    expect(shelfApi().addToShelf).toHaveBeenCalledWith({ kind: 'game', title: 'Hollow Knight', byline: 'Team Cherry', year: 2017 }, 'now');
+    const handed = mockPush.mock.calls[0][0] as { params: { shelf: string } };
+    expect(JSON.parse(handed.params.shelf)).toEqual({ pick: expect.objectContaining({ itemId: 'g', title: 'Hollow Knight' }), state: 'now' });
+  });
+});
+
+describe('a post about something', () => {
+  it('shows what it is about on the card', async () => {
+    const post: FeedPost = {
+      postId: 'p1',
+      authorId: 'u1',
+      authorName: 'Sara',
+      authorHandle: 'sara',
+      createdAtMs: Date.now(),
+      text: '',
+      media: [],
+      mine: false,
+      replyCount: 0,
+      likeCount: 0,
+      likedByMe: false,
+      shelf: { kind: 'book', state: 'now', title: 'Project Hail Mary', byline: 'Andy Weir', year: 2021, cover: null },
+    };
+    await render(<PostCard post={post} name="Sara" handle="sara" />);
+    expect(screen.getByLabelText('Reading: Project Hail Mary, Andy Weir · 2021')).toBeTruthy();
+    expect(screen.getByText('Reading')).toBeTruthy();
+  });
+});

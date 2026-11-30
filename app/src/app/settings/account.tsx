@@ -64,7 +64,7 @@ export default function AccountSettingsScreen() {
       </Section>
 
       <Section title="Your data">
-        <Row title="Export my data" subtitle="A copy of your profile, circles, people, posts, replies and chats as one file (photos and videos as download links)." />
+        <Row title="Export my data" subtitle="A copy of your profile, circles, people, posts, replies, chats, Rolodex, to-dos, feeds and Shelf as one file (photos and videos as download links)." />
         <View className="px-4 pb-4">
           <Button label="Export" variant="outline" loading={exporting} onPress={runExport} />
         </View>

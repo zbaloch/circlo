@@ -16,6 +16,7 @@ const book = (names: string[]) => ({
 
 jest.mock('expo-router', () => ({
   router: { back: jest.fn() },
+  useLocalSearchParams: () => ({}),
   useFocusEffect: (cb: () => void) => {
     mockFocus.push(cb);
   },
@@ -24,6 +25,7 @@ jest.mock('expo-router', () => ({
 jest.mock('@/components/keyboard-spacer', () => ({ KeyboardSpacer: () => null }));
 jest.mock('@/lib/addressbook', () => ({ loadAddressBook: jest.fn() }));
 jest.mock('@/lib/outbox', () => ({ enqueuePost: jest.fn() }));
+jest.mock('@/lib/shelf', () => ({ ...jest.requireActual('@/lib/shelf'), searchShelf: jest.fn() }));
 jest.mock('@/lib/media', () => ({ discardPicked: jest.fn(), MAX_IMAGES: 4 }));
 jest.mock('@/lib/session', () => ({ useSession: () => ({ status: 'signedIn', account: { userId: 'me', handle: 'me' } }) }));
 // Paste: the button hands over whatever the test gives it.
@@ -51,6 +53,38 @@ beforeEach(() => {
 });
 
 describe('compose screen', () => {
+  it('posts about something from the Shelf, which needs no words', async () => {
+    const { loadAddressBook } = jest.requireMock('@/lib/addressbook');
+    const { enqueuePost } = jest.requireMock('@/lib/outbox');
+    const { searchShelf } = jest.requireMock('@/lib/shelf');
+    loadAddressBook.mockResolvedValue(book(['Family']));
+    searchShelf.mockResolvedValue({
+      searchable: true,
+      results: [{ source: 'tmdb', sourceId: 'movie:1', title: 'Arrival', byline: null, year: 2016, cover: null }],
+    });
+    await render(<ComposeScreen />);
+    await open();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Add from your Shelf' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Film' }));
+    await fireEvent.changeText(screen.getByLabelText('Search for a film'), 'arrival');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Arrival, 2016' }, { timeout: 3000 }));
+    expect(screen.getByLabelText('Watching: Arrival, 2016')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Watched' }));
+    expect(screen.getByRole('button', { name: 'Add from your Shelf' })).toBeDisabled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: /Family/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
+    expect(enqueuePost).toHaveBeenCalledWith(expect.anything(), {
+      text: '',
+      media: [],
+      audience: { kind: 'circles', ids: [1] },
+      shelf: { pick: { kind: 'film', source: 'tmdb', sourceId: 'movie:1', title: 'Arrival', byline: null, year: 2016, cover: null }, state: 'finished' },
+    });
+  });
+
   it('a pasted image joins the post’s photos, up to four', async () => {
     const { loadAddressBook } = jest.requireMock('@/lib/addressbook');
     const { enqueuePost } = jest.requireMock('@/lib/outbox');
