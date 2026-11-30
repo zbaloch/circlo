@@ -1,6 +1,7 @@
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { LinkRow, NavRow, Row, Section } from '@/components/settings-ui';
+import { TmdbLogo } from '@/components/tmdb-logo';
 import { Text } from '@/components/ui/text';
 import { appVersion } from '@/lib/app-version';
 import { LINKS } from '@/lib/links';
@@ -23,13 +24,19 @@ export default function AboutScreen() {
         <LinkRow title="Child safety standards" url={LINKS.childSafety} />
         <LinkRow title="Help and support" url={LINKS.support} />
       </Section>
-      {/* Shelf's catalogues ask to be credited; TMDB requires this notice. */}
+      {/* Shelf's catalogues ask to be credited. TMDB's API terms require its logo (less prominent than Circlo's own
+          marks) and this exact notice: themoviedb.org/about/logos-attribution. */}
       <Section title="Shelf">
-        <Text className="px-4 pb-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">
-          Books from Open Library, films and series from TMDB, albums from MusicBrainz and the Cover Art Archive, games
-          from IGDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Covers belong to their
-          owners.
+        <Text className="px-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">
+          Books from Open Library, albums and songs from MusicBrainz and the Cover Art Archive, games from IGDB, and
+          films and TV series from TMDB. Covers belong to their owners.
         </Text>
+        <View className="flex-row items-center gap-3 px-4 pb-4 pt-3">
+          <TmdbLogo height={12} />
+          <Text className="flex-1 text-[13px] leading-4 text-muted dark:text-muted-dark">
+            This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+          </Text>
+        </View>
       </Section>
       {version ? (
         <Section>

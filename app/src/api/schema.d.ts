@@ -3722,7 +3722,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search a catalogue for Shelf (books Open Library, films and series TMDB, music MusicBrainz, games IGDB), asked by the server and cached for a day. searchable is false when that catalogue has no key or did not answer (add by name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400) */
+        /** Search a catalogue for Shelf (books Open Library, films and TV series TMDB, albums and songs MusicBrainz, games IGDB), asked by the server and cached for a day. searchable is false when that catalogue has no key or did not answer (add by name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400) */
         get: {
             parameters: {
                 query: {
@@ -5070,7 +5070,7 @@ export interface components {
             shelf?: components["schemas"]["ShelfCard"] | null;
         };
         /** @enum {string} */
-        ShelfKind: "book" | "film" | "series" | "music" | "game";
+        ShelfKind: "book" | "film" | "series" | "album" | "song" | "game";
         /** @enum {string} */
         ShelfState: "want" | "now" | "finished";
         /** @enum {string} */

@@ -13,9 +13,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
@@ -25,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Searches the catalogues Shelf uses (owner decisions 2026-11-30): Open Library for books, TMDB for films and series,
- * MusicBrainz for albums (covers from the Cover Art Archive) and IGDB for games. Circlo's server asks, never the phone,
+ * MusicBrainz for albums and songs (covers from the Cover Art Archive) and IGDB for games. Circlo's server asks, never the phone,
  * with a user agent that says nothing about who asked, so the catalogues never learn who searches for what; queries
  * are never logged. Answers are kept for a day and shared by everyone, which also keeps Circlo well inside each
  * catalogue's limits (MusicBrainz: one request a second). What was answered is remembered for a day so adding an entry
@@ -84,8 +86,11 @@ public class ShelfCatalogs {
                         + "&fields=key,title,author_name,first_publish_year,cover_i&limit=" + MAX_RESULTS, null));
                 case "film" -> tmdb(get(props.tmdbUrl() + "/3/search/movie?include_adult=false&page=1&query=" + enc(q), tmdbAuth()), "film");
                 case "series" -> tmdb(get(props.tmdbUrl() + "/3/search/tv?include_adult=false&page=1&query=" + enc(q), tmdbAuth()), "series");
-                case "music" -> musicBrainz(musicBrainzGet(props.musicBrainzUrl() + "/ws/2/release-group?fmt=json&limit=" + MAX_RESULTS
+                case "album" -> musicBrainz(musicBrainzGet(props.musicBrainzUrl() + "/ws/2/release-group?fmt=json&limit=" + MAX_RESULTS
                         + "&query=" + enc(musicBrainzQuery(q))));
+                // A song is recorded many times (live, remasters, compilations): ask for more and keep one of each.
+                case "song" -> musicBrainzSongs(musicBrainzGet(props.musicBrainzUrl() + "/ws/2/recording?fmt=json&limit=50&query="
+                        + enc(songQuery(q))));
                 case "game" -> igdb(igdbSearch(q));
                 default -> throw new IllegalArgumentException(kind);
             };
@@ -111,7 +116,7 @@ public class ShelfCatalogs {
         return switch (source) {
             case "openlibrary" -> "book";
             case "tmdb" -> sourceId.startsWith("movie:") ? "film" : sourceId.startsWith("tv:") ? "series" : null;
-            case "musicbrainz" -> "music";
+            case "musicbrainz" -> sourceId.startsWith("recording:") ? "song" : "album";
             case "igdb" -> "game";
             default -> null;
         };
@@ -165,18 +170,57 @@ public class ShelfCatalogs {
             if (id == null || title == null || !id.matches("[A-Za-z0-9-]+")) {
                 continue;
             }
-            StringBuilder artists = new StringBuilder();
-            for (JsonNode c : g.path("artist-credit")) {
-                String name = string(c, "name");
-                if (name != null) {
-                    artists.append(name).append(c.path("joinphrase").isString() ? c.path("joinphrase").asString() : "");
-                }
-            }
-            String byline = artists.toString().strip();
-            out.add(new Found("music", "musicbrainz", id, title, byline.isEmpty() ? null : byline, year(string(g, "first-release-date")),
+            out.add(new Found("album", "musicbrainz", id, title, artists(g), year(string(g, "first-release-date")),
                     "https://coverartarchive.org/release-group/" + id + "/front-250"));
         }
         return out;
+    }
+
+    /**
+     * Songs: MusicBrainz recordings, one per title and artist (the first, as MusicBrainz ranks them), with the cover of
+     * the album it came out on. Ids are "recording:<id>", so they can't be mistaken for albums.
+     */
+    static List<Found> musicBrainzSongs(JsonNode root) {
+        List<Found> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (JsonNode r : root.path("recordings")) {
+            String id = string(r, "id");
+            String title = string(r, "title");
+            if (id == null || title == null || !id.matches("[A-Za-z0-9-]+")) {
+                continue;
+            }
+            String byline = artists(r);
+            if (!seen.add((title + "|" + (byline == null ? "" : byline)).toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            String album = null;
+            for (JsonNode release : r.path("releases")) {
+                String group = string(release.path("release-group"), "id");
+                if (group != null && group.matches("[A-Za-z0-9-]+")) {
+                    album = group;
+                    break;
+                }
+            }
+            out.add(new Found("song", "musicbrainz", "recording:" + id, title, byline, year(string(r, "first-release-date")),
+                    album == null ? null : "https://coverartarchive.org/release-group/" + album + "/front-250"));
+            if (out.size() == MAX_RESULTS) {
+                break;
+            }
+        }
+        return out;
+    }
+
+    /** "A & B" from a MusicBrainz artist credit, or null. */
+    private static String artists(JsonNode node) {
+        StringBuilder artists = new StringBuilder();
+        for (JsonNode c : node.path("artist-credit")) {
+            String name = string(c, "name");
+            if (name != null) {
+                artists.append(name).append(c.path("joinphrase").isString() ? c.path("joinphrase").asString() : "");
+            }
+        }
+        String s = artists.toString().strip();
+        return s.isEmpty() ? null : s;
     }
 
     static List<Found> igdb(JsonNode root) {
@@ -231,7 +275,16 @@ public class ShelfCatalogs {
 
     /** A MusicBrainz search for albums and EPs: the words as words, never as Lucene syntax. */
     static String musicBrainzQuery(String q) {
-        return "(" + q.replaceAll("([+\\-&|!(){}\\[\\]^\"~*?:\\\\/])", "\\\\$1") + ") AND (primarytype:album OR primarytype:ep)";
+        return "(" + luceneWords(q) + ") AND (primarytype:album OR primarytype:ep)";
+    }
+
+    /** A MusicBrainz search for songs (recordings). */
+    static String songQuery(String q) {
+        return "(" + luceneWords(q) + ")";
+    }
+
+    private static String luceneWords(String q) {
+        return q.replaceAll("([+\\-&|!(){}\\[\\]^\"~*?:\\\\/])", "\\\\$1");
     }
 
     /** An IGDB search: the words inside quotes, with quotes and backslashes taken out so they can't end the string. */

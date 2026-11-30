@@ -56,6 +56,9 @@ class ShelfIT extends IntegrationTest {
                         : null;
                 case "/3/search/tv" -> """
                         {"results": [{"id": 1399, "name": "Game of Thrones", "first_air_date": "2011-04-17", "poster_path": "/got.jpg"}]}""";
+                case "/ws/2/recording" -> """
+                        {"recordings": [{"id": "rec-something", "title": "Something", "first-release-date": "1969-09-26",
+                          "artist-credit": [{"name": "The Beatles"}], "releases": [{"release-group": {"id": "rg-abbey"}}]}]}""";
                 case "/ws/2/release-group" -> """
                         {"release-groups": [{"id": "rg-abbey", "title": "Abbey Road", "first-release-date": "1969-09-26",
                           "artist-credit": [{"name": "The Beatles"}]}]}""";
@@ -176,7 +179,10 @@ class ShelfIT extends IntegrationTest {
         assertThat(film).containsEntry("sourceId", "movie:687163").containsEntry("year", 2026);
         assertThat(coverAddress(film.get("cover"))).isEqualTo("https://image.tmdb.org/t/p/w342/phm.jpg");
         assertThat(results(search(me, "series", "thrones")).get(0)).containsEntry("sourceId", "tv:1399");
-        assertThat(results(search(me, "music", "abbey road")).get(0)).containsEntry("byline", "The Beatles").containsEntry("year", 1969);
+        assertThat(results(search(me, "album", "abbey road")).get(0)).containsEntry("byline", "The Beatles").containsEntry("year", 1969);
+        Map<String, Object> song = results(search(me, "song", "something")).get(0);
+        assertThat(song).containsEntry("sourceId", "recording:rec-something").containsEntry("title", "Something");
+        assertThat(coverAddress(song.get("cover"))).isEqualTo("https://coverartarchive.org/release-group/rg-abbey/front-250");
 
         // A catalogue without keys means adding by name only.
         assertThat(search(me, "game", "elden ring")).containsEntry("searchable", false);
@@ -274,7 +280,7 @@ class ShelfIT extends IntegrationTest {
         TestUser me = user("sh_old");
         search(me, "book", "hail mary");
         String bare = postAbout(me, "", HAIL_MARY_NOW(), "onlyMe", List.of());
-        String said = postAbout(me, "Can't put it down", body("kind", "music", "state", "finished", "title", "Abbey Road",
+        String said = postAbout(me, "Can't put it down", body("kind", "album", "state", "finished", "title", "Abbey Road",
                 "byline", "The Beatles"), "onlyMe", List.of());
 
         // An app that doesn't send X-Circlo-Features: shelf never shows an empty post.

@@ -66,7 +66,7 @@ export function ShelfPicker({ visible, onClose, onPick }: { visible: boolean; on
   const yearOk = !typing?.year.trim() || (Number.isInteger(year) && year >= 1 && year <= 2100);
 
   return (
-    <Sheet visible={visible} title={typing ? `Add a ${info.label.toLowerCase()} by name` : 'Add to Shelf'} onClose={close}>
+    <Sheet visible={visible} title={typing ? `Add ${info.a} by name` : 'Add to Shelf'} onClose={close}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 px-5 pb-2">
         {typing ? (
           <View className="gap-3">
@@ -118,9 +118,9 @@ export function ShelfPicker({ visible, onClose, onPick }: { visible: boolean; on
             <View className="flex-row items-center gap-2 rounded-xl border border-border px-3 dark:border-border-dark">
               <Icon name="search" size={18} color={palette.muted} />
               <TextInput
-                accessibilityLabel={`Search for a ${info.label.toLowerCase()}`}
+                accessibilityLabel={`Search for ${info.a}`}
                 autoFocus
-                placeholder={`Search for a ${info.label.toLowerCase()}`}
+                placeholder={`Search for ${info.a}`}
                 placeholderTextColor={palette.muted}
                 value={query}
                 onChangeText={setQuery}
@@ -131,7 +131,7 @@ export function ShelfPicker({ visible, onClose, onPick }: { visible: boolean; on
             {[...q].length >= 2 && (!found || found.query !== q) ? <Spinner className="py-4" /> : null}
             {found && found.query === q && !found.searchable ? (
               <Text className="text-sm text-muted dark:text-muted-dark">
-                {found.failed ? 'Couldn’t search right now.' : `Search isn’t available for ${info.label.toLowerCase()}s yet.`} You can add it by name.
+                {found.failed ? 'Couldn’t search right now.' : `Search isn’t available for ${info.plural} yet.`} You can add it by name.
               </Text>
             ) : null}
             {found && found.query === q
@@ -155,15 +155,16 @@ export function ShelfPicker({ visible, onClose, onPick }: { visible: boolean; on
             {found && found.query === q && found.searchable && found.results.length === 0 ? (
               <Text className="text-sm text-muted dark:text-muted-dark">Nothing found.</Text>
             ) : null}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setTyping({ title: q, byline: '', year: '' })}
-              className="flex-row items-center gap-2 py-2 active:opacity-60">
-              <Icon name="add" size={18} color={palette.primary} />
-              <Text className="text-base font-semibold text-primary dark:text-primary-dark">
-                {q ? `Add “${q}” by name` : `Add a ${info.label.toLowerCase()} by name`}
-              </Text>
-            </Pressable>
+            {/* Adding by name is offered only once a search for these words found nothing (owner 2026-11-30). */}
+            {found && found.query === q && found.results.length === 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setTyping({ title: q, byline: '', year: '' })}
+                className="flex-row items-center gap-2 py-2 active:opacity-60">
+                <Icon name="add" size={18} color={palette.primary} />
+                <Text className="text-base font-semibold text-primary dark:text-primary-dark">{`Add “${q}” by name`}</Text>
+              </Pressable>
+            ) : null}
           </>
         )}
       </ScrollView>

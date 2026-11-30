@@ -36,12 +36,17 @@ export type ShelfPick = {
   cover?: string | null;
 };
 
-export const SHELF_KINDS: { kind: ShelfKind; label: string; icon: IconName; byline: string }[] = [
-  { kind: 'book', label: 'Book', icon: 'book-outline', byline: 'Author' },
-  { kind: 'film', label: 'Film', icon: 'film-outline', byline: 'Director' },
-  { kind: 'series', label: 'Series', icon: 'tv-outline', byline: 'Network or creator' },
-  { kind: 'music', label: 'Album', icon: 'musical-notes-outline', byline: 'Artist' },
-  { kind: 'game', label: 'Game', icon: 'game-controller-outline', byline: 'Studio' },
+/**
+ * The kinds, in the owner's order (2026-11-30): `label` on the picker's chips and rows, `filter` on the Shelf's chips,
+ * `a` and `plural` inside sentences ("Search for an album", "Search isn't available for TV series yet").
+ */
+export const SHELF_KINDS: { kind: ShelfKind; label: string; filter: string; a: string; plural: string; icon: IconName; byline: string }[] = [
+  { kind: 'book', label: 'Book', filter: 'Books', a: 'a book', plural: 'books', icon: 'book-outline', byline: 'Author' },
+  { kind: 'film', label: 'Film', filter: 'Films', a: 'a film', plural: 'films', icon: 'film-outline', byline: 'Director' },
+  { kind: 'series', label: 'TV Series', filter: 'TV', a: 'a TV series', plural: 'TV series', icon: 'tv-outline', byline: 'Network or creator' },
+  { kind: 'game', label: 'Game', filter: 'Games', a: 'a game', plural: 'games', icon: 'game-controller-outline', byline: 'Studio' },
+  { kind: 'album', label: 'Album', filter: 'Albums', a: 'an album', plural: 'albums', icon: 'disc-outline', byline: 'Artist' },
+  { kind: 'song', label: 'Song', filter: 'Songs', a: 'a song', plural: 'songs', icon: 'musical-notes-outline', byline: 'Artist' },
 ];
 
 export function kindInfo(kind: ShelfKind) {
@@ -52,7 +57,8 @@ const WORDS: Record<ShelfKind, [string, string, string]> = {
   book: ['Want to read', 'Reading', 'Finished reading'],
   film: ['Want to watch', 'Watching', 'Watched'],
   series: ['Want to watch', 'Watching', 'Watched'],
-  music: ['Want to listen to', 'Listening to', 'Listened to'],
+  album: ['Want to listen to', 'Listening to', 'Listened to'],
+  song: ['Want to listen to', 'Listening to', 'Listened to'],
   game: ['Want to play', 'Playing', 'Played'],
 };
 
@@ -73,22 +79,17 @@ export function bylineLine(c: { byline?: string | null; year?: number | null }):
   return [c.byline, c.year ? String(c.year) : null].filter(Boolean).join(' · ');
 }
 
-export type ShelfFilter = 'all' | 'books' | 'screen' | 'music' | 'games';
+/** All, or one kind. */
+export type ShelfFilter = 'all' | ShelfKind;
 
+/** The Shelf's chips: All, Books, Films, TV, Games, Albums, Songs. */
 export const SHELF_FILTERS: { value: ShelfFilter; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'books', label: 'Books' },
-  { value: 'screen', label: 'Film & TV' },
-  { value: 'music', label: 'Music' },
-  { value: 'games', label: 'Games' },
+  ...SHELF_KINDS.map((k) => ({ value: k.kind, label: k.filter })),
 ];
 
 function inFilter(kind: ShelfKind, filter: ShelfFilter): boolean {
-  if (filter === 'all') return true;
-  if (filter === 'books') return kind === 'book';
-  if (filter === 'screen') return kind === 'film' || kind === 'series';
-  if (filter === 'music') return kind === 'music';
-  return kind === 'game';
+  return filter === 'all' || kind === filter;
 }
 
 export type ShelfSection = { state: ShelfState; title: string; entries: ShelfEntry[] };

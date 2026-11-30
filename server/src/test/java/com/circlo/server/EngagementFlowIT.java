@@ -92,6 +92,13 @@ class EngagementFlowIT extends IntegrationTest {
         TestUser a = user("push_author");
         TestUser b = user("push_friend");
         a.befriend(b);
+        // Counts are written just after each request, on their own thread: wait for B's "new friend" before ending the
+        // day, or on a slow machine it lands in the next one and B's reminder isn't "posts only" (CI, 2026-11-30).
+        long until = System.currentTimeMillis() + 5_000;
+        while (jdbc.queryForList("SELECT 1 FROM daily_digests WHERE user_id = ? AND friends > 0", (Object) com.circlo.server.web.Ids.bytes(b.userId))
+                .isEmpty() && System.currentTimeMillis() < until) {
+            Thread.sleep(20);
+        }
         sendDaily(); // the friend request's day
         assertThat(a.status("PUT", "/v1/devices/current/push-token", Map.of("token", "tok-a", "service", "apns"))).isEqualTo(200);
         assertThat(b.status("PUT", "/v1/devices/current/push-token", Map.of("token", "tok-b", "service", "apns_sandbox"))).isEqualTo(200);

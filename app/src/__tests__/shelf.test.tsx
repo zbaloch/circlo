@@ -132,9 +132,14 @@ describe('my Shelf', () => {
     await render(<ShelfScreen />);
     expect(await screen.findByText('Your Shelf')).toBeTruthy();
     await pressHeaderAdd();
+    // Nothing searched yet: no adding by name.
+    expect(screen.queryByText(/by name/)).toBeNull();
 
     await fireEvent.changeText(screen.getByLabelText('Search for a book'), 'hail mary');
-    await fireEvent.press(await screen.findByRole('button', { name: 'Project Hail Mary, Andy Weir · 2021' }, { timeout: 3000 }));
+    const found = await screen.findByRole('button', { name: 'Project Hail Mary, Andy Weir · 2021' }, { timeout: 3000 });
+    // Something was found, so adding by name isn't offered.
+    expect(screen.queryByRole('button', { name: 'Add “hail mary” by name' })).toBeNull();
+    await fireEvent.press(found);
     expect(shelfApi().searchShelf).toHaveBeenCalledWith('book', 'hail mary');
 
     await fireEvent.press(screen.getByRole('button', { name: 'Want to read' }));
@@ -168,6 +173,19 @@ describe('my Shelf', () => {
     expect(shelfApi().addToShelf).toHaveBeenCalledWith({ kind: 'game', title: 'Hollow Knight', byline: 'Team Cherry', year: 2017 }, 'now');
     const handed = mockPush.mock.calls[0][0] as { params: { shelf: string } };
     expect(JSON.parse(handed.params.shelf)).toEqual({ pick: expect.objectContaining({ itemId: 'g', title: 'Hollow Knight' }), state: 'now' });
+  });
+});
+
+describe('adding by name', () => {
+  it('is offered only when a search finds nothing', async () => {
+    shelfApi().fetchShelf.mockResolvedValue([]);
+    shelfApi().searchShelf.mockResolvedValue({ searchable: true, results: [] });
+    await render(<ShelfScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add something' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Song' }));
+    await fireEvent.changeText(screen.getByLabelText('Search for a song'), 'Our Kitchen Song');
+    expect(await screen.findByText('Nothing found.', {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add “Our Kitchen Song” by name' })).toBeTruthy();
   });
 });
 

@@ -587,7 +587,7 @@ See docs/HARDENING.md for how to repeat each check.
 9. Phone checks below.
 10. **Shelf keys** (2026-11-30): `CIRCLO_TMDB_TOKEN` (themoviedb.org, free API read access token) for films and series,
     `CIRCLO_IGDB_CLIENT_ID` / `CIRCLO_IGDB_CLIENT_SECRET` (a free Twitch developer app) for games; without them those
-    kinds are add-by-name only. Settings → About has the credits and TMDB's notice; TMDB also asks for its logo there. Before Circlo takes money (a
+    kinds are add-by-name only. Settings → About has the credits, TMDB's logo and its notice. Before Circlo takes money (a
     plan or ads): a TMDB commercial licence, an IGDB partnership and MetaBrainz support, or turn those kinds off.
 11. **Deploy the server before the web app** with Shelf: the web app now sends `X-Circlo-Features`, which an older
     server's CORS rules refuse.

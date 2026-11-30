@@ -53,10 +53,26 @@ class ShelfCatalogsTest {
                   {"id": "b2", "title": "Duet", "first-release-date": "2001",
                   "artist-credit": [{"name": "A", "joinphrase": " & "}, {"name": "B"}]}]}""")))
                 .containsExactly(
-                        new ShelfCatalogs.Found("music", "musicbrainz", "9162580e-5df4-32de-80cc-f45a8d8a9b1d", "Abbey Road", "The Beatles", 1969,
+                        new ShelfCatalogs.Found("album", "musicbrainz", "9162580e-5df4-32de-80cc-f45a8d8a9b1d", "Abbey Road", "The Beatles", 1969,
                                 "https://coverartarchive.org/release-group/9162580e-5df4-32de-80cc-f45a8d8a9b1d/front-250"),
-                        new ShelfCatalogs.Found("music", "musicbrainz", "b2", "Duet", "A & B", 2001,
+                        new ShelfCatalogs.Found("album", "musicbrainz", "b2", "Duet", "A & B", 2001,
                                 "https://coverartarchive.org/release-group/b2/front-250"));
+    }
+
+    @Test
+    void readsMusicBrainzSongsOncePerTitleAndArtistWithTheirAlbumsCover() {
+        assertThat(ShelfCatalogs.musicBrainzSongs(json("""
+                {"recordings": [
+                  {"id": "r1", "title": "Something", "first-release-date": "1969-09-26", "artist-credit": [{"name": "The Beatles"}],
+                   "releases": [{"id": "rel1", "release-group": {"id": "rg-abbey"}}]},
+                  {"id": "r2", "title": "Something", "first-release-date": "1970", "artist-credit": [{"name": "The Beatles"}],
+                   "releases": [{"id": "rel2", "release-group": {"id": "rg-live"}}]},
+                  {"id": "r3", "title": "Something", "artist-credit": [{"name": "Shirley Bassey"}]}
+                ]}""")))
+                .containsExactly(
+                        new ShelfCatalogs.Found("song", "musicbrainz", "recording:r1", "Something", "The Beatles", 1969,
+                                "https://coverartarchive.org/release-group/rg-abbey/front-250"),
+                        new ShelfCatalogs.Found("song", "musicbrainz", "recording:r3", "Something", "Shirley Bassey", null, null));
     }
 
     @Test
@@ -86,7 +102,8 @@ class ShelfCatalogsTest {
         assertThat(ShelfCatalogs.kindOf("tmdb", "movie:1")).isEqualTo("film");
         assertThat(ShelfCatalogs.kindOf("tmdb", "tv:1")).isEqualTo("series");
         assertThat(ShelfCatalogs.kindOf("tmdb", "person:1")).isNull();
-        assertThat(ShelfCatalogs.kindOf("musicbrainz", "x")).isEqualTo("music");
+        assertThat(ShelfCatalogs.kindOf("musicbrainz", "x")).isEqualTo("album");
+        assertThat(ShelfCatalogs.kindOf("musicbrainz", "recording:x")).isEqualTo("song");
         assertThat(ShelfCatalogs.kindOf("igdb", "1")).isEqualTo("game");
         assertThat(ShelfCatalogs.kindOf("steam", "1")).isNull();
     }

@@ -5,6 +5,8 @@ import {
   parseComposeShelf,
   pickFromEntry,
   postShelfBody,
+  SHELF_FILTERS,
+  SHELF_KINDS,
   shelfSections,
   stateChoices,
   stateWords,
@@ -31,7 +33,8 @@ describe('Shelf words', () => {
     expect(stateWords('book', 'finished')).toBe('Finished reading');
     expect(stateWords('film', 'want')).toBe('Want to watch');
     expect(stateWords('series', 'finished')).toBe('Watched');
-    expect(stateWords('music', 'now')).toBe('Listening to');
+    expect(stateWords('album', 'now')).toBe('Listening to');
+    expect(stateWords('song', 'finished')).toBe('Listened to');
     expect(stateWords('game', 'finished')).toBe('Played');
     expect(stateChoices('game').map((c) => c.label)).toEqual(['Want to play', 'Playing', 'Played']);
   });
@@ -48,22 +51,30 @@ describe('Shelf sections', () => {
     entry('Dune', 'book', 'want'),
     entry('Elden Ring', 'game', 'now'),
     entry('Slow Horses', 'series', 'now'),
-    entry('Abbey Road', 'music', 'finished'),
+    entry('Abbey Road', 'album', 'finished'),
     entry('Arrival', 'film', 'finished'),
+    entry('Something', 'song', 'want'),
   ];
 
   it('goes Now, Want to, Finished, keeping the server’s order and leaving out empty ones', () => {
     expect(shelfSections(all).map((s) => [s.title, s.entries.map((e) => e.title)])).toEqual([
       ['Now', ['Elden Ring', 'Slow Horses']],
-      ['Want to', ['Dune']],
+      ['Want to', ['Dune', 'Something']],
       ['Finished', ['Abbey Road', 'Arrival']],
     ]);
   });
 
-  it('filters by kind, with films and series together', () => {
-    expect(shelfSections(all, 'screen').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Slow Horses', 'Arrival']);
-    expect(shelfSections(all, 'books').map((s) => s.title)).toEqual(['Want to']);
-    expect(shelfSections(all, 'games').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Elden Ring']);
+  it('filters by kind: All, Books, Films, TV, Games, Albums, Songs', () => {
+    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs']);
+    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV Series', 'Game', 'Album', 'Song']);
+    expect(shelfSections(all, 'series').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Slow Horses']);
+    expect(shelfSections(all, 'book').map((s) => s.title)).toEqual(['Want to']);
+    expect(shelfSections(all, 'song').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Something']);
+    expect(shelfSections(all, 'album').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Abbey Road']);
+  });
+
+  it('says each kind properly inside a sentence', () => {
+    expect(SHELF_KINDS.map((k) => k.a)).toEqual(['a book', 'a film', 'a TV series', 'a game', 'an album', 'a song']);
   });
 });
 
