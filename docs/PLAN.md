@@ -151,13 +151,14 @@ in the server and API, `lib/people*` in the app's code.
 
 ## Shelf: what I'm reading, watching, listening to and playing (owner decisions 2026-11-30)
 
-Books, films, series, albums and games I want to get to, am into now, or have finished, and posts about them so
+Books, films, TV series, games, albums and songs I want to get to, am into now, or have finished, and posts about them so
 friends can talk about them in the right circles. Inspired by media trackers (Logged, Letterboxd), but Circlo's own:
 **a Shelf item is talked about through a post**, so who sees it and the conversation under it follow the post's
 audience, as everything else in Circlo does. Built before voice messages and calls. Named **Shelf** (in the app,
 the API and the code: `shelf`; not `media`, which is photo and video uploads).
 
-- **Kinds and states**: `book`, `film`, `series`, `music` (an album or EP) and `game`; each `want`, `now` or
+- **Kinds and states** (owner 2026-11-30: Books, Films, TV, Games, Albums, Songs): `book`, `film`, `series`, `game`,
+  `album` (an album or EP) and `song` (V44 renamed `music` to `album` and added `song`); each `want`, `now` or
   `finished`. The app says it the natural way: Want to read / Reading / Finished reading; Want to watch / Watching /
   Watched; Want to listen to / Listening to / Listened to; Want to play / Playing / Played (`lib/shelf` holds the
   words; the server has its own copy only for older apps' text).
@@ -170,8 +171,8 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   profile's **Shelf tab** they get the items of the posts they may see (Family might see my whole shelf, Work a
   few things or none), each showing the state of the newest such post, and tapping one opens that post and its
   replies. Changing an item's state on my Shelf without posting tells nobody. Circle labels are never shown.
-- **The Shelf page** (`/shelf`, side menu after Profile, `library` icon): kind chips (All, Books, Film & TV, Music,
-  Games), then **Now**, **Want to**, **Finished** (newest change first). Rows: cover (or a tinted tile with the kind's
+- **The Shelf page** (`/shelf`, side menu after Profile, `library` icon): kind chips (All, Books, Films, TV, Games,
+  Albums, Songs; the picker's are Book, Film, TV Series, Game, Album, Song), then **Now**, **Want to**, **Finished** (newest change first). Rows: cover (or a tinted tile with the kind's
   icon), title, byline · year, and "Only you" when it was never posted. Tapping a row opens its sheet: the three
   states, **Post about it**, **See post** (when posted), **Remove from Shelf** (posts about it stay).
 - **The profile Shelf tab** (after Replies, on everyone's profile): the same sections, read-only, built from the
@@ -183,8 +184,9 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   - Books: **Open Library** (search.json; covers from covers.openlibrary.org). No key.
   - Films and series: **TMDB** (search/movie, search/tv; posters from image.tmdb.org). Key: `CIRCLO_TMDB_TOKEN`
     (a free API read access token).
-  - Music: **MusicBrainz** release groups (albums, EPs), covers from the **Cover Art Archive**. No key; at most one
-    request a second, as MusicBrainz asks.
+  - Albums: **MusicBrainz** release groups (albums, EPs), covers from the **Cover Art Archive**. Songs: MusicBrainz
+    recordings (one per title and artist; sourceId `recording:<id>`), with the cover of the album each came out on.
+    No key; at most one request a second, as MusicBrainz asks.
   - Games: **IGDB** (games; covers from images.igdb.com). Keys: `CIRCLO_IGDB_CLIENT_ID`, `CIRCLO_IGDB_CLIENT_SECRET`
     (a free Twitch developer app).
   - A kind whose catalogue has no key, or fails, is **add by name only** (`searchable: false`). Not used: Google

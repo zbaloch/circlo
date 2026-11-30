@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ShelfItems {
 
-    public static final String KINDS = "book|film|series|music|game";
+    public static final String KINDS = "book|film|series|album|song|game";
     public static final String STATES = "want|now|finished";
     public static final String SOURCES = "openlibrary|tmdb|musicbrainz|igdb";
     static final int MAX_ITEMS = 5_000;
@@ -76,7 +76,8 @@ public class ShelfItems {
             "book", List.of("Want to read", "Reading", "Finished reading"),
             "film", List.of("Want to watch", "Watching", "Watched"),
             "series", List.of("Want to watch", "Watching", "Watched"),
-            "music", List.of("Want to listen to", "Listening to", "Listened to"),
+            "album", List.of("Want to listen to", "Listening to", "Listened to"),
+            "song", List.of("Want to listen to", "Listening to", "Listened to"),
             "game", List.of("Want to play", "Playing", "Played"));
 
     static String words(String kind, String state) {

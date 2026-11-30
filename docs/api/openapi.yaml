@@ -1459,7 +1459,7 @@ paths:
   /v1/shelf/search:
     get:
       summary: >-
-        Search a catalogue for Shelf (books Open Library, films and series TMDB, music MusicBrainz, games IGDB), asked by
+        Search a catalogue for Shelf (books Open Library, films and TV series TMDB, albums and songs MusicBrainz, games IGDB), asked by
         the server and cached for a day. searchable is false when that catalogue has no key or did not answer (add by
         name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400)
       parameters:
@@ -2144,7 +2144,7 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/ShelfCard" }
             - { type: "null" }
-    ShelfKind: { type: string, enum: [book, film, series, music, game] }
+    ShelfKind: { type: string, enum: [book, film, series, album, song, game] }
     ShelfState: { type: string, enum: [want, now, finished] }
     ShelfSource: { type: string, enum: [openlibrary, tmdb, musicbrainz, igdb] }
     ShelfCard:

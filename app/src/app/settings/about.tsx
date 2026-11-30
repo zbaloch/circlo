@@ -28,8 +28,8 @@ export default function AboutScreen() {
           marks) and this exact notice: themoviedb.org/about/logos-attribution. */}
       <Section title="Shelf">
         <Text className="px-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">
-          Books from Open Library, albums from MusicBrainz and the Cover Art Archive, games from IGDB, and films and
-          series from TMDB. Covers belong to their owners.
+          Books from Open Library, albums and songs from MusicBrainz and the Cover Art Archive, games from IGDB, and
+          films and TV series from TMDB. Covers belong to their owners.
         </Text>
         <View className="flex-row items-center gap-3 px-4 pb-4 pt-3">
           <TmdbLogo height={12} />
