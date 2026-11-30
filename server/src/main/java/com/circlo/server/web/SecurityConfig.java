@@ -93,7 +93,7 @@ public class SecurityConfig {
         CorsConfiguration c = new CorsConfiguration();
         c.setAllowedOrigins(origins.stream().map(String::trim).filter(s -> !s.isEmpty()).toList());
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
-        c.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Circlo-Check-Token"));
+        c.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Circlo-Check-Token", ClientFeatures.HEADER));
         c.setExposedHeaders(List.of("Retry-After"));
         c.setAllowCredentials(false);
         c.setMaxAge(3600L);

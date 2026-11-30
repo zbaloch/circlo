@@ -1,0 +1,93 @@
+package com.circlo.server.shelf;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Reading each catalogue's answer into Shelf results, and building the queries Circlo sends them. */
+class ShelfCatalogsTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private static JsonNode json(String s) {
+        return JSON.readTree(s);
+    }
+
+    @Test
+    void readsOpenLibraryWorks() {
+        List<ShelfCatalogs.Found> found = ShelfCatalogs.openLibrary(json("""
+                {"docs": [
+                  {"key": "/works/OL21745884W", "title": "Project Hail Mary", "author_name": ["Andy Weir"], "first_publish_year": 2021, "cover_i": 11200092},
+                  {"key": "/works/OL1W", "title": "No cover", "author_name": ["A", "B", "C"]},
+                  {"title": "No key is skipped"}
+                ]}"""));
+        assertThat(found).containsExactly(
+                new ShelfCatalogs.Found("book", "openlibrary", "OL21745884W", "Project Hail Mary", "Andy Weir", 2021,
+                        "https://covers.openlibrary.org/b/id/11200092-M.jpg"),
+                new ShelfCatalogs.Found("book", "openlibrary", "OL1W", "No cover", "A, B", null, null));
+    }
+
+    @Test
+    void readsTmdbFilmsAndSeries() {
+        assertThat(ShelfCatalogs.tmdb(json("""
+                {"results": [
+                  {"id": 687163, "title": "Project Hail Mary", "release_date": "2026-03-20", "poster_path": "/abc.jpg"},
+                  {"id": 2, "title": "Undated", "release_date": "", "poster_path": null}
+                ]}"""), "film")).containsExactly(
+                new ShelfCatalogs.Found("film", "tmdb", "movie:687163", "Project Hail Mary", null, 2026, "https://image.tmdb.org/t/p/w342/abc.jpg"),
+                new ShelfCatalogs.Found("film", "tmdb", "movie:2", "Undated", null, null, null));
+        assertThat(ShelfCatalogs.tmdb(json("""
+                {"results": [{"id": 1399, "name": "Game of Thrones", "first_air_date": "2011-04-17", "poster_path": "/got.jpg"}]}"""), "series"))
+                .containsExactly(new ShelfCatalogs.Found("series", "tmdb", "tv:1399", "Game of Thrones", null, 2011,
+                        "https://image.tmdb.org/t/p/w342/got.jpg"));
+    }
+
+    @Test
+    void readsMusicBrainzReleaseGroups() {
+        assertThat(ShelfCatalogs.musicBrainz(json("""
+                {"release-groups": [{"id": "9162580e-5df4-32de-80cc-f45a8d8a9b1d", "title": "Abbey Road", "first-release-date": "1969-09-26",
+                  "artist-credit": [{"name": "The Beatles", "joinphrase": ""}]},
+                  {"id": "b2", "title": "Duet", "first-release-date": "2001",
+                  "artist-credit": [{"name": "A", "joinphrase": " & "}, {"name": "B"}]}]}""")))
+                .containsExactly(
+                        new ShelfCatalogs.Found("music", "musicbrainz", "9162580e-5df4-32de-80cc-f45a8d8a9b1d", "Abbey Road", "The Beatles", 1969,
+                                "https://coverartarchive.org/release-group/9162580e-5df4-32de-80cc-f45a8d8a9b1d/front-250"),
+                        new ShelfCatalogs.Found("music", "musicbrainz", "b2", "Duet", "A & B", 2001,
+                                "https://coverartarchive.org/release-group/b2/front-250"));
+    }
+
+    @Test
+    void readsIgdbGames() {
+        assertThat(ShelfCatalogs.igdb(json("""
+                [{"id": 119133, "name": "Elden Ring", "first_release_date": 1645747200, "cover": {"id": 1, "image_id": "co4jni"},
+                  "involved_companies": [{"company": {"name": "Bandai Namco"}, "developer": false}, {"company": {"name": "FromSoftware"}, "developer": true}]},
+                 {"id": 2, "name": "Bare"}]""")))
+                .containsExactly(
+                        new ShelfCatalogs.Found("game", "igdb", "119133", "Elden Ring", "FromSoftware", 2022,
+                                "https://images.igdb.com/igdb/image/upload/t_cover_big/co4jni.jpg"),
+                        new ShelfCatalogs.Found("game", "igdb", "2", "Bare", null, null, null));
+    }
+
+    @Test
+    void keepsSearchWordsFromBecomingQuerySyntax() {
+        assertThat(ShelfCatalogs.musicBrainzQuery("AC/DC: Back in Black (Live)"))
+                .isEqualTo("(AC\\/DC\\: Back in Black \\(Live\\)) AND (primarytype:album OR primarytype:ep)");
+        assertThat(ShelfCatalogs.igdbBody("Baldur's \"Gate\" 3\\"))
+                .isEqualTo("search \"Baldur's Gate 3\"; fields name,first_release_date,cover.image_id,involved_companies.company.name,"
+                        + "involved_companies.developer; where version_parent = null; limit 10;");
+    }
+
+    @Test
+    void sourcesBelongToOneKind() {
+        assertThat(ShelfCatalogs.kindOf("openlibrary", "OL1W")).isEqualTo("book");
+        assertThat(ShelfCatalogs.kindOf("tmdb", "movie:1")).isEqualTo("film");
+        assertThat(ShelfCatalogs.kindOf("tmdb", "tv:1")).isEqualTo("series");
+        assertThat(ShelfCatalogs.kindOf("tmdb", "person:1")).isNull();
+        assertThat(ShelfCatalogs.kindOf("musicbrainz", "x")).isEqualTo("music");
+        assertThat(ShelfCatalogs.kindOf("igdb", "1")).isEqualTo("game");
+        assertThat(ShelfCatalogs.kindOf("steam", "1")).isNull();
+    }
+}

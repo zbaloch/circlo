@@ -57,6 +57,9 @@ public class ActivityController {
      * With `replies=all` (apps that know the newer kinds), also answers to my replies on other people's posts
      * ('reply_reply') and requests of mine that were accepted ('accepted', no post).
      */
+    /** A post's text, or for a Shelf post without words, the title it's about (so the row isn't blank). */
+    private static final String POST_TEXT = "COALESCE(NULLIF(p.body, ''), (SELECT ps.title FROM post_shelf ps WHERE ps.post_id = p.id), p.body)";
+
     @GetMapping("/v1/activity")
     public Activity activity(@AuthenticationPrincipal Jwt jwt, @RequestParam(value = "before", required = false) Instant before,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
@@ -77,20 +80,24 @@ public class ActivityController {
         args.addAll(List.of(me, cursor, me, n));
         List<Row> rows = jdbc.query("""
                 SELECT * FROM (
-                  SELECT 'reply' AS kind, r.post_id, p.body AS post_body, r.author_id AS actor, r.id AS reply_id, r.body AS reply_body, r.created_at
+                  SELECT 'reply' AS kind, r.post_id, """ + POST_TEXT + """
+                    AS post_body, r.author_id AS actor, r.id AS reply_id, r.body AS reply_body, r.created_at
                     FROM post_replies r JOIN posts p ON p.id = r.post_id
                    WHERE p.author_id = ? AND r.author_id <> ? AND r.created_at < ?
                   UNION ALL
-                  SELECT 'like', l.post_id, p.body, l.liker_id, NULL, NULL, l.created_at
+                  SELECT 'like', l.post_id, """ + POST_TEXT + """
+                    , l.liker_id, NULL, NULL, l.created_at
                     FROM post_likes l JOIN posts p ON p.id = l.post_id
                    WHERE p.author_id = ? AND l.liker_id <> ? AND l.created_at < ?
                   UNION ALL
-                  SELECT 'reply_like', r.post_id, p.body, rl.liker_id, r.id, r.body, rl.created_at
+                  SELECT 'reply_like', r.post_id, """ + POST_TEXT + """
+                    , rl.liker_id, r.id, r.body, rl.created_at
                     FROM reply_likes rl JOIN post_replies r ON r.id = rl.reply_id JOIN posts p ON p.id = r.post_id
                    WHERE r.author_id = ? AND rl.liker_id <> ? AND rl.created_at < ? AND """ + PostAccess.VISIBLE + " AND "
                 + PostAccess.replyVisibleTo("rl.liker_id") + (answers ? """
                   UNION ALL
-                  SELECT 'reply_reply', r.post_id, p.body, r.author_id, r.id, r.body, r.created_at
+                  SELECT 'reply_reply', r.post_id, """ + POST_TEXT + """
+                    , r.author_id, r.id, r.body, r.created_at
                     FROM post_replies r JOIN post_replies pr ON pr.id = r.parent_id JOIN posts p ON p.id = r.post_id
                    WHERE pr.author_id = ? AND r.author_id <> ? AND p.author_id <> ? AND r.created_at < ? AND """
                         + PostAccess.VISIBLE + " AND " + PostAccess.REPLY_VISIBLE + """

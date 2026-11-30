@@ -274,7 +274,7 @@ paths:
         "200": { $ref: "#/components/responses/Me" }
   /v1/me/export:
     get:
-      summary: A copy of my data (profile, circles, friends, posts, replies, chats, reading sources) as JSON
+      summary: A copy of my data (profile, circles, friends, posts, replies, chats, reading sources, to-dos, Rolodex, Shelf) as JSON
       responses:
         "200":
           description: My data
@@ -959,9 +959,10 @@ paths:
               type: object
               required: [text, audience]
               properties:
-                text: { type: string, description: "Up to 1,500 characters; may be empty with media" }
+                text: { type: string, description: "Up to 1,500 characters; may be empty with media or a Shelf item" }
                 audience: { $ref: "#/components/schemas/Audience" }
                 media: { type: array, items: { $ref: "#/components/schemas/NewAttachment" } }
+                shelf: { $ref: "#/components/schemas/PostShelf" }
       responses:
         "201":
           description: The new post
@@ -1455,6 +1456,81 @@ paths:
             text/x-opml:
               schema: { type: string }
 
+  /v1/shelf/search:
+    get:
+      summary: >-
+        Search a catalogue for Shelf (books Open Library, films and series TMDB, music MusicBrainz, games IGDB), asked by
+        the server and cached for a day. searchable is false when that catalogue has no key or did not answer (add by
+        name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400)
+      parameters:
+        - { name: kind, in: query, required: true, schema: { $ref: "#/components/schemas/ShelfKind" } }
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 100 } }
+      responses:
+        "200":
+          description: Up to 10 results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [searchable, results]
+                properties:
+                  searchable: { type: boolean }
+                  results: { type: array, items: { $ref: "#/components/schemas/ShelfResult" } }
+        "400": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /v1/shelf:
+    post:
+      summary: >-
+        Add to my Shelf (only I see it), or move the item already there to this state. A catalogue entry I searched for
+        in the last day takes its title, byline, year and cover from the catalogue. Errors invalid_title,
+        invalid_source, shelf_full (400)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NewShelfItem" } } }
+      responses:
+        "201": { description: The item, content: { application/json: { schema: { $ref: "#/components/schemas/MyShelfItem" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+  /v1/shelf/{itemId}:
+    patch:
+      summary: Move my item to another state (nobody is told)
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { $ref: "#/components/schemas/ShelfState" }
+      responses:
+        "200": { description: The item, content: { application/json: { schema: { $ref: "#/components/schemas/MyShelfItem" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Take an item off my Shelf, and off everyone's view of my Shelf. Posts about it stay.
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200": { description: Removed, content: { application/json: { schema: { type: object } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/users/{userId}/shelf:
+    get:
+      summary: >-
+        A person's Shelf: all of mine (with itemId); anyone else's from the posts about it I may see, one per item with
+        the newest such post's state (no itemId). A stranger's is empty.
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Items, most recently changed or posted first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/MyShelfItem" } }
   /v1/todos:
     get:
       summary: My to-do lists (in my order; General is made on first use) and my open to-dos (by list, then my order)
@@ -2063,6 +2139,71 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/Audience" }
             - { type: "null" }
+        shelf:
+          description: What the post is about (a Shelf item as posted), or null
+          oneOf:
+            - { $ref: "#/components/schemas/ShelfCard" }
+            - { type: "null" }
+    ShelfKind: { type: string, enum: [book, film, series, music, game] }
+    ShelfState: { type: string, enum: [want, now, finished] }
+    ShelfSource: { type: string, enum: [openlibrary, tmdb, musicbrainz, igdb] }
+    ShelfCard:
+      type: object
+      required: [kind, state, title]
+      properties:
+        kind: { $ref: "#/components/schemas/ShelfKind" }
+        state: { $ref: "#/components/schemas/ShelfState" }
+        title: { type: string }
+        byline: { type: [string, "null"] }
+        year: { type: [integer, "null"] }
+        cover: { type: [string, "null"], description: A signed Circlo image path (put the API address in front) }
+    ShelfResult:
+      type: object
+      required: [source, sourceId, title]
+      properties:
+        source: { $ref: "#/components/schemas/ShelfSource" }
+        sourceId: { type: string }
+        title: { type: string }
+        byline: { type: [string, "null"] }
+        year: { type: [integer, "null"] }
+        cover: { type: [string, "null"] }
+    MyShelfItem:
+      type: object
+      required: [kind, state, title, updatedAt]
+      properties:
+        itemId: { $ref: "#/components/schemas/Id" }
+        kind: { $ref: "#/components/schemas/ShelfKind" }
+        state: { $ref: "#/components/schemas/ShelfState" }
+        title: { type: string }
+        byline: { type: [string, "null"] }
+        year: { type: [integer, "null"] }
+        cover: { type: [string, "null"] }
+        postId: { type: [string, "null"], format: uuid, description: The newest post about it (that I may see) }
+        updatedAt: { type: string, format: date-time }
+    NewShelfItem:
+      type: object
+      required: [kind, state]
+      properties:
+        kind: { $ref: "#/components/schemas/ShelfKind" }
+        state: { $ref: "#/components/schemas/ShelfState" }
+        source: { $ref: "#/components/schemas/ShelfSource" }
+        sourceId: { type: string }
+        title: { type: string, description: "Up to 300 characters; needed unless the server found the entry" }
+        byline: { type: string }
+        year: { type: integer, minimum: 1, maximum: 2100 }
+    PostShelf:
+      type: object
+      required: [state]
+      description: One of my items (itemId), or a new one as in NewShelfItem
+      properties:
+        itemId: { $ref: "#/components/schemas/Id" }
+        kind: { $ref: "#/components/schemas/ShelfKind" }
+        state: { $ref: "#/components/schemas/ShelfState" }
+        source: { $ref: "#/components/schemas/ShelfSource" }
+        sourceId: { type: string }
+        title: { type: string }
+        byline: { type: string }
+        year: { type: integer, minimum: 1, maximum: 2100 }
     Reply:
       type: object
       required: [replyId, authorId, author, text, createdAt, likeCount, likedByMe]

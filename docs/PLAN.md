@@ -149,10 +149,106 @@ in the server and API, `lib/people*` in the app's code.
 - **Not now**: phone/email/address details, importing from the phone's contacts, Invite to Circlo from an entry
   (linking when they join), photos for people not on Circlo.
 
+## Shelf: what I'm reading, watching, listening to and playing (owner decisions 2026-11-30)
+
+Books, films, series, albums and games I want to get to, am into now, or have finished, and posts about them so
+friends can talk about them in the right circles. Inspired by media trackers (Logged, Letterboxd), but Circlo's own:
+**a Shelf item is talked about through a post**, so who sees it and the conversation under it follow the post's
+audience, as everything else in Circlo does. Built before voice messages and calls. Named **Shelf** (in the app,
+the API and the code: `shelf`; not `media`, which is photo and video uploads).
+
+- **Kinds and states**: `book`, `film`, `series`, `music` (an album or EP) and `game`; each `want`, `now` or
+  `finished`. The app says it the natural way: Want to read / Reading / Finished reading; Want to watch / Watching /
+  Watched; Want to listen to / Listening to / Listened to; Want to play / Playing / Played (`lib/shelf` holds the
+  words; the server has its own copy only for older apps' text).
+- **Two ways in** (owner 2026-11-30):
+  1. **From my Shelf** (side menu): Add → pick a kind, search or type a title → Want to / Now / Finished →
+     **Add to Shelf** (only I see it) or **Add and post** (opens the composer with it attached).
+  2. **Through a post**: the composer's Shelf button attaches an item (searched or typed) with its state. Posting
+     adds it to my Shelf, or moves the item already there to that state.
+- **Who sees what**: my Shelf is mine. Others see an item only through a post about it that they can see: on my
+  profile's **Shelf tab** they get the items of the posts they may see (Family might see my whole shelf, Work a
+  few things or none), each showing the state of the newest such post, and tapping one opens that post and its
+  replies. Changing an item's state on my Shelf without posting tells nobody. Circle labels are never shown.
+- **The Shelf page** (`/shelf`, side menu after Profile, `library` icon): kind chips (All, Books, Film & TV, Music,
+  Games), then **Now**, **Want to**, **Finished** (newest change first). Rows: cover (or a tinted tile with the kind's
+  icon), title, byline · year, and "Only you" when it was never posted. Tapping a row opens its sheet: the three
+  states, **Post about it**, **See post** (when posted), **Remove from Shelf** (posts about it stay).
+- **The profile Shelf tab** (after Replies, on everyone's profile): the same sections, read-only, built from the
+  posts I can see; on my own profile, my whole Shelf.
+- **Post card**: a Shelf post shows a card above any photos: cover, "Reading" (the state's words), title, byline ·
+  year. The text is optional on a Shelf post (like a photo post).
+- **Catalogue search**, run by Circlo's server so the catalogues never see who searches (a generic user agent,
+  nothing about the person; queries are never logged), cached for a day and shared by everyone, at most 10 results:
+  - Books: **Open Library** (search.json; covers from covers.openlibrary.org). No key.
+  - Films and series: **TMDB** (search/movie, search/tv; posters from image.tmdb.org). Key: `CIRCLO_TMDB_TOKEN`
+    (a free API read access token).
+  - Music: **MusicBrainz** release groups (albums, EPs), covers from the **Cover Art Archive**. No key; at most one
+    request a second, as MusicBrainz asks.
+  - Games: **IGDB** (games; covers from images.igdb.com). Keys: `CIRCLO_IGDB_CLIENT_ID`, `CIRCLO_IGDB_CLIENT_SECRET`
+    (a free Twitch developer app).
+  - A kind whose catalogue has no key, or fails, is **add by name only** (`searchable: false`). Not used: Google
+    Books (its terms forbid ever charging users), Steam (undocumented endpoints, PC games only).
+  - **Covers** go through Circlo's signed image links (`ReadingImages`, `/v1/reading/image`), as in Feeds, so the
+    catalogues never see who looks. Only cover addresses that came from a catalogue answer are ever signed; the
+    app never sends an image address.
+  - **Free while Circlo earns nothing** (owner: no payments until Circlo is commercial). TMDB, IGDB and MusicBrainz
+    are free for non-commercial use; the day Circlo takes money (a paid plan or ads) they need a TMDB commercial
+    licence (about $149/month reported), an IGDB partnership (price on request) and MetaBrainz support (pay what
+    you can), or that kind goes back to add-by-name. Open Library stays free (cache, register the app). Settings →
+    About credits each source; TMDB's notice ("This product uses the TMDB API but is not endorsed or certified by
+    TMDB") is required.
+- **Server** (`shelf` package, **V43**): `shelf_items` (my items: kind, state, title, byline, year, source,
+  source_id, cover_url, created_at, updated_at; one item per catalogue entry per person) and `post_shelf` (what a
+  post is about, as it was posted: kind, state, title, byline, year, cover_url, and the item it came from, which
+  becomes NULL if I remove the item; deleted with the post).
+  - `GET /v1/shelf/search?kind=&q=` → `{searchable, results: [{source, sourceId, title, byline, year, cover}]}`,
+    60 a minute. The server remembers what it answered for a day; adding a catalogue entry takes title, byline,
+    year and cover from that memory, or (after a restart) the title, byline and year the app sends, with no cover.
+  - `GET /v1/users/{userId}/shelf` → `{items: [{itemId (mine only), kind, state, title, byline, year, cover, postId,
+    updatedAt}]}`: mine in full; anyone else's from the posts I may see (`PostAccess.VISIBLE`), one per item, the
+    newest post's state. A stranger gets an empty list, as for posts.
+  - `POST /v1/shelf` (add, or move the existing item to the given state), `PATCH /v1/shelf/{itemId}` (state),
+    `DELETE /v1/shelf/{itemId}`. Someone else's item is 404. 5,000 items; 300 changes an hour.
+  - `POST /v1/posts` takes `shelf: {itemId}` or `shelf: {kind, source, sourceId, title, byline, year}`, plus
+    `state`; `PostView.shelf` = `{kind, state, title, byline, year, cover}` or null.
+  - **Older apps** don't know `shelf`: apps that do send `X-Circlo-Features: shelf` (a fixed list of what the app
+    understands, the same for every copy of a version). Without it, a Shelf post's text starts with its line
+    ("Reading: Project Hail Mary, Andy Weir"), so it's never an empty post. Notifications show the title when a post
+    has no text.
+  - In the data export (`shelf`, and `shelf` on each post); deleted with the account. Nothing is logged.
+- **App**: `lib/shelf` (API, words, sections), `components/shelf-ui` (cover, row, post card), `components/shelf-picker`
+  (kind, search, add by name; used by the Shelf page and the composer), `/shelf`, the profile tab, the compose
+  button, and the post card. The API client sends `X-Circlo-Features: shelf` (CORS allows it).
+- **Tests first**. Server (`ShelfIT`, catalogues served by a local web server): search per kind with signed cover
+  links, cached; add by search and by name; states; remove keeps posts; posting adds or moves the item; post views
+  carry `shelf`; older apps get the text line; the profile Shelf through each circle's eyes (Family sees the Family
+  post, Work sees nothing, a stranger nothing, only-me never shown to others); someone else's item 404; validation;
+  export; account deletion. Unit tests read each catalogue's answer (`ShelfCatalogsTest`). App: the words, sections
+  and filters (`shelf-logic`), the picker, the Shelf page, compose with a Shelf item, the post card, the profile tab.
+- **Done when**: on a phone and the web app, I add a book by search, a film by name and a game as Want to on my
+  Shelf; post "Reading" about the book to Family; a Family friend sees it on my Shelf tab and replies, a Work friend
+  doesn't see it; an older app build shows the text line.
+
+### Shelf, phase 2: Explore (later)
+
+Like Logged's search page, a place to find things: **Explore** inside the Shelf page (a Search | Explore switch).
+
+- **Trending** this week and **New** releases, per kind: TMDB `trending/movie|tv/week`, `movie/now_playing`,
+  `tv/on_the_air`; Open Library `trending/weekly.json`; IGDB by popularity and recent release; music has New only
+  (MusicBrainz release groups out this month) or waits. Fetched by the server a few times a day, shared by
+  everyone, covers through the signed image links.
+- **From your friends**: what's on my friends' shelves, only from posts I can already see, most-posted first. Never
+  says who unless I open it, and then only the posts I may see.
+- Every item has a one-tap **Want to read / watch / listen to / play** (straight onto my Shelf, private), and opens
+  a detail sheet (cover, byline, year, the catalogue's short description, Add to Shelf, Post about it).
+- **Later still**: ratings on Finished, a page per title (with my friends' visible posts about it), podcasts
+  (Podcast Index), importing from Letterboxd or Goodreads exports.
+
 ## Voice messages and calls (owner request 2026-11-30)
 
 Two chat features: **voice messages** (record, send, play in any chat) and **voice calls** between two people.
-**Build order**: voice messages first (smaller; they bring the microphone permission and the "one thing plays at a
+Built after Shelf. **Build order**: voice messages first (smaller; they bring the microphone permission and the "one thing plays at a
 time" audio handling that calls reuse), then Calls phase 1. Same rules as 2.0: older apps keep working, every server
 change is additive, and older apps never receive something they'd draw wrongly.
 
@@ -171,6 +267,8 @@ store it and isn't configured to. **Nothing is recorded**: no call audio, no tra
   client both records and plays. Phones: expo-audio's recorder with these settings (`lib/voice-recorder`). Web:
   `MediaRecorder` with `audio/mp4` (`lib/voice-recorder.web.ts`); a browser that can't record it (Firefox today)
   doesn't show the microphone, but still plays voice messages.
+  The web app's `Permissions-Policy` header (`app/vercel.json`) has `microphone=()`, which blocks recording and
+  calls in browsers: change it to `microphone=(self)` with this feature.
 - **Playing** (bubble in the chat): play/pause, a position bar to tap or drag, time left (the length before it
   starts), and a speed chip (1×, 1.5×, 2×). One thing plays at a time across the app: a voice message pauses the
   podcast player and vice versa (`lib/voice-player`, sharing audio focus with `lib/podcast-player`). Played from
@@ -178,7 +276,7 @@ store it and isn't configured to. **Nothing is recorded**: no call audio, no tra
 - **Server** (`media` and `chats`): uploads accept `audio/mp4` up to 10 MB (`UploadController.MAX_AUDIO`). An
   attachment of type `audio` has **no preview file** and no width or height, but a `durationMs` of 1 s to 5 min. A
   voice message is exactly one audio attachment and no text, and chats only: a post with audio is
-  `wrong_media_type`. **V43**: `attachments.type` adds `'audio'`, and `preview_key` becomes NULL-able (only audio
+  `wrong_media_type`. **The next migration**: `attachments.type` adds `'audio'`, and `preview_key` becomes NULL-able (only audio
   leaves it empty). `AttachmentView.previewKey/previewUrl` are null for audio. Deleting the message releases the
   file (`MediaSweeper`), as for photos. Reports, blocks, the data export and account deletion treat it like a chat
   photo. The usual content-free "New message" push.
@@ -240,7 +338,7 @@ Phone-style ringing when Circlo is closed is phase 2.
     Security; no LiveKit SDK). Room = the call id. Identity = a random id per join, **never the user id, name or
     photo** (the app shows those from Circlo's API). Grants: join that room only, publish the microphone only, no
     data channel. Valid for 60 s, which is enough time to join.
-  - **The record**: every call that ended adds a chat message from the caller. **V43** also adds
+  - **The record**: every call that ended adds a chat message from the caller. **The same or next migration** also adds
     `chat_messages.call_outcome ENUM('missed','declined','answered') NULL` and `call_seconds INT NULL`. Its stored
     text is a fixed line ("Missed voice call", "Declined voice call", "Voice call · 4:12"), so older apps and the data
     export read it naturally. Views add `call: {outcome, seconds}`, which new apps draw as a call row with a

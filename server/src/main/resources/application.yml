@@ -81,6 +81,13 @@ circlo:
   # Reading (web feeds): each followed feed is checked this often, once for everyone who follows it.
   reading:
     check-every: ${CIRCLO_READING_CHECK_EVERY:30m}
+  # Shelf's catalogues (ShelfCatalogs). Open Library and MusicBrainz need no key; films and series need a TMDB API read
+  # access token and games a Twitch developer app for IGDB, else those kinds are add-by-name only. Free for
+  # non-commercial use: see docs/PLAN.md "Shelf" before Circlo takes money.
+  shelf:
+    tmdb-token: ${CIRCLO_TMDB_TOKEN:}
+    igdb-client-id: ${CIRCLO_IGDB_CLIENT_ID:}
+    igdb-client-secret: ${CIRCLO_IGDB_CLIENT_SECRET:}
   s3:
     bucket: ${CIRCLO_S3_BUCKET:circlo-media}
     public-endpoint: ${CIRCLO_S3_PUBLIC_ENDPOINT}

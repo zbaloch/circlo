@@ -21,6 +21,7 @@ public final class UsageActions {
             // The app says which kind it is on every launch (session.tsx), so this counts launches and web app loads.
             Map.entry("PUT /v1/devices/current", "app/opened"),
             Map.entry("POST /v1/posts", "posts/created"),
+            Map.entry("POST /v1/shelf", "shelf/added"),
             Map.entry("POST /v1/posts/{postId}/replies", "posts/replied"),
             Map.entry("PUT /v1/posts/{postId}/like", "posts/liked"),
             Map.entry("PUT /v1/posts/{postId}/replies/{replyId}/like", "posts/liked"),

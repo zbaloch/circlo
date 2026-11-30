@@ -1,0 +1,329 @@
+package com.circlo.server.shelf;
+
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Searches the catalogues Shelf uses (owner decisions 2026-11-30): Open Library for books, TMDB for films and series,
+ * MusicBrainz for albums (covers from the Cover Art Archive) and IGDB for games. Circlo's server asks, never the phone,
+ * with a user agent that says nothing about who asked, so the catalogues never learn who searches for what; queries
+ * are never logged. Answers are kept for a day and shared by everyone, which also keeps Circlo well inside each
+ * catalogue's limits (MusicBrainz: one request a second). What was answered is remembered for a day so adding an entry
+ * takes its title and cover from the catalogue, not from the app.
+ */
+@Component
+public class ShelfCatalogs {
+
+    /** One catalogue entry. {@code cover} is the catalogue's image address (shown only through signed links). */
+    public record Found(String kind, String source, String sourceId, String title, String byline, Integer year, String cover) {}
+
+    /** {@code searchable}: false when this kind's catalogue has no key or didn't answer (add by name instead). */
+    public record Search(boolean searchable, List<Found> results) {}
+
+    static final int MAX_RESULTS = 10;
+    private static final String USER_AGENT = "Circlo/1 (+https://www.hellocirclo.com)";
+    private static final Duration TIMEOUT = Duration.ofSeconds(8);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final ShelfProperties props;
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).followRedirects(HttpClient.Redirect.NEVER).build();
+    private final Cache<String, Search> searches = Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(Duration.ofDays(1)).build();
+    private final Cache<String, Found> answered = Caffeine.newBuilder().maximumSize(100_000).expireAfterWrite(Duration.ofDays(1)).build();
+    private final Object musicBrainzTurn = new Object();
+    private long musicBrainzLast;
+    private volatile String twitchToken;
+    private volatile Instant twitchExpires = Instant.EPOCH;
+
+    public ShelfCatalogs(ShelfProperties props) {
+        this.props = props;
+    }
+
+    /** Whether this kind can be searched at all (its catalogue needs no key, or has one). */
+    public boolean searchable(String kind) {
+        return switch (kind) {
+            case "film", "series" -> !props.tmdbToken().isEmpty();
+            case "game" -> !props.igdbClientId().isEmpty() && !props.igdbClientSecret().isEmpty();
+            default -> true;
+        };
+    }
+
+    public Search search(String kind, String query) {
+        String q = query.strip().replaceAll("\\s+", " ");
+        if (!searchable(kind)) {
+            return new Search(false, List.of());
+        }
+        String key = kind + "\n" + q.toLowerCase(Locale.ROOT);
+        Search cached = searches.getIfPresent(key);
+        if (cached != null) {
+            return cached;
+        }
+        List<Found> found;
+        try {
+            found = switch (kind) {
+                case "book" -> openLibrary(get(props.openLibraryUrl() + "/search.json?q=" + enc(q)
+                        + "&fields=key,title,author_name,first_publish_year,cover_i&limit=" + MAX_RESULTS, null));
+                case "film" -> tmdb(get(props.tmdbUrl() + "/3/search/movie?include_adult=false&page=1&query=" + enc(q), tmdbAuth()), "film");
+                case "series" -> tmdb(get(props.tmdbUrl() + "/3/search/tv?include_adult=false&page=1&query=" + enc(q), tmdbAuth()), "series");
+                case "music" -> musicBrainz(musicBrainzGet(props.musicBrainzUrl() + "/ws/2/release-group?fmt=json&limit=" + MAX_RESULTS
+                        + "&query=" + enc(musicBrainzQuery(q))));
+                case "game" -> igdb(igdbSearch(q));
+                default -> throw new IllegalArgumentException(kind);
+            };
+        } catch (Unavailable e) {
+            return new Search(false, List.of()); // not kept: the next search tries again
+        }
+        Search result = new Search(true, found.stream().limit(MAX_RESULTS).toList());
+        searches.put(key, result);
+        result.results().forEach(f -> answered.put(f.source() + ":" + f.sourceId(), f));
+        return result;
+    }
+
+    /** An entry this server handed out in the last day, as the catalogue described it. */
+    public Optional<Found> remembered(String source, String sourceId) {
+        return Optional.ofNullable(answered.getIfPresent(source + ":" + sourceId));
+    }
+
+    /** The kind a catalogue entry is, or null when the source or id isn't one Shelf uses. */
+    public static String kindOf(String source, String sourceId) {
+        if (source == null || sourceId == null) {
+            return null;
+        }
+        return switch (source) {
+            case "openlibrary" -> "book";
+            case "tmdb" -> sourceId.startsWith("movie:") ? "film" : sourceId.startsWith("tv:") ? "series" : null;
+            case "musicbrainz" -> "music";
+            case "igdb" -> "game";
+            default -> null;
+        };
+    }
+
+    // ---------- answers ----------
+
+    static List<Found> openLibrary(JsonNode root) {
+        List<Found> out = new ArrayList<>();
+        for (JsonNode d : root.path("docs")) {
+            String key = string(d, "key");
+            String title = string(d, "title");
+            if (key == null || title == null) {
+                continue;
+            }
+            List<String> authors = new ArrayList<>();
+            for (JsonNode a : d.path("author_name")) {
+                if (a.isString() && authors.size() < 2) {
+                    authors.add(a.asString());
+                }
+            }
+            JsonNode cover = d.path("cover_i");
+            out.add(new Found("book", "openlibrary", key.replaceFirst("^/works/", ""), title, authors.isEmpty() ? null : String.join(", ", authors),
+                    number(d, "first_publish_year"),
+                    cover.isNumber() && cover.asLong() > 0 ? "https://covers.openlibrary.org/b/id/" + cover.asLong() + "-M.jpg" : null));
+        }
+        return out;
+    }
+
+    static List<Found> tmdb(JsonNode root, String kind) {
+        boolean film = kind.equals("film");
+        List<Found> out = new ArrayList<>();
+        for (JsonNode r : root.path("results")) {
+            JsonNode id = r.path("id");
+            String title = string(r, film ? "title" : "name");
+            if (!id.isNumber() || title == null) {
+                continue;
+            }
+            String poster = string(r, "poster_path");
+            out.add(new Found(kind, "tmdb", (film ? "movie:" : "tv:") + id.asLong(), title, null, year(string(r, film ? "release_date" : "first_air_date")),
+                    poster != null && poster.matches("/[A-Za-z0-9._-]+") ? "https://image.tmdb.org/t/p/w342" + poster : null));
+        }
+        return out;
+    }
+
+    static List<Found> musicBrainz(JsonNode root) {
+        List<Found> out = new ArrayList<>();
+        for (JsonNode g : root.path("release-groups")) {
+            String id = string(g, "id");
+            String title = string(g, "title");
+            if (id == null || title == null || !id.matches("[A-Za-z0-9-]+")) {
+                continue;
+            }
+            StringBuilder artists = new StringBuilder();
+            for (JsonNode c : g.path("artist-credit")) {
+                String name = string(c, "name");
+                if (name != null) {
+                    artists.append(name).append(c.path("joinphrase").isString() ? c.path("joinphrase").asString() : "");
+                }
+            }
+            String byline = artists.toString().strip();
+            out.add(new Found("music", "musicbrainz", id, title, byline.isEmpty() ? null : byline, year(string(g, "first-release-date")),
+                    "https://coverartarchive.org/release-group/" + id + "/front-250"));
+        }
+        return out;
+    }
+
+    static List<Found> igdb(JsonNode root) {
+        List<Found> out = new ArrayList<>();
+        for (JsonNode g : root) {
+            JsonNode id = g.path("id");
+            String name = string(g, "name");
+            if (!id.isNumber() || name == null) {
+                continue;
+            }
+            String developer = null;
+            for (JsonNode c : g.path("involved_companies")) {
+                if (c.path("developer").asBoolean(false) && string(c.path("company"), "name") != null) {
+                    developer = string(c.path("company"), "name");
+                    break;
+                }
+            }
+            JsonNode released = g.path("first_release_date");
+            Integer year = released.isNumber() ? Instant.ofEpochSecond(released.asLong()).atZone(ZoneOffset.UTC).getYear() : null;
+            String image = string(g.path("cover"), "image_id");
+            out.add(new Found("game", "igdb", Long.toString(id.asLong()), name, developer, year,
+                    image != null && image.matches("[A-Za-z0-9]+") ? "https://images.igdb.com/igdb/image/upload/t_cover_big/" + image + ".jpg" : null));
+        }
+        return out;
+    }
+
+    private static String string(JsonNode node, String field) {
+        JsonNode v = node.path(field);
+        if (!v.isString() || v.asString().isBlank()) {
+            return null;
+        }
+        String s = v.asString().strip();
+        return s.length() > 300 ? s.substring(0, 300) : s;
+    }
+
+    private static Integer number(JsonNode node, String field) {
+        JsonNode v = node.path(field);
+        return v.isNumber() && v.asInt() > 0 && v.asInt() <= 2100 ? v.asInt() : null;
+    }
+
+    private static final Pattern YEAR = Pattern.compile("^(\\d{4})");
+
+    private static Integer year(String date) {
+        if (date == null) {
+            return null;
+        }
+        Matcher m = YEAR.matcher(date);
+        return m.find() ? Integer.parseInt(m.group(1)) : null;
+    }
+
+    // ---------- queries ----------
+
+    /** A MusicBrainz search for albums and EPs: the words as words, never as Lucene syntax. */
+    static String musicBrainzQuery(String q) {
+        return "(" + q.replaceAll("([+\\-&|!(){}\\[\\]^\"~*?:\\\\/])", "\\\\$1") + ") AND (primarytype:album OR primarytype:ep)";
+    }
+
+    /** An IGDB search: the words inside quotes, with quotes and backslashes taken out so they can't end the string. */
+    static String igdbBody(String q) {
+        return "search \"" + q.replace("\"", "").replace("\\", "").strip() + "\"; fields name,first_release_date,cover.image_id,"
+                + "involved_companies.company.name,involved_companies.developer; where version_parent = null; limit " + MAX_RESULTS + ";";
+    }
+
+    private static String enc(String s) {
+        return URLEncoder.encode(s, StandardCharsets.UTF_8);
+    }
+
+    // ---------- fetching ----------
+
+    /** A catalogue that couldn't be asked or didn't answer properly. */
+    static final class Unavailable extends Exception {
+        Unavailable() {
+            super("unavailable", null, false, false);
+        }
+    }
+
+    private String[] tmdbAuth() {
+        return new String[] {"Authorization", "Bearer " + props.tmdbToken()};
+    }
+
+    private JsonNode get(String url, String[] headers) throws Unavailable {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT).header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json").GET();
+        if (headers != null) {
+            b.header(headers[0], headers[1]);
+        }
+        return send(b.build());
+    }
+
+    private JsonNode send(HttpRequest request) throws Unavailable {
+        try {
+            HttpResponse<byte[]> res = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (res.statusCode() != 200 || res.body().length > 4 * 1024 * 1024) {
+                throw new Unavailable();
+            }
+            return JSON.readTree(res.body());
+        } catch (IOException | JacksonException | IllegalArgumentException e) {
+            throw new Unavailable();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Unavailable();
+        }
+    }
+
+    /** MusicBrainz asks for at most one request a second from each application. */
+    private JsonNode musicBrainzGet(String url) throws Unavailable {
+        synchronized (musicBrainzTurn) {
+            long wait = musicBrainzLast + 1100 - System.currentTimeMillis();
+            if (wait > 0) {
+                try {
+                    Thread.sleep(wait);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new Unavailable();
+                }
+            }
+            try {
+                return get(url, null);
+            } finally {
+                musicBrainzLast = System.currentTimeMillis();
+            }
+        }
+    }
+
+    private JsonNode igdbSearch(String q) throws Unavailable {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(props.igdbUrl() + "/v4/games")).timeout(TIMEOUT)
+                .header("User-Agent", USER_AGENT).header("Accept", "application/json").header("Client-ID", props.igdbClientId())
+                .header("Authorization", "Bearer " + twitchToken()).POST(HttpRequest.BodyPublishers.ofString(igdbBody(q))).build();
+        return send(request);
+    }
+
+    /** IGDB's access token from Twitch (client credentials), kept until shortly before it expires. */
+    private synchronized String twitchToken() throws Unavailable {
+        if (twitchToken != null && Instant.now().isBefore(twitchExpires)) {
+            return twitchToken;
+        }
+        HttpRequest request = HttpRequest.newBuilder(URI.create(props.twitchUrl() + "/oauth2/token?client_id=" + enc(props.igdbClientId())
+                + "&client_secret=" + enc(props.igdbClientSecret()) + "&grant_type=client_credentials")).timeout(TIMEOUT)
+                .header("User-Agent", USER_AGENT).POST(HttpRequest.BodyPublishers.noBody()).build();
+        JsonNode res = send(request);
+        String token = string(res, "access_token");
+        if (token == null) {
+            throw new Unavailable();
+        }
+        long seconds = res.path("expires_in").isNumber() ? res.path("expires_in").asLong() : 3600;
+        twitchToken = token;
+        twitchExpires = Instant.now().plusSeconds(Math.max(60, seconds - 600));
+        return token;
+    }
+}

@@ -1,0 +1,375 @@
+package com.circlo.server;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.client.RestClient;
+
+/**
+ * Shelf (owner decisions 2026-11-30): the books, films, series, albums and games I want to get to, am into now, or have
+ * finished. My Shelf is mine; other people see an item only through a post about it that they may see, so circles
+ * decide who sees what, as for everything else. Catalogues (Open Library, TMDB, MusicBrainz, IGDB) are served here by
+ * a local web server; IGDB has no keys in this test, so games are add-by-name only.
+ */
+class ShelfIT extends IntegrationTest {
+
+    private static final int FAMILY = 1;
+    private static final int WORK = 4;
+
+    private static final HttpServer CATALOGS;
+    private static final Map<String, AtomicInteger> HITS = new ConcurrentHashMap<>();
+
+    static {
+        try {
+            CATALOGS = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        CATALOGS.createContext("/", ex -> {
+            String path = ex.getRequestURI().getPath();
+            HITS.computeIfAbsent(path, k -> new AtomicInteger()).incrementAndGet();
+            String body = switch (path) {
+                case "/search.json" -> """
+                        {"docs": [{"key": "/works/OL21745884W", "title": "Project Hail Mary", "author_name": ["Andy Weir"],
+                          "first_publish_year": 2021, "cover_i": 11200092}]}""";
+                case "/3/search/movie" -> "Bearer test-tmdb-token".equals(ex.getRequestHeaders().getFirst("Authorization"))
+                        ? """
+                        {"results": [{"id": 687163, "title": "Project Hail Mary", "release_date": "2026-03-20", "poster_path": "/phm.jpg"}]}"""
+                        : null;
+                case "/3/search/tv" -> """
+                        {"results": [{"id": 1399, "name": "Game of Thrones", "first_air_date": "2011-04-17", "poster_path": "/got.jpg"}]}""";
+                case "/ws/2/release-group" -> """
+                        {"release-groups": [{"id": "rg-abbey", "title": "Abbey Road", "first-release-date": "1969-09-26",
+                          "artist-credit": [{"name": "The Beatles"}]}]}""";
+                default -> null;
+            };
+            if (body == null) {
+                ex.sendResponseHeaders(401, -1);
+                ex.close();
+                return;
+            }
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, bytes.length);
+            ex.getResponseBody().write(bytes);
+            ex.close();
+        });
+        CATALOGS.start();
+    }
+
+    @DynamicPropertySource
+    static void catalogs(DynamicPropertyRegistry registry) {
+        String base = "http://127.0.0.1:" + CATALOGS.getAddress().getPort();
+        registry.add("circlo.shelf.open-library-url", () -> base);
+        registry.add("circlo.shelf.tmdb-url", () -> base);
+        registry.add("circlo.shelf.tmdb-token", () -> "test-tmdb-token");
+        registry.add("circlo.shelf.music-brainz-url", () -> base);
+        registry.add("circlo.shelf.igdb-client-id", () -> "");
+        registry.add("circlo.shelf.igdb-client-secret", () -> "");
+    }
+
+    @AfterAll
+    void stopCatalogs() {
+        CATALOGS.stop(0);
+    }
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    // ---------- helpers ----------
+
+    private static Map<String, Object> body(Object... kv) {
+        Map<String, Object> m = new HashMap<>();
+        for (int i = 0; i < kv.length; i += 2) {
+            m.put((String) kv[i], kv[i + 1]);
+        }
+        return m;
+    }
+
+    /** A call from an app that knows Shelf (it says so in X-Circlo-Features). */
+    @SuppressWarnings("unchecked")
+    private ResponseEntity<Map<String, Object>> newApp(TestUser u, String method, String path, Object body) {
+        RestClient.RequestBodySpec spec = http().method(org.springframework.http.HttpMethod.valueOf(method)).uri(path)
+                .header("Authorization", "Bearer " + u.accessToken).header("X-Circlo-Features", "shelf");
+        if (body != null) {
+            spec = spec.contentType(MediaType.APPLICATION_JSON).body(body);
+        }
+        return (ResponseEntity<Map<String, Object>>) (ResponseEntity<?>) spec.retrieve().onStatus(s -> true, (req, res) -> {}).toEntity(Map.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> search(TestUser u, String kind, String q) {
+        ResponseEntity<Map<String, Object>> r = u.call("GET", "/v1/shelf/search?kind=" + kind + "&q=" + q.replace(" ", "+"), null);
+        assertThat(r.getStatusCode().value()).as(String.valueOf(r.getBody())).isEqualTo(200);
+        return r.getBody();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> results(Map<String, Object> search) {
+        return (List<Map<String, Object>>) search.get("results");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> shelf(TestUser viewer, TestUser owner) {
+        ResponseEntity<Map<String, Object>> r = viewer.call("GET", "/v1/users/" + owner.userId + "/shelf", null);
+        assertThat(r.getStatusCode().value()).isEqualTo(200);
+        return (List<Map<String, Object>>) r.getBody().get("items");
+    }
+
+    private static Map<String, Object> add(TestUser u, Map<String, Object> item) {
+        ResponseEntity<Map<String, Object>> r = u.call("POST", "/v1/shelf", item);
+        assertThat(r.getStatusCode().value()).as(String.valueOf(r.getBody())).isIn(200, 201);
+        return r.getBody();
+    }
+
+    private String postAbout(TestUser u, String text, Map<String, Object> shelf, String audience, List<Integer> circles) {
+        ResponseEntity<Map<String, Object>> r = newApp(u, "POST", "/v1/posts",
+                body("text", text, "audience", body("kind", audience, "circles", circles), "shelf", shelf));
+        assertThat(r.getStatusCode().value()).as(String.valueOf(r.getBody())).isEqualTo(201);
+        return (String) r.getBody().get("postId");
+    }
+
+    /** The address a signed cover link stands for. */
+    private static String coverAddress(Object signedPath) {
+        String path = (String) signedPath;
+        assertThat(path).startsWith("/v1/reading/image?u=");
+        String u = URLDecoder.decode(path.substring(path.indexOf("u=") + 2, path.indexOf('&')), StandardCharsets.UTF_8);
+        return new String(Base64.getUrlDecoder().decode(u), StandardCharsets.UTF_8);
+    }
+
+    private static final Map<String, Object> HAIL_MARY = body("kind", "book", "source", "openlibrary", "sourceId", "OL21745884W",
+            "title", "Project Hail Mary");
+
+    // ---------- search ----------
+
+    @Test
+    void searchFindsBooksFilmsSeriesAndAlbumsWithCoversThroughCircloOnly() {
+        TestUser me = user("sh_search");
+
+        Map<String, Object> books = search(me, "book", "hail mary");
+        assertThat(books.get("searchable")).isEqualTo(true);
+        Map<String, Object> book = results(books).get(0);
+        assertThat(book).containsEntry("source", "openlibrary").containsEntry("sourceId", "OL21745884W")
+                .containsEntry("title", "Project Hail Mary").containsEntry("byline", "Andy Weir").containsEntry("year", 2021);
+        // Covers come through Circlo's signed image links, so the catalogue never sees who looks.
+        assertThat(coverAddress(book.get("cover"))).isEqualTo("https://covers.openlibrary.org/b/id/11200092-M.jpg");
+
+        Map<String, Object> film = results(search(me, "film", "hail mary")).get(0);
+        assertThat(film).containsEntry("sourceId", "movie:687163").containsEntry("year", 2026);
+        assertThat(coverAddress(film.get("cover"))).isEqualTo("https://image.tmdb.org/t/p/w342/phm.jpg");
+        assertThat(results(search(me, "series", "thrones")).get(0)).containsEntry("sourceId", "tv:1399");
+        assertThat(results(search(me, "music", "abbey road")).get(0)).containsEntry("byline", "The Beatles").containsEntry("year", 1969);
+
+        // A catalogue without keys means adding by name only.
+        assertThat(search(me, "game", "elden ring")).containsEntry("searchable", false);
+        assertThat(results(search(me, "game", "elden ring"))).isEmpty();
+
+        // The same search again is answered from Circlo's own memory (shared by everyone), not the catalogue.
+        int before = HITS.get("/search.json").get();
+        search(user("sh_search_b"), "book", "Hail  Mary ");
+        assertThat(HITS.get("/search.json").get()).isEqualTo(before);
+
+        assertThat(me.status("GET", "/v1/shelf/search?kind=podcast&q=abc", null)).isEqualTo(400);
+        assertThat(me.status("GET", "/v1/shelf/search?kind=book&q=a", null)).isEqualTo(400);
+    }
+
+    // ---------- my Shelf ----------
+
+    @Test
+    void iAddThingsBySearchOrByNameAndMoveThemBetweenStates() {
+        TestUser me = user("sh_add");
+        search(me, "book", "hail mary");
+
+        Map<String, Object> book = add(me, body("kind", "book", "state", "want", "source", "openlibrary", "sourceId", "OL21745884W",
+                "title", "ignored when Circlo found it"));
+        assertThat(book).containsEntry("title", "Project Hail Mary").containsEntry("byline", "Andy Weir").containsEntry("state", "want");
+        assertThat(coverAddress(book.get("cover"))).endsWith("11200092-M.jpg");
+        Map<String, Object> typed = add(me, body("kind", "film", "state", "finished", "title", "  A Film Nobody Lists ", "year", 1999));
+        assertThat(typed).containsEntry("title", "A Film Nobody Lists").containsEntry("year", 1999).containsEntry("cover", null);
+
+        // Adding the same book again moves it rather than adding a second one.
+        add(me, body("kind", "book", "state", "now", "source", "openlibrary", "sourceId", "OL21745884W", "title", "Project Hail Mary"));
+        assertThat(shelf(me, me)).hasSize(2);
+        assertThat(shelf(me, me).stream().filter(i -> "book".equals(i.get("kind"))).findFirst().orElseThrow())
+                .containsEntry("state", "now").containsEntry("postId", null);
+
+        String film = (String) typed.get("itemId");
+        assertThat(me.call("PATCH", "/v1/shelf/" + film, body("state", "want")).getBody()).containsEntry("state", "want");
+
+        // Someone else's item doesn't exist for me.
+        TestUser other = user("sh_add_other");
+        assertThat(other.status("PATCH", "/v1/shelf/" + film, body("state", "now"))).isEqualTo(404);
+        assertThat(other.status("DELETE", "/v1/shelf/" + film, null)).isEqualTo(404);
+
+        assertThat(me.status("POST", "/v1/shelf", body("kind", "book", "state", "now"))).isEqualTo(400); // no title
+        assertThat(me.status("POST", "/v1/shelf", body("kind", "book", "state", "later", "title", "X"))).isEqualTo(400);
+        assertThat(me.status("POST", "/v1/shelf", body("kind", "book", "state", "now", "source", "tmdb", "sourceId", "movie:1",
+                "title", "Wrong kind"))).isEqualTo(400);
+
+        assertThat(me.status("DELETE", "/v1/shelf/" + film, null)).isEqualTo(200);
+        assertThat(shelf(me, me)).extracting(i -> i.get("kind")).containsExactly("book");
+    }
+
+    // ---------- posts ----------
+
+    @Test
+    void postingAboutSomethingPutsItOnMyShelfOrMovesIt() {
+        TestUser me = user("sh_post");
+        search(me, "book", "hail mary");
+        String first = postAbout(me, "", body("kind", "book", "state", "now", "source", "openlibrary", "sourceId", "OL21745884W",
+                "title", "Project Hail Mary"), "onlyMe", List.of());
+
+        Map<String, Object> view = newApp(me, "GET", "/v1/posts/" + first, null).getBody();
+        assertThat(view.get("text")).isEqualTo("");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> card = (Map<String, Object>) view.get("shelf");
+        assertThat(card).containsEntry("kind", "book").containsEntry("state", "now").containsEntry("title", "Project Hail Mary")
+                .containsEntry("byline", "Andy Weir");
+        assertThat(coverAddress(card.get("cover"))).endsWith("11200092-M.jpg");
+
+        List<Map<String, Object>> mine = shelf(me, me);
+        assertThat(mine).hasSize(1);
+        assertThat(mine.get(0)).containsEntry("state", "now").containsEntry("postId", first);
+
+        // "Finished" through a post about the same item moves it; the earlier post keeps saying "Reading".
+        String item = (String) mine.get(0).get("itemId");
+        String second = postAbout(me, "Loved it", body("itemId", item, "state", "finished"), "onlyMe", List.of());
+        assertThat(shelf(me, me).get(0)).containsEntry("state", "finished").containsEntry("postId", second);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> earlier = (Map<String, Object>) newApp(me, "GET", "/v1/posts/" + first, null).getBody().get("shelf");
+        assertThat(earlier).containsEntry("state", "now");
+
+        // A post about a typed title works too, and a text-less post needs a Shelf item.
+        postAbout(me, "", body("kind", "game", "state", "want", "title", "Elden Ring"), "onlyMe", List.of());
+        assertThat(shelf(me, me)).hasSize(2);
+        assertThat(newApp(me, "POST", "/v1/posts", body("text", "", "audience", body("kind", "onlyMe", "circles", List.of())))
+                .getStatusCode().value()).isEqualTo(400);
+
+        // Someone else's item can't be posted about.
+        TestUser other = user("sh_post_other");
+        assertThat(newApp(other, "POST", "/v1/posts", body("text", "", "audience", body("kind", "onlyMe", "circles", List.of()),
+                "shelf", body("itemId", item, "state", "now"))).getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
+    void olderAppsReadTheShelfLineInThePostText() {
+        TestUser me = user("sh_old");
+        search(me, "book", "hail mary");
+        String bare = postAbout(me, "", HAIL_MARY_NOW(), "onlyMe", List.of());
+        String said = postAbout(me, "Can't put it down", body("kind", "music", "state", "finished", "title", "Abbey Road",
+                "byline", "The Beatles"), "onlyMe", List.of());
+
+        // An app that doesn't send X-Circlo-Features: shelf never shows an empty post.
+        assertThat(me.call("GET", "/v1/posts/" + bare, null).getBody().get("text")).isEqualTo("Reading: Project Hail Mary, Andy Weir");
+        assertThat(me.call("GET", "/v1/posts/" + said, null).getBody().get("text"))
+                .isEqualTo("Listened to: Abbey Road, The Beatles\n\nCan't put it down");
+        assertThat(newApp(me, "GET", "/v1/posts/" + said, null).getBody().get("text")).isEqualTo("Can't put it down");
+    }
+
+    private static Map<String, Object> HAIL_MARY_NOW() {
+        Map<String, Object> m = new HashMap<>(HAIL_MARY);
+        m.put("state", "now");
+        return m;
+    }
+
+    // ---------- who sees what ----------
+
+    @Test
+    void othersSeeMyShelfOnlyThroughPostsTheyMaySee() {
+        TestUser me = user("sh_vis");
+        TestUser family = user("sh_vis_family");
+        TestUser work = user("sh_vis_work");
+        TestUser stranger = user("sh_vis_stranger");
+        me.befriend(family, List.of(FAMILY), List.of());
+        me.befriend(work, List.of(WORK), List.of());
+        search(me, "book", "hail mary");
+
+        // On my Shelf but never posted: only I see it.
+        add(me, body("kind", "game", "state", "want", "title", "Elden Ring"));
+        assertThat(shelf(family, me)).isEmpty();
+
+        // Posted to Everyone (all my friends) as Reading, then Finished to Family only.
+        String everyone = postAbout(me, "", HAIL_MARY_NOW(), "everyone", List.of());
+        String item = (String) shelf(me, me).stream().filter(i -> "book".equals(i.get("kind"))).findFirst().orElseThrow().get("itemId");
+        String familyPost = postAbout(me, "", body("itemId", item, "state", "finished"), "circles", List.of(FAMILY));
+
+        List<Map<String, Object>> familySees = shelf(family, me);
+        assertThat(familySees).hasSize(1);
+        assertThat(familySees.get(0)).containsEntry("state", "finished").containsEntry("postId", familyPost)
+                .containsEntry("title", "Project Hail Mary").doesNotContainKey("itemId");
+        List<Map<String, Object>> workSees = shelf(work, me);
+        assertThat(workSees).hasSize(1);
+        assertThat(workSees.get(0)).containsEntry("state", "now").containsEntry("postId", everyone);
+        assertThat(shelf(stranger, me)).isEmpty();
+
+        // Something shared only with Family isn't on my Shelf for Work.
+        postAbout(me, "", body("kind", "series", "state", "now", "title", "Slow Horses"), "circles", List.of(FAMILY));
+        assertThat(shelf(family, me)).hasSize(2);
+        assertThat(shelf(work, me)).hasSize(1);
+        // Only me stays mine.
+        postAbout(me, "", body("kind", "film", "state", "finished", "title", "Private Film"), "onlyMe", List.of());
+        assertThat(shelf(family, me)).extracting(i -> i.get("title")).doesNotContain("Private Film");
+
+        // Removing an item from my Shelf takes it off everyone's view of my Shelf; the posts stay.
+        assertThat(me.status("DELETE", "/v1/shelf/" + item, null)).isEqualTo(200);
+        assertThat(shelf(work, me)).isEmpty();
+        assertThat(shelf(family, me)).extracting(i -> i.get("title")).containsExactly("Slow Horses");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> kept = (Map<String, Object>) newApp(family, "GET", "/v1/posts/" + familyPost, null).getBody().get("shelf");
+        assertThat(kept).containsEntry("title", "Project Hail Mary").containsEntry("state", "finished");
+    }
+
+    // ---------- export and deletion ----------
+
+    @Test
+    void myShelfIsInMyExportAndGoesWithMyAccount() {
+        TestUser me = user("sh_export");
+        add(me, body("kind", "game", "state", "want", "title", "Elden Ring"));
+        postAbout(me, "Watching this", body("kind", "series", "state", "now", "title", "Slow Horses"), "onlyMe", List.of());
+
+        Map<String, Object> export = me.call("GET", "/v1/me/export", null).getBody();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) export.get("shelf");
+        assertThat(items).extracting(i -> i.get("title")).containsExactlyInAnyOrder("Elden Ring", "Slow Horses");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> posts = (List<Map<String, Object>>) export.get("posts");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> postShelf = (Map<String, Object>) posts.get(0).get("shelf");
+        assertThat(postShelf).containsEntry("title", "Slow Horses").containsEntry("state", "now");
+
+        assertThat(me.status("DELETE", "/v1/account", body("password", TestUser.PASSWORD))).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shelf_items WHERE user_id = ?", Integer.class,
+                (Object) com.circlo.server.web.Ids.bytes(me.userId))).isZero();
+    }
+
+    // ---------- limits ----------
+
+    @Test
+    void titlesAndYearsAreChecked() {
+        TestUser me = user("sh_limits");
+        assertThat(me.status("POST", "/v1/shelf", body("kind", "book", "state", "now", "title", "x".repeat(301)))).isEqualTo(400);
+        assertThat(me.status("POST", "/v1/shelf", body("kind", "book", "state", "now", "title", "   "))).isEqualTo(400);
+        assertThat(me.status("POST", "/v1/shelf", body("kind", "book", "state", "now", "title", "Ok", "year", 99999))).isEqualTo(400);
+        List<String> ids = new ArrayList<>();
+        ids.add((String) add(me, body("kind", "book", "state", "now", "title", "Ok", "year", 2020)).get("itemId"));
+        assertThat(ids).doesNotContainNull();
+    }
+}

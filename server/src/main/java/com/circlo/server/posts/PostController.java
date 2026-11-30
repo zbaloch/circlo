@@ -4,7 +4,9 @@ import com.circlo.server.auth.TokenService;
 import com.circlo.server.notify.Notifier;
 import com.circlo.server.media.Attachments;
 import com.circlo.server.media.MediaSweeper;
+import com.circlo.server.shelf.ShelfItems;
 import com.circlo.server.social.People;
+import com.circlo.server.web.ClientFeatures;
 import com.circlo.server.web.ApiException;
 import com.circlo.server.web.Ids;
 import com.circlo.server.web.RateLimiter;
@@ -53,9 +55,11 @@ public class PostController {
     private final Attachments attachments;
     private final RateLimiter limiter;
     private final Notifier notifier;
+    private final ShelfItems shelf;
 
     public PostController(JdbcTemplate jdbc, PostAccess access, People people, Attachments attachments, RateLimiter limiter,
-            Notifier notifier) {
+            Notifier notifier, ShelfItems shelf) {
+        this.shelf = shelf;
         this.jdbc = jdbc;
         this.access = access;
         this.people = people;
@@ -74,7 +78,7 @@ public class PostController {
     public record Audience(@NotNull @Pattern(regexp = "onlyMe|everyone|circles") String kind, @Size(max = 8) List<Integer> circles) {}
 
     public record NewPost(@NotNull @Size(max = 4 * MAX_CHARS) String text, @NotNull @Valid Audience audience,
-            @Size(max = Attachments.MAX_PER_ITEM) List<Attachments.@Valid NewAttachment> media) {}
+            @Size(max = Attachments.MAX_PER_ITEM) List<Attachments.@Valid NewAttachment> media, @Valid ShelfItems.PostShelf shelf) {}
 
     static String cleanText(String text, int max, boolean allowEmpty) {
         String t = text == null ? "" : text.strip();
@@ -94,7 +98,8 @@ public class PostController {
             throw ApiException.rateLimited();
         }
         List<Attachments.NewAttachment> media = p.media() == null ? List.of() : p.media();
-        String text = cleanText(p.text(), MAX_CHARS, !media.isEmpty());
+        // A post about a Shelf item, like a photo post, doesn't need words.
+        String text = cleanText(p.text(), MAX_CHARS, !media.isEmpty() || p.shelf() != null);
         Chosen chosen = chosen(me, p.audience());
         UUID postId = Ids.newId();
         byte[] id = Ids.bytes(postId);
@@ -104,6 +109,9 @@ public class PostController {
             jdbc.update("INSERT INTO post_circles (post_id, circle_id) VALUES (?, ?)", id, c);
         }
         attachments.attach(me, id, null, media);
+        if (p.shelf() != null) {
+            shelf.attach(me, id, p.shelf());
+        }
         // Open timelines of everyone who may see it show "New posts" right away; it counts towards their evening reminder.
         List<UUID> readers = readers(me, id);
         notifier.changed(readers);
@@ -182,7 +190,8 @@ public class PostController {
     public record AudienceView(String kind, List<Integer> circles) {}
 
     public record PostView(UUID postId, UUID authorId, People.Person author, String text, Instant createdAt,
-            List<Attachments.AttachmentView> media, int replyCount, int likeCount, boolean likedByMe, AudienceView audience) {}
+            List<Attachments.AttachmentView> media, int replyCount, int likeCount, boolean likedByMe, AudienceView audience,
+            ShelfItems.ShelfView shelf) {}
 
     private static final String SELECT = "SELECT p.id, p.author_id, p.body, p.audience, p.created_at FROM posts p ";
 
@@ -199,6 +208,9 @@ public class PostController {
         Object[] idArgs = ids.stream().map(Ids::bytes).toArray();
         Map<UUID, People.Person> authors = people.persons(rows.stream().map(Row::author).toList());
         Map<UUID, List<Attachments.AttachmentView>> media = attachments.of("post_id", ids);
+        Map<UUID, ShelfItems.ShelfView> shelves = shelf.ofPosts(ids);
+        // Apps from before Shelf get its line in the text, so a post about something is never empty for them.
+        boolean shelfAware = ClientFeatures.has("shelf");
         // Only the replies this viewer may see, so the count doesn't tell them about other circles' replies.
         Map<UUID, Integer> replies = counts("SELECT r.post_id, COUNT(*) FROM post_replies r JOIN posts p ON p.id = r.post_id WHERE r.post_id IN ("
                 + marks + ") AND " + PostAccess.REPLY_VISIBLE + " GROUP BY r.post_id", concat(idArgs, PostAccess.replyVisibleArgs(viewer)));
@@ -220,8 +232,10 @@ public class PostController {
                     default -> new AudienceView("circles", circles.getOrDefault(r.id(), List.of()));
                 };
             }
-            return new PostView(r.id(), r.author(), authors.get(r.author()), r.body(), r.createdAt(), media.getOrDefault(r.id(), List.of()),
-                    replies.getOrDefault(r.id(), 0), likes.getOrDefault(r.id(), 0), liked.contains(r.id()), audience);
+            ShelfItems.ShelfView about = shelves.get(r.id());
+            String text = about != null && !shelfAware ? ShelfItems.withLine(r.body(), about) : r.body();
+            return new PostView(r.id(), r.author(), authors.get(r.author()), text, r.createdAt(), media.getOrDefault(r.id(), List.of()),
+                    replies.getOrDefault(r.id(), 0), likes.getOrDefault(r.id(), 0), liked.contains(r.id()), audience, about);
         }).toList();
     }
 
