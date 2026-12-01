@@ -1,6 +1,8 @@
 /**
  * Photos and videos (PLAN.md Phase 7). Before anything leaves the phone:
  * - photos are re-encoded (2048 px full + 480 px thumbnail) and their EXIF/GPS/IPTC segments removed;
+ * - animated GIFs keep their frames (re-encoding would keep only the first) but lose comments and embedded data
+ *   such as XMP, and get a re-encoded first-frame thumbnail;
  * - videos keep their frames but lose location/device metadata boxes, and get a re-encoded poster frame;
  * - each file goes straight to storage with a presigned PUT locked to its size and type.
  * The web app uses media.web.ts.
@@ -12,13 +14,20 @@ import { getThumbnailAsync } from 'expo-video-thumbnails';
 import { api, ok } from '@/api/client';
 import type { components } from '@/api/schema';
 
-import { jpegHasMetadata, neutralizeMp4Metadata, stripJpegMetadata, type BoxIO } from './strip-metadata';
+import { gifHasMetadata, isGif, jpegHasMetadata, neutralizeMp4Metadata, stripGifMetadata, stripJpegMetadata, type BoxIO } from './strip-metadata';
 
 export const MAX_IMAGES = 4;
 export const MAX_VIDEOS = 1;
 const FULL_EDGE = 2048;
 const THUMB_EDGE = 480;
 const POSTER_EDGE = 1280;
+/** The server's limit for one photo. */
+export const MAX_GIF_BYTES = 25 * 1024 * 1024;
+
+/** Whether a picked photo looks like a GIF (by its type or name; the bytes are checked before it's kept as one). */
+export function looksLikeGif(media: { mimeType?: string; uri: string }): boolean {
+  return media.mimeType === 'image/gif' || /\.gif($|\?)/i.test(media.uri);
+}
 
 /** A photo or video as readers get it: download URLs from the server. */
 export type Attachment = components['schemas']['Attachment'];
@@ -77,6 +86,10 @@ function fileIO(file: File): { io: BoxIO; close: () => void } {
 /** Turns one picked item into the files to upload, with their metadata removed. */
 export async function prepare(media: PickedMedia): Promise<PreparedItem> {
   if (media.type === 'image') {
+    if (looksLikeGif(media)) {
+      const gif = await prepareGif(media);
+      if (gif) return gif;
+    }
     const full = await reencodeJpeg(media.uri, media.width, media.height, FULL_EDGE, 0.85);
     const preview = await reencodeJpeg(media.uri, media.width, media.height, THUMB_EDGE, 0.7);
     return { type: 'image', full, preview, durationMs: 0 };
@@ -95,6 +108,21 @@ export async function prepare(media: PickedMedia): Promise<PreparedItem> {
   const poster = await reencodeJpeg(frame.uri, frame.width, frame.height, POSTER_EDGE, 0.8);
   new File(frame.uri).delete();
   return { type: 'video', full: { file: copy, mime, width: media.width, height: media.height }, preview: poster, durationMs: Math.round(media.durationMs ?? 0) };
+}
+
+/** An animated GIF as it is, minus its metadata, with a first-frame JPEG thumbnail. Null if it isn't really a GIF. */
+async function prepareGif(media: PickedMedia): Promise<PreparedItem | null> {
+  const bytes = await new File(media.uri).bytes();
+  if (!isGif(bytes)) return null;
+  if (bytes.length > MAX_GIF_BYTES) throw new Error('GIFs can be up to 25 MB.');
+  const clean = stripGifMetadata(bytes);
+  if (gifHasMetadata(clean)) throw new Error('metadata removal failed');
+  const out = new File(workDir('outbox'), tmpName('gif'));
+  await out.write(clean);
+  const width = clean[6] | (clean[7] << 8);
+  const height = clean[8] | (clean[9] << 8);
+  const preview = await reencodeJpeg(media.uri, width, height, THUMB_EDGE, 0.7);
+  return { type: 'image', full: { file: out, mime: 'image/gif', width, height }, preview, durationMs: 0 };
 }
 
 /** Uploads prepared items. `onProgress` gets 0..1 over the total size. */

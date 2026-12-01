@@ -921,7 +921,7 @@ paths:
                     required: [size, mime]
                     properties:
                       size: { type: integer, format: int64 }
-                      mime: { type: string, enum: [image/jpeg, image/png, image/webp, video/mp4, video/quicktime, video/webm] }
+                      mime: { type: string, enum: [image/jpeg, image/png, image/webp, image/gif, video/mp4, video/quicktime, video/webm] }
       responses:
         "200":
           description: One slot per file, in order

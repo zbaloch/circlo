@@ -2328,7 +2328,7 @@ export interface paths {
                             /** Format: int64 */
                             size: number;
                             /** @enum {string} */
-                            mime: "image/jpeg" | "image/png" | "image/webp" | "video/mp4" | "video/quicktime" | "video/webm";
+                            mime: "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "video/mp4" | "video/quicktime" | "video/webm";
                         }[];
                     };
                 };

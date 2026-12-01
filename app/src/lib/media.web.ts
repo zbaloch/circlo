@@ -1,16 +1,26 @@
 /**
  * Photos and videos in the web app. Photos are re-drawn on a canvas and saved as JPEG, which keeps none of the
- * original's EXIF/GPS data; a video is uploaded as picked, with a poster frame taken from it in the browser. Files go
+ * original's EXIF/GPS data; an animated GIF keeps its frames and loses its comments and embedded data such as XMP
+ * (lib/strip-metadata); a video is uploaded as picked, with a poster frame taken from it in the browser. Files go
  * straight to storage with presigned PUTs locked to their size and type.
  */
 import { api, ok } from '@/api/client';
 import type { components } from '@/api/schema';
+
+import { gifHasMetadata, isGif, stripGifMetadata } from './strip-metadata';
 
 export const MAX_IMAGES = 4;
 export const MAX_VIDEOS = 1;
 const FULL_EDGE = 2048;
 const THUMB_EDGE = 480;
 const POSTER_EDGE = 1280;
+/** The server's limit for one photo. */
+export const MAX_GIF_BYTES = 25 * 1024 * 1024;
+
+/** Whether a picked photo looks like a GIF (by its type or name; the bytes are checked before it's kept as one). */
+export function looksLikeGif(media: { mimeType?: string; uri: string }): boolean {
+  return media.mimeType === 'image/gif' || /\.gif($|\?)/i.test(media.uri);
+}
 
 export type Attachment = components['schemas']['Attachment'];
 export type NewAttachment = components['schemas']['NewAttachment'];
@@ -64,6 +74,18 @@ function posterFrame(src: string): Promise<{ frame: Prepared; width: number; hei
 
 export async function prepare(media: PickedMedia): Promise<PreparedItem> {
   if (media.type === 'image') {
+    if (looksLikeGif(media)) {
+      const bytes = new Uint8Array(await (await (await fetch(media.uri)).blob()).arrayBuffer());
+      if (isGif(bytes)) {
+        if (bytes.length > MAX_GIF_BYTES) throw new Error('GIFs can be up to 25 MB.');
+        const clean = stripGifMetadata(bytes);
+        if (gifHasMetadata(clean)) throw new Error('metadata removal failed');
+        const img = await loadImage(media.uri);
+        const preview = await toJpeg(img, img.naturalWidth, img.naturalHeight, THUMB_EDGE, 0.7);
+        const full = { blob: new Blob([clean], { type: 'image/gif' }), mime: 'image/gif', width: img.naturalWidth, height: img.naturalHeight };
+        return { type: 'image', full, preview, durationMs: 0 };
+      }
+    }
     const img = await loadImage(media.uri);
     const full = await toJpeg(img, img.naturalWidth, img.naturalHeight, FULL_EDGE, 0.85);
     const preview = await toJpeg(img, img.naturalWidth, img.naturalHeight, THUMB_EDGE, 0.7);
