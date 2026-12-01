@@ -317,6 +317,7 @@ export function ProfileFeed({
           entry={theirs}
           owner={name}
           mine={mine}
+          book={book}
           onClose={() => setTheirs(null)}
           onAdded={(e) => setMine((m) => [e, ...m.filter((x) => x.itemId !== e.itemId)])}
         />

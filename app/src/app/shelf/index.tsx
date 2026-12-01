@@ -8,7 +8,8 @@ import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { Sheet } from '@/components/sheet';
 import { ShelfPicker } from '@/components/shelf-picker';
-import { CoverCredit, OnlyMeRow, ShelfFilterChips, ShelfGrid, ShelfPostCard, StateChips } from '@/components/shelf-ui';
+import { CoverCredit, ShelfAudienceRow, ShelfFilterChips, ShelfGrid, ShelfPostCard, StateChips } from '@/components/shelf-ui';
+import { loadAddressBook, type AddressBook } from '@/lib/addressbook';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
@@ -21,7 +22,10 @@ import {
   pickCard,
   pickFromEntry,
   removeShelfItem,
-  setShelfItemOnlyMe,
+  audienceOf,
+  setShelfItemAudience,
+  SHELF_EVERYONE,
+  type ShelfAudience,
   setShelfItemPhoto,
   defaultState,
   type ShelfEntry,
@@ -54,13 +58,16 @@ export default function ShelfScreen() {
   const [filter, setFilter] = useState<ShelfFilter>('all');
   const [stateFilter, setStateFilter] = useState<ShelfStateFilter>('all');
   const [picking, setPicking] = useState(false);
-  const [adding, setAdding] = useState<{ pick: ShelfPick; state: ShelfState; onlyMe: boolean } | null>(null);
+  const [adding, setAdding] = useState<{ pick: ShelfPick; state: ShelfState; audience: ShelfAudience } | null>(null);
+  // My circles, for who sees an item.
+  const [book, setBook] = useState<AddressBook | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<ShelfEntry | null>(null);
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(() => {
     if (!account) return;
+    loadAddressBook(account).then(setBook, () => {});
     fetchShelf(account, account.userId).then(
       (e) => {
         setEntries(e);
@@ -87,7 +94,7 @@ export default function ShelfScreen() {
     if (!adding) return;
     setBusy(true);
     try {
-      const entry = await addToShelf(adding.pick, adding.state, adding.onlyMe);
+      const entry = await addToShelf(adding.pick, adding.state, adding.audience);
       replace(entry);
       setAdding(null);
       if (thenPost) postAbout(pickFromEntry(entry), entry.state);
@@ -105,11 +112,12 @@ export default function ShelfScreen() {
     moveShelfItem(e.itemId, state).then(replace, () => showToast('Couldn’t move it. Try again.'));
   };
 
-  const keepToMe = (e: ShelfEntry, onlyMe: boolean) => {
+  const showTo = (e: ShelfEntry, audience: ShelfAudience) => {
     if (!e.itemId) return;
-    setOpen({ ...e, onlyMe });
-    setEntries((all) => (all ?? []).map((x) => (x.itemId === e.itemId ? { ...x, onlyMe } : x)));
-    setShelfItemOnlyMe(e.itemId, onlyMe).catch(() => {
+    const onlyMe = audience.kind === 'onlyMe';
+    setOpen({ ...e, audience, onlyMe });
+    setEntries((all) => (all ?? []).map((x) => (x.itemId === e.itemId ? { ...x, audience, onlyMe } : x)));
+    setShelfItemAudience(e.itemId, audience).catch(() => {
       showToast('Couldn’t change it. Try again.');
       load();
     });
@@ -191,7 +199,7 @@ export default function ShelfScreen() {
         onClose={() => setPicking(false)}
         onPick={(pick) => {
           setPicking(false);
-          setAdding({ pick, state: defaultState(pick.kind, 'now'), onlyMe: false });
+          setAdding({ pick, state: defaultState(pick.kind, 'now'), audience: SHELF_EVERYONE });
         }}
       />
 
@@ -200,7 +208,7 @@ export default function ShelfScreen() {
           <View className="gap-4 px-5 pb-2">
             <ShelfPostCard card={pickCard(adding.pick, adding.state)} />
             <StateChips kind={adding.pick.kind} selected={adding.state} onSelect={(state) => setAdding({ ...adding, state })} />
-            <OnlyMeRow value={adding.onlyMe} onChange={(onlyMe) => setAdding({ ...adding, onlyMe })} />
+            <ShelfAudienceRow book={book} value={adding.audience} onChange={(audience) => setAdding({ ...adding, audience })} />
             <View className="flex-row gap-3">
               <View className="flex-1">
                 <Button label="Add and post" variant="outline" loading={busy} onPress={() => add(true)} />
@@ -223,7 +231,7 @@ export default function ShelfScreen() {
               </View>
             ) : null}
             <View className="h-3" />
-            <OnlyMeRow value={!!open.onlyMe} onChange={(onlyMe) => keepToMe(open, onlyMe)} />
+            <ShelfAudienceRow book={book} value={audienceOf(open)} onChange={(audience) => showTo(open, audience)} />
             <SheetRow
               icon="pencil-outline"
               label="Post about it"

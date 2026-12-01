@@ -4,10 +4,11 @@ import { Pressable, View } from 'react-native';
 
 import { Button } from '@/components/form';
 import { Sheet } from '@/components/sheet';
-import { OnlyMeRow, ShelfPostCard, StateChips } from '@/components/shelf-ui';
+import { ShelfAudienceRow, ShelfPostCard, StateChips } from '@/components/shelf-ui';
+import type { AddressBook } from '@/lib/addressbook';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { copyToShelf, defaultState, findOnShelf, stateWords, type ShelfEntry, type ShelfState } from '@/lib/shelf';
+import { copyToShelf, defaultState, findOnShelf, SHELF_EVERYONE, stateWords, type ShelfAudience, type ShelfEntry, type ShelfState } from '@/lib/shelf';
 import { showToast } from '@/lib/toast';
 import { usePalette } from '@/theme/use-palette';
 
@@ -16,25 +17,27 @@ import { usePalette } from '@/theme/use-palette';
  * whether it's on my Shelf too. If it isn't, I can add it to mine (a copy of their item, its cover too) in the state
  * I choose, Only me if I like.
  */
-export function TheirShelfSheet({ entry, owner, mine, onClose, onAdded }: {
+export function TheirShelfSheet({ entry, owner, mine, book, onClose, onAdded }: {
   entry: ShelfEntry | null;
   /** Whose Shelf it is, for "See Sara's post". */
   owner: string;
   /** My own Shelf, to say whether I have it already. */
   mine: ShelfEntry[];
+  /** My circles, for who sees it on my Shelf. */
+  book: AddressBook | null;
   onClose: () => void;
   onAdded: (mine: ShelfEntry) => void;
 }) {
   const palette = usePalette();
   const [state, setState] = useState<ShelfState>('want');
-  const [onlyMe, setOnlyMe] = useState(false);
+  const [audience, setAudience] = useState<ShelfAudience>(SHELF_EVERYONE);
   const [busy, setBusy] = useState(false);
   // Each opening starts on Want to, shown to my connections.
   const [shown, setShown] = useState<ShelfEntry | null>(null);
   if (entry !== shown) {
     setShown(entry);
     setState(entry ? defaultState(entry.kind, 'want') : 'want');
-    setOnlyMe(false);
+    setAudience(SHELF_EVERYONE);
   }
   const have = entry ? findOnShelf(mine, entry.kind, entry) : undefined;
 
@@ -42,7 +45,7 @@ export function TheirShelfSheet({ entry, owner, mine, onClose, onAdded }: {
     if (!entry) return;
     setBusy(true);
     try {
-      onAdded(await copyToShelf(entry, state, onlyMe));
+      onAdded(await copyToShelf(entry, state, audience));
       showToast('Added to your Shelf');
     } catch {
       showToast('Couldn’t add it. Try again.');
@@ -77,7 +80,7 @@ export function TheirShelfSheet({ entry, owner, mine, onClose, onAdded }: {
             <>
               <Text className="pt-1 text-base font-semibold text-ink dark:text-ink-dark">Add to your Shelf</Text>
               <StateChips kind={entry.kind} selected={state} onSelect={setState} />
-              <OnlyMeRow value={onlyMe} onChange={setOnlyMe} />
+              <ShelfAudienceRow book={book} value={audience} onChange={setAudience} />
               <Button label="Add to my Shelf" loading={busy} onPress={add} />
             </>
           )}

@@ -16,6 +16,12 @@ import { imageUri } from './reading';
 export type ShelfKind = components['schemas']['ShelfKind'];
 export type ShelfState = components['schemas']['ShelfState'];
 export type ShelfSource = components['schemas']['ShelfSource'];
+/**
+ * Who sees an item on my Shelf (owner 2026-12-01): everyone (my connections), the people in one of my circles (as it is
+ * now), or only me. Mine only: never sent about anyone else's.
+ */
+export type ShelfAudience = components['schemas']['ShelfAudience'];
+export const SHELF_EVERYONE: ShelfAudience = { kind: 'everyone' };
 
 /** What a post is about, or an entry's look: `cover` is a full address (or null for the kind's tile). */
 /** `coverCredit`: the photo's credit where its licence asks for one (Wikimedia Commons, for things); show it beside it. */
@@ -36,6 +42,8 @@ export type ShelfCard = {
 export type ShelfEntry = ShelfCard & {
   itemId?: string;
   onlyMe?: boolean;
+  /** Mine only: who sees it. */
+  audience?: ShelfAudience;
   /** Mine only: the cover is my own photo (so I can change or remove it). */
   ownPhoto?: boolean;
   /** Mine only: the catalogue entry it came from (none when typed), to tell what's already on my Shelf. */
@@ -212,6 +220,7 @@ function entryFrom(row: EntryRow): ShelfEntry {
     ...cardFrom(row),
     itemId: row.itemId,
     onlyMe: row.onlyMe,
+    audience: row.audience,
     ownPhoto: row.ownPhoto,
     source: (row.source as ShelfSource | null | undefined) ?? undefined,
     sourceId: row.sourceId ?? undefined,
@@ -303,10 +312,15 @@ export async function fetchShelf(_account: StoredAccount, userId: string): Promi
   return ok(await api.GET('/v1/users/{userId}/shelf', { params: { path: { userId } } })).items.map(entryFrom);
 }
 
-/** Adds to my Shelf (my connections see it unless `onlyMe`), or moves the item already there. */
-export async function addToShelf(pick: ShelfPick, state: ShelfState, onlyMe = false): Promise<ShelfEntry> {
+/** Who sees my entry (an older server's answer has only `onlyMe`). Pure. */
+export function audienceOf(e: Pick<ShelfEntry, 'audience' | 'onlyMe'>): ShelfAudience {
+  return e.audience ?? (e.onlyMe ? { kind: 'onlyMe' } : SHELF_EVERYONE);
+}
+
+/** Adds to my Shelf (seen by `audience`: my connections unless I choose), or moves the item already there. */
+export async function addToShelf(pick: ShelfPick, state: ShelfState, audience: ShelfAudience = SHELF_EVERYONE): Promise<ShelfEntry> {
   const photo = pick.photo ? { photoKey: await uploadAvatar(pick.photo) } : {};
-  return entryFrom(ok(await api.POST('/v1/shelf', { body: { ...newItemBody(pick, state), onlyMe, ...photo } })));
+  return entryFrom(ok(await api.POST('/v1/shelf', { body: { ...newItemBody(pick, state), audience, ...photo } })));
 }
 
 /** Gives my item (one without a catalogue cover) my own photo, or takes it off (`null`). */
@@ -316,14 +330,14 @@ export async function setShelfItemPhoto(itemId: string, photo: PickedMedia | nul
 }
 
 /** Adds something from a connection's Shelf to mine, as it is (its cover too), in `state`. */
-export async function copyToShelf(theirs: ShelfEntry, state: ShelfState, onlyMe = false): Promise<ShelfEntry> {
+export async function copyToShelf(theirs: ShelfEntry, state: ShelfState, audience: ShelfAudience = SHELF_EVERYONE): Promise<ShelfEntry> {
   if (!theirs.itemId) throw new Error('no item');
-  return entryFrom(ok(await api.POST('/v1/shelf', { body: { kind: theirs.kind, state, copyOf: theirs.itemId, onlyMe } })));
+  return entryFrom(ok(await api.POST('/v1/shelf', { body: { kind: theirs.kind, state, copyOf: theirs.itemId, audience } })));
 }
 
-/** Keeps my item from my connections (Only me), or shows it to them again. */
-export async function setShelfItemOnlyMe(itemId: string, onlyMe: boolean): Promise<ShelfEntry> {
-  return entryFrom(ok(await api.PATCH('/v1/shelf/{itemId}', { params: { path: { itemId } }, body: { onlyMe } })));
+/** Changes who sees my item: my connections, one of my circles, or only me. */
+export async function setShelfItemAudience(itemId: string, audience: ShelfAudience): Promise<ShelfEntry> {
+  return entryFrom(ok(await api.PATCH('/v1/shelf/{itemId}', { params: { path: { itemId } }, body: { audience } })));
 }
 
 export async function moveShelfItem(itemId: string, state: ShelfState): Promise<ShelfEntry> {

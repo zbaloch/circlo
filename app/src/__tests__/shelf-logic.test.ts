@@ -1,4 +1,6 @@
+import { shelfAudienceLine } from '@/components/shelf-ui';
 import {
+  audienceOf,
   bylineLine,
   cardFrom,
   findOnShelf,
@@ -30,6 +32,22 @@ const entry = (title: string, kind: ShelfEntry['kind'], state: ShelfEntry['state
   postId: null,
   updatedAtMs: 0,
   ...extra,
+});
+
+describe('who sees an item', () => {
+  const book = {
+    circleDefs: [{ id: 1, name: 'Family' }],
+    contacts: { a: { status: 'accepted' as const, displayName: 'A', handle: 'a', circles: [1] }, b: { status: 'accepted' as const, displayName: 'B', handle: 'b', circles: [] } },
+  };
+  it('reads an older server’s onlyMe, and says who it is in a line', () => {
+    expect(audienceOf({ onlyMe: true })).toEqual({ kind: 'onlyMe' });
+    expect(audienceOf({ onlyMe: false })).toEqual({ kind: 'everyone' });
+    expect(audienceOf({ onlyMe: false, audience: { kind: 'circle', circle: 1 } })).toEqual({ kind: 'circle', circle: 1 });
+    expect(shelfAudienceLine(book, { kind: 'everyone' })).toBe('All your connections · 2 people');
+    expect(shelfAudienceLine(book, { kind: 'circle', circle: 1 })).toBe('Only people in Family · 1 person');
+    expect(shelfAudienceLine(null, { kind: 'circle', circle: 1 })).toBe('Only people in this circle');
+    expect(shelfAudienceLine(book, { kind: 'onlyMe' })).toBe('Only you. Kept from your connections.');
+  });
 });
 
 describe('Shelf words', () => {

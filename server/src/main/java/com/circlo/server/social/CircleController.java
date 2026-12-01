@@ -163,7 +163,7 @@ public class CircleController {
 
     /**
      * Deletes a circle and its memberships. Posts shared with it are no longer shared with it: ones shared only with it
-     * are left to me alone. A new circle can reuse the id without inheriting anything.
+     * are left to me alone, as are Shelf items shown to it. A new circle can reuse the id without inheriting anything.
      */
     @DeleteMapping("/v1/circles/{id}")
     @Transactional
@@ -173,6 +173,8 @@ public class CircleController {
             throw ApiException.notFound();
         }
         jdbc.update("DELETE pc FROM post_circles pc JOIN posts p ON p.id = pc.post_id WHERE p.author_id = ? AND pc.circle_id = ?", me, id);
+        // Shelf items shown to it are kept to me (never shown more widely than I chose).
+        jdbc.update("UPDATE shelf_items SET only_me = TRUE, circle_id = NULL WHERE user_id = ? AND circle_id = ?", me, id);
         return Map.of("status", "deleted");
     }
 

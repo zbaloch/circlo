@@ -44,12 +44,20 @@ jest.mock('@/lib/shelf', () => ({
   searchShelf: jest.fn(),
   addToShelf: jest.fn(),
   moveShelfItem: jest.fn(),
-  setShelfItemOnlyMe: jest.fn(async () => ({})),
+  setShelfItemAudience: jest.fn(async () => ({})),
   setShelfItemPhoto: jest.fn(),
   removeShelfItem: jest.fn(async () => {}),
 }));
 
 const shelfApi = () => jest.requireMock('@/lib/shelf') as Record<string, jest.Mock>;
+// My circles (names only I see) and one connection, in Family.
+jest.mock('@/lib/addressbook', () => ({
+  ...jest.requireActual('@/lib/addressbook'),
+  loadAddressBook: async () => ({
+    circleDefs: jest.requireActual('@/lib/addressbook').STARTER_CIRCLES,
+    contacts: { bo: { status: 'accepted', displayName: 'Bo', handle: 'bo', circles: [1] }, cy: { status: 'accepted', displayName: 'Cy', handle: 'cy', circles: [] } },
+  }),
+}));
 const mockPhoto = { uri: 'file:///picked/watch.jpg', type: 'image', width: 800, height: 600 };
 const mockPickPhoto = jest.fn(async () => mockPhoto);
 jest.mock('@/lib/pick-photo', () => ({ pickPhoto: () => mockPickPhoto() }));
@@ -122,13 +130,18 @@ describe('my Shelf', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Read' }));
     expect(shelfApi().moveShelfItem).toHaveBeenCalledWith('i1', 'finished');
-    // Keep it to myself, and show it to my connections again.
-    expect(screen.getByText('Your connections see this on your Shelf.')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('switch', { name: 'Only me' }));
-    expect(shelfApi().setShelfItemOnlyMe).toHaveBeenCalledWith('i1', true);
-    expect(screen.getByText('Kept from your connections.')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('switch', { name: 'Only me' }));
-    expect(shelfApi().setShelfItemOnlyMe).toHaveBeenLastCalledWith('i1', false);
+    // Who sees it (owner 2026-12-01): my connections, one of my circles, or only me.
+    expect(await screen.findByText('All your connections · 2 people')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Family' }));
+    expect(shelfApi().setShelfItemAudience).toHaveBeenCalledWith('i1', { kind: 'circle', circle: 1 });
+    expect(screen.getByText('Only people in Family · 1 person')).toBeTruthy();
+    expect(screen.getByTestId('shelf-circle')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Only me' }));
+    expect(shelfApi().setShelfItemAudience).toHaveBeenLastCalledWith('i1', { kind: 'onlyMe' });
+    expect(screen.getByText('Only you. Kept from your connections.')).toBeTruthy();
+    expect(screen.getByTestId('shelf-only-me')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Everyone' }));
+    expect(shelfApi().setShelfItemAudience).toHaveBeenLastCalledWith('i1', { kind: 'everyone' });
 
     await fireEvent.press(screen.getByRole('button', { name: 'See post' }));
     expect(mockPush).toHaveBeenCalledWith('/post/p1');
@@ -169,14 +182,14 @@ describe('my Shelf', () => {
     expect(shelfApi().searchShelf).toHaveBeenCalledWith('book', 'hail mary');
 
     await fireEvent.press(screen.getByRole('button', { name: 'Want to read' }));
-    await fireEvent.press(screen.getByRole('switch', { name: 'Only me' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Only me' }));
     await act(async () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Add to Shelf' }));
     });
     expect(shelfApi().addToShelf).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'book', source: 'openlibrary', sourceId: 'OL1W', title: 'Project Hail Mary' }),
       'want',
-      true,
+      { kind: 'onlyMe' },
     );
     expect(mockToast).toHaveBeenCalledWith('Added to your Shelf');
     expect(await screen.findByText('Want to')).toBeTruthy();
@@ -199,7 +212,7 @@ describe('my Shelf', () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Add and post' }));
     });
     // Seen by my connections unless I say otherwise.
-    expect(shelfApi().addToShelf).toHaveBeenCalledWith({ kind: 'game', title: 'Hollow Knight', byline: 'Team Cherry', year: 2017 }, 'now', false);
+    expect(shelfApi().addToShelf).toHaveBeenCalledWith({ kind: 'game', title: 'Hollow Knight', byline: 'Team Cherry', year: 2017 }, 'now', { kind: 'everyone' });
     const handed = mockPush.mock.calls[0][0] as { params: { shelf: string } };
     expect(JSON.parse(handed.params.shelf)).toEqual({ pick: expect.objectContaining({ itemId: 'g', title: 'Hollow Knight' }), state: 'now' });
   });
@@ -220,7 +233,7 @@ describe('my own photo', () => {
     await act(async () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Add to Shelf' }));
     });
-    expect(shelfApi().addToShelf).toHaveBeenCalledWith(expect.objectContaining({ title: 'Grandma’s recipes', photo: mockPhoto }), 'now', false);
+    expect(shelfApi().addToShelf).toHaveBeenCalledWith(expect.objectContaining({ title: 'Grandma’s recipes', photo: mockPhoto }), 'now', { kind: 'everyone' });
   });
 
   it('is added, changed or removed from the item’s sheet, only where there’s no catalogue cover', async () => {
@@ -301,8 +314,8 @@ describe('something already on my Shelf', () => {
     const have = await screen.findByRole('button', { name: 'Project Hail Mary, Andy Weir · 2021, On your Shelf · Reading' }, { timeout: 3000 });
     expect(screen.getAllByTestId('cover-badge')).toHaveLength(1); // only the one I have
     await fireEvent.press(have);
-    // Its sheet opens (states, Only me…); nothing is added.
-    expect(screen.getByRole('switch', { name: 'Only me' })).toBeTruthy();
+    // Its sheet opens (states, who sees it…); nothing is added.
+    expect(screen.getByText('Who sees it')).toBeTruthy();
     expect(shelfApi().addToShelf).not.toHaveBeenCalled();
 
     // By name: a typed title I already have opens that one too.
@@ -314,7 +327,7 @@ describe('something already on my Shelf', () => {
     await fireEvent.changeText(screen.getByLabelText('Search for a song'), 'our kitchen song');
     await fireEvent.press(await screen.findByRole('button', { name: 'Add “our kitchen song” by name' }, { timeout: 3000 }));
     await fireEvent.press(screen.getByRole('button', { name: 'Use this' }));
-    expect(screen.getByRole('switch', { name: 'Only me' })).toBeTruthy();
+    expect(screen.getByText('Who sees it')).toBeTruthy();
     expect(shelfApi().addToShelf).not.toHaveBeenCalled();
   });
 });

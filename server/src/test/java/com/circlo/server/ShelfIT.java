@@ -507,6 +507,75 @@ class ShelfIT extends IntegrationTest {
     // ---------- who sees what ----------
 
     @Test
+    void iCanShowAnItemToOneCircleOnly() {
+        // Owner 2026-12-01: like posts, but simpler: everyone (my connections), one circle, or only me.
+        TestUser me = user("sh_circle");
+        TestUser family = user("sh_circle_family");
+        TestUser work = user("sh_circle_work");
+        me.befriend(family, List.of(FAMILY), List.of());
+        me.befriend(work, List.of(WORK), List.of());
+
+        Map<String, Object> book = add(me, body("kind", "book", "state", "now", "title", "Our Family Cookbook",
+                "audience", body("kind", "circle", "circle", FAMILY)));
+        assertThat(book).containsEntry("onlyMe", false).containsEntry("audience", body("kind", "circle", "circle", FAMILY));
+        add(me, body("kind", "game", "state", "want", "title", "Elden Ring"));
+        assertThat(shelf(me, me).stream().filter(i -> "game".equals(i.get("kind"))).findFirst().orElseThrow())
+                .containsEntry("audience", body("kind", "everyone", "circle", null));
+
+        // Only the circle's people see it, and nobody learns which circle (or that there is one).
+        assertThat(shelf(family, me)).extracting(i -> i.get("title")).containsExactlyInAnyOrder("Our Family Cookbook", "Elden Ring");
+        assertThat(shelf(family, me)).allSatisfy(i -> assertThat(i).doesNotContainKeys("audience", "onlyMe", "circle"));
+        assertThat(shelf(work, me)).extracting(i -> i.get("title")).containsExactly("Elden Ring");
+        // Not by id either.
+        assertThat(work.status("POST", "/v1/shelf", body("kind", "book", "state", "want", "copyOf", book.get("itemId")))).isEqualTo(404);
+        assertThat(family.status("POST", "/v1/shelf", body("kind", "book", "state", "want", "copyOf", book.get("itemId")))).isEqualTo(201);
+
+        // As the circle is now: moving someone in or out changes what they see.
+        me.call("PUT", "/v1/friends/" + work.userId + "/circles", body("circles", List.of(WORK, FAMILY)));
+        assertThat(shelf(work, me)).hasSize(2);
+        me.call("PUT", "/v1/friends/" + work.userId + "/circles", body("circles", List.of(WORK)));
+        assertThat(shelf(work, me)).hasSize(1);
+
+        // Changed later: to everyone, to only me, to a circle; a circle that isn't mine is refused.
+        String id = (String) book.get("itemId");
+        assertThat(me.call("PATCH", "/v1/shelf/" + id, body("audience", body("kind", "everyone"))).getBody())
+                .containsEntry("audience", body("kind", "everyone", "circle", null));
+        assertThat(shelf(work, me)).hasSize(2);
+        assertThat(me.call("PATCH", "/v1/shelf/" + id, body("audience", body("kind", "onlyMe"))).getBody()).containsEntry("onlyMe", true);
+        assertThat(shelf(family, me)).hasSize(1);
+        assertThat(me.status("PATCH", "/v1/shelf/" + id, body("audience", body("kind", "circle", "circle", 99)))).isEqualTo(400);
+        assertThat(me.status("PATCH", "/v1/shelf/" + id, body("audience", body("kind", "circle")))).isEqualTo(400);
+        me.call("PATCH", "/v1/shelf/" + id, body("audience", body("kind", "circle", "circle", FAMILY)));
+        assertThat(shelf(family, me)).hasSize(2);
+
+        // Deleting the circle keeps its items to me, never shows them more widely.
+        assertThat(me.status("DELETE", "/v1/circles/" + FAMILY, null)).isEqualTo(200);
+        assertThat(shelf(family, me)).extracting(i -> i.get("title")).containsExactly("Elden Ring");
+        assertThat(shelf(me, me).stream().filter(i -> "book".equals(i.get("kind"))).findFirst().orElseThrow())
+                .containsEntry("onlyMe", true).containsEntry("audience", body("kind", "onlyMe", "circle", null));
+    }
+
+    @Test
+    void somethingNewFromAPostGetsThePostsAudience() {
+        TestUser me = user("sh_post_aud");
+        TestUser family = user("sh_post_aud_family");
+        TestUser work = user("sh_post_aud_work");
+        me.befriend(family, List.of(FAMILY), List.of());
+        me.befriend(work, List.of(WORK), List.of());
+        postAbout(me, "", body("kind", "book", "state", "now", "title", "One Circle"), "circles", List.of(FAMILY));
+        postAbout(me, "", body("kind", "book", "state", "now", "title", "Two Circles"), "circles", List.of(FAMILY, WORK));
+        postAbout(me, "", body("kind", "book", "state", "now", "title", "Everyone"), "everyone", List.of());
+        // One circle: that circle. Several: kept to me (an item has one circle at most, and is never shown more widely).
+        assertThat(shelf(family, me)).extracting(i -> i.get("title")).containsExactlyInAnyOrder("One Circle", "Everyone");
+        assertThat(shelf(work, me)).extracting(i -> i.get("title")).containsExactly("Everyone");
+        assertThat(shelf(me, me).stream().filter(i -> "Two Circles".equals(i.get("title"))).findFirst().orElseThrow()).containsEntry("onlyMe", true);
+        // An item already there keeps its own.
+        String everyone = (String) shelf(me, me).stream().filter(i -> "Everyone".equals(i.get("title"))).findFirst().orElseThrow().get("itemId");
+        postAbout(me, "", body("itemId", everyone, "state", "finished"), "circles", List.of(FAMILY));
+        assertThat(shelf(work, me)).extracting(i -> i.get("title")).containsExactly("Everyone");
+    }
+
+    @Test
     void myConnectionsSeeMyShelfExceptWhatIKeepToMyself() {
         TestUser me = user("sh_vis");
         TestUser family = user("sh_vis_family");
