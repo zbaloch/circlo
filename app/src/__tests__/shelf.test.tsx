@@ -242,9 +242,9 @@ describe('searching', () => {
     expect(screen.getByText('Nothing found.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Dune, Frank Herbert · 1965' })).toBeNull();
 
-    // Another kind with the same words: nothing from books is shown as a movie.
+    // Another kind with the same words: nothing from books is shown as a film.
     await fireEvent.changeText(screen.getByLabelText('Search for a book'), 'dune');
-    await fireEvent.press(screen.getByRole('button', { name: 'Movie' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Film' }));
     expect(screen.queryByText('Nothing found.')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Dune/ })).toBeNull();
     expect(screen.getByTestId('shelf-searching')).toBeTruthy();

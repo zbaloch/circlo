@@ -151,7 +151,7 @@ export default function ShelfScreen() {
         <EmptyState
           icon="library"
           title="Your Shelf"
-          body="Books, movies, TV series, games, albums and songs you want to get to, are into now, or have finished. Your connections see your Shelf; mark anything Only me to keep it to yourself."
+          body="Books, films, TV series, games, albums and songs you want to get to, are into now, or have finished. Your connections see your Shelf; mark anything Only me to keep it to yourself."
           actionLabel="Add something"
           onAction={() => setPicking(true)}
         />
