@@ -87,9 +87,9 @@ describe('Shelf sections', () => {
   });
 
   it('filters by kind: All, Books, Films, TV, Games, Albums, Songs', () => {
-    // Things are built but hidden for now (THINGS_ENABLED is off).
-    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs']);
-    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song']);
+    // Things are back (owner 2026-12-01: THINGS_ENABLED on).
+    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs', 'Things']);
+    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song', 'Thing']);
     expect(ALL_SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song', 'Thing']);
     expect(shelfSections(all, 'series').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Slow Horses']);
     expect(shelfSections(all, 'book').map((s) => s.title)).toEqual(['Want to read']);

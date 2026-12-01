@@ -166,8 +166,8 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   is picked on a Shelf, a second row of chips picks one of its states. Apps that don't announce `dropped`
   (X-Circlo-Features) are never sent a Dropped item, and read a post about one as its text line. (`lib/shelf` holds the
   words; the server has its own copy only for older apps' text.)
-- **Things** (owner 2026-12-01, V46; **built but hidden for now**: `THINGS_ENABLED` in `app/src/lib/features.ts` is off,
-  so the app hides Thing and doesn't announce `things`, and the server holds every Thing back): a car, a camera, a bag… kind `thing`, said **Want / Have / Had** (Had covers
+- **Things** (owner 2026-12-01, V46; hidden for a while, **back on** 2026-12-01: `THINGS_ENABLED` in `app/src/lib/features.ts`;
+  off, the app hides Thing and doesn't announce `things`, and the server holds every Thing back): a car, a camera, a bag… kind `thing`, said **Want / Have / Had** (Had covers
   sold, given away, thrown out or stopped working; under the Things filter the sections are headed Have, Want, Had).
   Found on **Wikidata** (`wbsearchentities`, then each item's image, P18) with photos from **Wikimedia Commons**,
   or typed. Commons photos come under their own licences (often CC BY-SA), so each keeps its credit
