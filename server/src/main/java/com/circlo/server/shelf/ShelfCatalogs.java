@@ -13,6 +13,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -20,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.jsoup.Jsoup;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -27,7 +31,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Searches the catalogues Shelf uses (owner decisions 2026-11-30): Open Library for books, TMDB for films and series,
- * MusicBrainz for albums and songs (covers from the Cover Art Archive) and IGDB for games. Circlo's server asks, never the phone,
+ * MusicBrainz for albums and songs (covers from the Cover Art Archive), IGDB for games, and Wikidata for things (photos
+ * from Wikimedia Commons, with their credit). Circlo's server asks, never the phone,
  * with a user agent that says nothing about who asked, so the catalogues never learn who searches for what; queries
  * are never logged. Answers are kept for a day and shared by everyone, which also keeps Circlo well inside each
  * catalogue's limits (MusicBrainz: one request a second). What was answered is remembered for a day so adding an entry
@@ -36,8 +41,15 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class ShelfCatalogs {
 
-    /** One catalogue entry. {@code cover} is the catalogue's image address (shown only through signed links). */
-    public record Found(String kind, String source, String sourceId, String title, String byline, Integer year, String cover) {}
+    /**
+     * One catalogue entry. {@code cover} is the catalogue's image address (shown only through signed links); {@code credit}
+     * the photo's credit where its licence asks for one (Wikimedia Commons), else null.
+     */
+    public record Found(String kind, String source, String sourceId, String title, String byline, Integer year, String cover, String credit) {
+        public Found(String kind, String source, String sourceId, String title, String byline, Integer year, String cover) {
+            this(kind, source, sourceId, title, byline, year, cover, null);
+        }
+    }
 
     /** {@code searchable}: false when this kind's catalogue has no key or didn't answer (add by name instead). */
     public record Search(boolean searchable, List<Found> results) {}
@@ -92,6 +104,7 @@ public class ShelfCatalogs {
                 case "song" -> musicBrainzSongs(musicBrainzGet(props.musicBrainzUrl() + "/ws/2/recording?fmt=json&limit=50&query="
                         + enc(songQuery(q))));
                 case "game" -> igdb(igdbSearch(q));
+                case "thing" -> wikidataSearch(q);
                 default -> throw new IllegalArgumentException(kind);
             };
         } catch (Unavailable e) {
@@ -118,6 +131,7 @@ public class ShelfCatalogs {
             case "tmdb" -> sourceId.startsWith("movie:") ? "film" : sourceId.startsWith("tv:") ? "series" : null;
             case "musicbrainz" -> sourceId.startsWith("recording:") ? "song" : "album";
             case "igdb" -> "game";
+            case "wikidata" -> sourceId.matches("Q\\d{1,12}") ? "thing" : null;
             default -> null;
         };
     }
@@ -269,6 +283,84 @@ public class ShelfCatalogs {
         }
         Matcher m = YEAR.matcher(date);
         return m.find() ? Integer.parseInt(m.group(1)) : null;
+    }
+
+    // ---------- Wikidata (things) ----------
+
+    /** The items a Wikidata search found (ids like Q123), in its order. */
+    static List<String> wikidataIds(JsonNode root) {
+        List<String> out = new ArrayList<>();
+        for (JsonNode r : root.path("search")) {
+            String id = string(r, "id");
+            if (id != null && id.matches("Q\\d{1,12}") && string(r, "label") != null) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
+    /** Each item's photo on Wikimedia Commons (its first "image", P18), by item id. */
+    static Map<String, String> wikidataImages(JsonNode root) {
+        Map<String, String> out = new LinkedHashMap<>();
+        root.path("entities").properties().forEach(e -> {
+            String file = string(e.getValue().path("claims").path("P18").path(0).path("mainsnak").path("datavalue"), "value");
+            if (file != null) {
+                out.put(e.getKey(), file);
+            }
+        });
+        return out;
+    }
+
+    /** "Photo: Jane Doe, CC BY-SA 4.0 (Wikimedia Commons)" for each file, from Commons' own record of it. */
+    static Map<String, String> commonsCredits(JsonNode root) {
+        Map<String, String> out = new HashMap<>();
+        for (JsonNode page : root.path("query").path("pages")) {
+            String title = string(page, "title");
+            if (title == null || !title.startsWith("File:")) {
+                continue;
+            }
+            JsonNode meta = page.path("imageinfo").path(0).path("extmetadata");
+            String artist = string(meta.path("Artist"), "value");
+            String who = artist == null ? null : Jsoup.parse(artist).text().strip();
+            String licence = string(meta.path("LicenseShortName"), "value");
+            String credit = "Photo: " + (who == null || who.isEmpty() ? "unknown" : who) + (licence == null ? "" : ", " + licence)
+                    + " (Wikimedia Commons)";
+            out.put(title.substring("File:".length()), credit.length() > 300 ? credit.substring(0, 300) : credit);
+        }
+        return out;
+    }
+
+    /** Things from a Wikidata search, each with its Commons photo (as a 400 px wide image) and that photo's credit. */
+    static List<Found> wikidata(JsonNode search, Map<String, String> files, Map<String, String> credits) {
+        List<Found> out = new ArrayList<>();
+        for (JsonNode r : search.path("search")) {
+            String id = string(r, "id");
+            String label = string(r, "label");
+            if (id == null || label == null || !id.matches("Q\\d{1,12}")) {
+                continue;
+            }
+            String file = files.get(id);
+            String cover = file == null ? null : "https://commons.wikimedia.org/wiki/Special:FilePath/"
+                    + URLEncoder.encode(file.replace(' ', '_'), StandardCharsets.UTF_8).replace("+", "%20") + "?width=400";
+            out.add(new Found("thing", "wikidata", id, label, string(r, "description"), null, cover, file == null ? null : credits.get(file)));
+        }
+        return out;
+    }
+
+    /** A Wikidata search, then the items' photos, then those photos' credits: three requests, kept a day like any search. */
+    private List<Found> wikidataSearch(String q) throws Unavailable {
+        JsonNode search = get(props.wikidataUrl() + "/w/api.php?action=wbsearchentities&format=json&type=item&language=en&uselang=en&limit="
+                + MAX_RESULTS + "&search=" + enc(q), null);
+        List<String> ids = wikidataIds(search);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Map<String, String> files = wikidataImages(get(props.wikidataUrl() + "/w/api.php?action=wbgetentities&format=json&props=claims&ids="
+                + enc(String.join("|", ids)), null));
+        Map<String, String> credits = files.isEmpty() ? Map.of()
+                : commonsCredits(get(props.commonsUrl() + "/w/api.php?action=query&format=json&prop=imageinfo&iiprop=extmetadata&titles="
+                        + enc(files.values().stream().distinct().map(f -> "File:" + f).collect(java.util.stream.Collectors.joining("|"))), null));
+        return wikidata(search, files, credits);
     }
 
     // ---------- queries ----------

@@ -12,7 +12,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties("circlo.shelf")
 public record ShelfProperties(String openLibraryUrl, String tmdbUrl, String tmdbToken, String musicBrainzUrl, String igdbUrl,
-        String twitchUrl, String igdbClientId, String igdbClientSecret) {
+        String twitchUrl, String igdbClientId, String igdbClientSecret, String wikidataUrl, String commonsUrl) {
 
     public ShelfProperties {
         openLibraryUrl = or(openLibraryUrl, "https://openlibrary.org");
@@ -20,6 +20,8 @@ public record ShelfProperties(String openLibraryUrl, String tmdbUrl, String tmdb
         musicBrainzUrl = or(musicBrainzUrl, "https://musicbrainz.org");
         igdbUrl = or(igdbUrl, "https://api.igdb.com");
         twitchUrl = or(twitchUrl, "https://id.twitch.tv");
+        wikidataUrl = or(wikidataUrl, "https://www.wikidata.org");
+        commonsUrl = or(commonsUrl, "https://commons.wikimedia.org");
         tmdbToken = tmdbToken == null ? "" : tmdbToken.strip();
         igdbClientId = igdbClientId == null ? "" : igdbClientId.strip();
         igdbClientSecret = igdbClientSecret == null ? "" : igdbClientSecret.strip();

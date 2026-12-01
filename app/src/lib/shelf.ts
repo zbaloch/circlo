@@ -16,7 +16,16 @@ export type ShelfState = components['schemas']['ShelfState'];
 export type ShelfSource = components['schemas']['ShelfSource'];
 
 /** What a post is about, or an entry's look: `cover` is a full address (or null for the kind's tile). */
-export type ShelfCard = { kind: ShelfKind; state: ShelfState; title: string; byline: string | null; year: number | null; cover: string | null };
+/** `coverCredit`: the photo's credit where its licence asks for one (Wikimedia Commons, for things); show it beside it. */
+export type ShelfCard = {
+  kind: ShelfKind;
+  state: ShelfState;
+  title: string;
+  byline: string | null;
+  year: number | null;
+  cover: string | null;
+  coverCredit?: string | null;
+};
 
 /**
  * An entry on someone's Shelf. `itemId` and `onlyMe` (kept from my connections) only on my own; `postId` is the newest
@@ -33,7 +42,15 @@ export type ShelfEntry = ShelfCard & {
 };
 
 /** A catalogue search result. */
-export type ShelfResult = { source: ShelfSource; sourceId: string; title: string; byline: string | null; year: number | null; cover: string | null };
+export type ShelfResult = {
+  source: ShelfSource;
+  sourceId: string;
+  title: string;
+  byline: string | null;
+  year: number | null;
+  cover: string | null;
+  coverCredit?: string | null;
+};
 
 /** Something picked to add or post about: one of my items, a catalogue entry, or a typed title. */
 export type ShelfPick = {
@@ -45,6 +62,7 @@ export type ShelfPick = {
   byline?: string | null;
   year?: number | null;
   cover?: string | null;
+  coverCredit?: string | null;
 };
 
 /**
@@ -58,6 +76,8 @@ export const SHELF_KINDS: { kind: ShelfKind; label: string; filter: string; a: s
   { kind: 'game', label: 'Game', filter: 'Games', a: 'a game', plural: 'games', icon: 'game-controller-outline', byline: 'Studio' },
   { kind: 'album', label: 'Album', filter: 'Albums', a: 'an album', plural: 'albums', icon: 'disc-outline', byline: 'Artist' },
   { kind: 'song', label: 'Song', filter: 'Songs', a: 'a song', plural: 'songs', icon: 'musical-notes-outline', byline: 'Artist' },
+  // Things (owner 2026-12-01): a car, a camera, a bag… found on Wikidata (photos from Wikimedia Commons) or typed.
+  { kind: 'thing', label: 'Thing', filter: 'Things', a: 'a thing', plural: 'things', icon: 'cube-outline', byline: 'What it is' },
 ];
 
 export function kindInfo(kind: ShelfKind) {
@@ -70,6 +90,8 @@ const WORDS: Record<ShelfKind, [string, string, string]> = {
   series: ['Want to watch', 'Watching', 'Watched'],
   album: ['Want to listen to', 'Listening to', 'Listened to'],
   song: ['Want to listen to', 'Listening to', 'Listened to'],
+  // The third covers sold, given away, thrown out or stopped working.
+  thing: ['Want', 'Have', 'Had'],
   game: ['Want to play', 'Playing', 'Played'],
 };
 
@@ -111,10 +133,17 @@ const SECTION_ORDER: { state: ShelfState; title: string }[] = [
   { state: 'finished', title: 'Finished' },
 ];
 
-/** Now, Want to, Finished (empty ones left out), each keeping the server's order (newest change first). Pure. */
+/** Things are headed the way they're said: Have, Want, Had. */
+const THING_TITLES: Record<ShelfState, string> = { now: 'Have', want: 'Want', finished: 'Had' };
+
+/**
+ * Now, Want to, Finished (Have, Want, Had for Things; empty ones left out), each keeping the server's order (newest
+ * change first). Pure.
+ */
 export function shelfSections(entries: ShelfEntry[], filter: ShelfFilter = 'all'): ShelfSection[] {
   const shown = entries.filter((e) => inFilter(e.kind, filter));
-  return SECTION_ORDER.map((s) => ({ ...s, entries: shown.filter((e) => e.state === s.state) })).filter((s) => s.entries.length > 0);
+  return SECTION_ORDER.map((s) => ({ ...s, title: filter === 'thing' ? THING_TITLES[s.state] : s.title, entries: shown.filter((e) => e.state === s.state) }))
+    .filter((s) => s.entries.length > 0);
 }
 
 /** A signed cover path as a full address on this API (null stays null). Pure. */
@@ -127,7 +156,15 @@ type EntryRow = components['schemas']['MyShelfItem'];
 
 /** The app's form of a post's card. Pure. */
 export function cardFrom(row: CardRow, apiUrl = API_URL): ShelfCard {
-  return { kind: row.kind, state: row.state, title: row.title, byline: row.byline ?? null, year: row.year ?? null, cover: coverUri(row.cover, apiUrl) };
+  return {
+    kind: row.kind,
+    state: row.state,
+    title: row.title,
+    byline: row.byline ?? null,
+    year: row.year ?? null,
+    cover: coverUri(row.cover, apiUrl),
+    ...(row.coverCredit ? { coverCredit: row.coverCredit } : {}),
+  };
 }
 
 function entryFrom(row: EntryRow): ShelfEntry {
@@ -175,7 +212,7 @@ export function findOnShelf(
 
 /** A pick from an entry on my Shelf (to post about it). Pure. */
 export function pickFromEntry(e: ShelfEntry): ShelfPick {
-  return { kind: e.kind, title: e.title, itemId: e.itemId, byline: e.byline, year: e.year, cover: e.cover };
+  return { kind: e.kind, title: e.title, itemId: e.itemId, byline: e.byline, year: e.year, cover: e.cover, coverCredit: e.coverCredit ?? null };
 }
 
 /** What the Shelf page hands the composer ("Post about it"): an item and its state, as JSON in the `shelf` param. */
@@ -199,7 +236,7 @@ export async function searchShelf(kind: ShelfKind, q: string): Promise<{ searcha
   const r = ok(await api.GET('/v1/shelf/search', { params: { query: { kind, q } } }));
   return {
     searchable: r.searchable,
-    results: r.results.map((x) => ({ ...x, byline: x.byline ?? null, year: x.year ?? null, cover: coverUri(x.cover) })),
+    results: r.results.map((x) => ({ ...x, byline: x.byline ?? null, year: x.year ?? null, cover: coverUri(x.cover), coverCredit: x.coverCredit ?? null })),
   };
 }
 

@@ -3722,7 +3722,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search a catalogue for Shelf (books Open Library, films and TV series TMDB, albums and songs MusicBrainz, games IGDB), asked by the server and cached for a day. searchable is false when that catalogue has no key or did not answer (add by name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400) */
+        /** Search a catalogue for Shelf (books Open Library, films and TV series TMDB, albums and songs MusicBrainz, games IGDB, things Wikidata with Commons photos), asked by the server and cached for a day. searchable is false when that catalogue has no key or did not answer (add by name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400) */
         get: {
             parameters: {
                 query: {
@@ -5071,11 +5071,11 @@ export interface components {
             shelf?: components["schemas"]["ShelfCard"] | null;
         };
         /** @enum {string} */
-        ShelfKind: "book" | "film" | "series" | "album" | "song" | "game";
+        ShelfKind: "book" | "film" | "series" | "album" | "song" | "game" | "thing";
         /** @enum {string} */
         ShelfState: "want" | "now" | "finished";
         /** @enum {string} */
-        ShelfSource: "openlibrary" | "tmdb" | "musicbrainz" | "igdb";
+        ShelfSource: "openlibrary" | "tmdb" | "musicbrainz" | "igdb" | "wikidata";
         ShelfCard: {
             kind: components["schemas"]["ShelfKind"];
             state: components["schemas"]["ShelfState"];
@@ -5084,6 +5084,8 @@ export interface components {
             year?: number | null;
             /** @description A signed Circlo image path (put the API address in front) */
             cover?: string | null;
+            /** @description The photo's credit where its licence asks for one (Wikimedia Commons); show it beside the photo */
+            coverCredit?: string | null;
         };
         ShelfResult: {
             source: components["schemas"]["ShelfSource"];
@@ -5092,6 +5094,7 @@ export interface components {
             byline?: string | null;
             year?: number | null;
             cover?: string | null;
+            coverCredit?: string | null;
         };
         MyShelfItem: {
             itemId?: components["schemas"]["Id"];
@@ -5101,6 +5104,7 @@ export interface components {
             byline?: string | null;
             year?: number | null;
             cover?: string | null;
+            coverCredit?: string | null;
             /**
              * Format: uuid
              * @description The newest post about it (that I may see)

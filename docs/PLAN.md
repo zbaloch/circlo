@@ -162,6 +162,12 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   `finished`. The app says it the natural way: Want to read / Reading / Finished reading; Want to watch / Watching /
   Watched; Want to listen to / Listening to / Listened to; Want to play / Playing / Played (`lib/shelf` holds the
   words; the server has its own copy only for older apps' text).
+- **Things** (owner 2026-12-01, V46): a car, a camera, a bag… kind `thing`, said **Want / Have / Had** (Had covers
+  sold, given away, thrown out or stopped working; under the Things filter the sections are headed Have, Want, Had).
+  Found on **Wikidata** (`wbsearchentities`, then each item's image, P18) with photos from **Wikimedia Commons**,
+  or typed. Commons photos come under their own licences (often CC BY-SA), so each keeps its credit
+  (`cover_credit`: "Photo: name, licence (Wikimedia Commons)") and shows it beside the photo: on post cards, the add
+  sheet and the item's sheet (the cover grid has no room for it). Square covers. Only me as for every kind.
 - **Two ways in** (owner 2026-11-30):
   1. **From my Shelf** (side menu): Add → pick a kind, search or type a title → Want to / Now / Finished →
      **Add to Shelf** (with an **Only me** switch, off by default) or **Add and post** (opens the composer with it
@@ -194,6 +200,9 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
     No key; at most one request a second, as MusicBrainz asks.
   - Games: **IGDB** (games; covers from images.igdb.com). Keys: `CIRCLO_IGDB_CLIENT_ID`, `CIRCLO_IGDB_CLIENT_SECRET`
     (a free Twitch developer app).
+  - Things: **Wikidata** search (free for any use, CC0) with photos from **Wikimedia Commons** (free licences, credited
+    beside each photo; three requests a search: the search, the items' images, the photos' credits). No key; a user
+    agent with a contact address, as Wikimedia asks.
   - **Add by name** follows every finished search, below its results ("Not here? Add “…” by name"), since what
     someone wants may not be among them; it isn't offered before a search (owner 2026-11-30). A kind whose catalogue
     has no key, or fails, finds nothing, so it's add by name only (`searchable: false`). Not used: Google

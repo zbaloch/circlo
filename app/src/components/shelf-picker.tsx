@@ -103,7 +103,8 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
   const loading = searching && !fresh;
 
   const info = kindInfo(kind);
-  const pickResult = (r: ShelfResult) => choose({ kind, source: r.source, sourceId: r.sourceId, title: r.title, byline: r.byline, year: r.year, cover: r.cover });
+  const pickResult = (r: ShelfResult) =>
+    choose({ kind, source: r.source, sourceId: r.sourceId, title: r.title, byline: r.byline, year: r.year, cover: r.cover, coverCredit: r.coverCredit });
   const year = typing ? Number(typing.year) : NaN;
   const yearOk = !typing?.year.trim() || (Number.isInteger(year) && year >= 1 && year <= 2100);
 

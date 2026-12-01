@@ -37,6 +37,7 @@ describe('Shelf words', () => {
     expect(stateWords('album', 'now')).toBe('Listening to');
     expect(stateWords('song', 'finished')).toBe('Listened to');
     expect(stateWords('game', 'finished')).toBe('Played');
+    expect(stateChoices('thing').map((c) => c.label)).toEqual(['Want', 'Have', 'Had']);
     expect(stateChoices('game').map((c) => c.label)).toEqual(['Want to play', 'Playing', 'Played']);
   });
 
@@ -66,8 +67,8 @@ describe('Shelf sections', () => {
   });
 
   it('filters by kind: All, Books, Films, TV, Games, Albums, Songs', () => {
-    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs']);
-    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song']);
+    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs', 'Things']);
+    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song', 'Thing']);
     expect(shelfSections(all, 'series').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Slow Horses']);
     expect(shelfSections(all, 'book').map((s) => s.title)).toEqual(['Want to']);
     expect(shelfSections(all, 'song').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Something']);
@@ -75,7 +76,7 @@ describe('Shelf sections', () => {
   });
 
   it('says each kind properly inside a sentence', () => {
-    expect(SHELF_KINDS.map((k) => k.a)).toEqual(['a book', 'a film', 'a TV series', 'a game', 'an album', 'a song']);
+    expect(SHELF_KINDS.map((k) => k.a)).toEqual(['a book', 'a film', 'a TV series', 'a game', 'an album', 'a song', 'a thing']);
   });
 });
 
@@ -119,7 +120,16 @@ describe('Shelf and the server', () => {
       byline: 'Frank Herbert',
       year: null,
       cover: null,
+      coverCredit: null,
     });
+  });
+
+  it('heads Things the way they’re said, and keeps a photo’s credit with it', () => {
+    const things = [entry('Leica M6', 'thing', 'now'), entry('Old bike', 'thing', 'finished'), entry('Rimowa case', 'thing', 'want')];
+    expect(shelfSections(things, 'thing').map((s) => s.title)).toEqual(['Have', 'Want', 'Had']);
+    expect(shelfSections(things, 'all').map((s) => s.title)).toEqual(['Now', 'Want to', 'Finished']);
+    expect(cardFrom({ kind: 'thing', state: 'now', title: 'Leica M6', cover: null, coverCredit: 'Photo: Jane Doe, CC BY 4.0 (Wikimedia Commons)' }, 'http://api.test'))
+      .toMatchObject({ coverCredit: 'Photo: Jane Doe, CC BY 4.0 (Wikimedia Commons)' });
   });
 
   it('reads what the Shelf page hands the composer, ignoring anything malformed', () => {
