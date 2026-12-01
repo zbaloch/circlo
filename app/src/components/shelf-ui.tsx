@@ -86,16 +86,37 @@ export function ShelfFilterChips({ value, onChange }: { value: ShelfFilter; onCh
 /** One entry in the grid: its cover first, then the title and byline in small type (a lock on mine kept to myself). */
 export function ShelfTile({ entry, own, onPress }: { entry: ShelfEntry; own?: boolean; onPress?: () => void }) {
   const line = bylineLine(entry);
-  const onlyMe = own && entry.onlyMe;
+  const onlyMe = !!(own && entry.onlyMe);
+  return (
+    <CoverTile
+      card={entry}
+      label={`${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}${onlyMe ? ', only you' : ''}`}
+      onlyMe={onlyMe}
+      onPress={onPress}
+    />
+  );
+}
+
+/**
+ * The one cover tile, a third of the row: the cover large, then the title and byline · year in small type. Used by
+ * Shelf grids and by the picker's search results (owner 2026-12-01: small covers were too hard to see).
+ */
+export function CoverTile({ card, label, onlyMe, onPress }: {
+  card: Pick<ShelfCard, 'kind' | 'cover' | 'title' | 'byline' | 'year'>;
+  label: string;
+  onlyMe?: boolean;
+  onPress?: () => void;
+}) {
+  const line = bylineLine(card);
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}${onlyMe ? ', only you' : ''}`}
+      accessibilityLabel={label}
       onPress={onPress}
       disabled={!onPress}
       className="w-1/3 p-1.5 active:opacity-70">
       <View>
-        <ShelfCover card={entry} size="fill" />
+        <ShelfCover card={card} size="fill" />
         {onlyMe ? (
           <View testID="shelf-only-me" className="absolute right-1.5 top-1.5 h-6 w-6 items-center justify-center rounded-full bg-black/60">
             <Icon name="lock-closed" size={12} color="#FFFFFF" />
@@ -103,7 +124,7 @@ export function ShelfTile({ entry, own, onPress }: { entry: ShelfEntry; own?: bo
         ) : null}
       </View>
       <Text numberOfLines={2} className="mt-1.5 text-[13px] font-semibold leading-4 text-ink dark:text-ink-dark">
-        {entry.title}
+        {card.title}
       </Text>
       {line ? (
         <Text numberOfLines={1} className="text-xs text-muted dark:text-muted-dark">

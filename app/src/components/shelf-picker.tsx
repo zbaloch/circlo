@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
 import { Button } from '@/components/form';
 import { ChoiceChips, Sheet } from '@/components/sheet';
-import { ShelfCover } from '@/components/shelf-ui';
+import { CoverTile } from '@/components/shelf-ui';
 import { Icon } from '@/components/ui/icon';
 import { Text, TextInput } from '@/components/ui/text';
 import { bylineLine, kindInfo, searchShelf, SHELF_KINDS, type ShelfKind, type ShelfPick, type ShelfResult } from '@/lib/shelf';
@@ -163,26 +163,15 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind }: {
             {fresh && fresh.searchable && fresh.results.length === 0 ? (
               <Text className="py-2 text-sm text-muted dark:text-muted-dark">Nothing found.</Text>
             ) : null}
-            <View className={loading ? 'opacity-50' : ''}>
+            {/* Results as large covers, three across, like a Shelf (the same tile). */}
+            <View className={`-mx-1.5 flex-row flex-wrap items-start ${loading ? 'opacity-50' : ''}`}>
               {(shown?.results ?? []).map((r) => (
-                <Pressable
+                <CoverTile
                   key={`${r.source}:${r.sourceId}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${r.title}${bylineLine(r) ? `, ${bylineLine(r)}` : ''}`}
+                  card={{ ...r, kind }}
+                  label={`${r.title}${bylineLine(r) ? `, ${bylineLine(r)}` : ''}`}
                   onPress={() => pickResult(r)}
-                  className="flex-row items-center gap-3 rounded-xl py-1.5 active:bg-surface-raised dark:active:bg-surface-raised-dark">
-                  <ShelfCover card={{ kind, cover: r.cover }} size="sm" />
-                  <View className="flex-1">
-                    <Text numberOfLines={2} className="text-base font-semibold text-ink dark:text-ink-dark">
-                      {r.title}
-                    </Text>
-                    {bylineLine(r) ? (
-                      <Text numberOfLines={1} className="text-sm text-muted dark:text-muted-dark">
-                        {bylineLine(r)}
-                      </Text>
-                    ) : null}
-                  </View>
-                </Pressable>
+                />
               ))}
             </View>
             {/* Adding by name follows every finished search, below its results, since what they're after may not be
