@@ -18,7 +18,8 @@ import { loadAddressBook, type AddressBook, type Contact } from '@/lib/addressbo
 import { blockUser } from '@/lib/blocks';
 import { circleDefs, circleName, circlesOf, confirmMembership, setCircles, unfriend } from '@/lib/circles';
 import { dialogOpen, dismissDialog, showAlert } from '@/lib/dialog';
-import { CHAT_ENABLED } from '@/lib/features';
+import { CALLS_ENABLED, CHAT_ENABLED } from '@/lib/features';
+import { startCall, useCallsEnabled } from '@/lib/calls';
 import { loadProfile, type Profile } from '@/lib/friends';
 import { startChat } from '@/lib/messaging';
 import { findPerson, refreshPeople, usePeople } from '@/lib/people-store';
@@ -42,6 +43,7 @@ export default function FriendScreen() {
   const [book, setBook] = useState<AddressBook | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const callsOn = useCallsEnabled();
   const [error, setError] = useState<string>();
   const [profile, setProfile] = useState<Profile | null>(null);
   useEffect(() => {
@@ -122,6 +124,24 @@ export default function FriendScreen() {
         <Icon name="mail-outline" size={20} color={palette.ink} />
       </Pressable>
     ) : null;
+  // Voice and video call, beside Message (owner 2026-12-01), through our 1:1 chat.
+  const callButton = (video: boolean) =>
+    CHAT_ENABLED && CALLS_ENABLED && callsOn && c.status === 'accepted' ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${video ? 'Video call' : 'Call'} ${name}`}
+        disabled={busy}
+        onPress={() =>
+          void run(async () => {
+            const chatId = await startChat(account, [c.userId]);
+            const problem = await startCall(chatId, { userId: c.userId, name, avatarUrl: profile?.avatarUrl ?? c.profile.avatarUrl }, video);
+            if (problem) showAlert('Call', problem);
+          })
+        }
+        className="h-10 w-10 items-center justify-center rounded-full border border-border active:bg-surface-raised dark:border-border-dark dark:active:bg-surface-raised-dark">
+        <Icon name={video ? 'videocam' : 'call'} size={20} color={palette.ink} />
+      </Pressable>
+    ) : null;
 
   const circleButton =
     contact && book ? (
@@ -182,6 +202,8 @@ export default function FriendScreen() {
         headerRight={
           messageButton || circleButton ? (
             <>
+              {callButton(false)}
+              {callButton(true)}
               {messageButton}
               {circleButton}
             </>

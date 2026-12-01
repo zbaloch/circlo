@@ -25,6 +25,8 @@ export type ChatMessage = {
   media: Attachment[];
   /** The message this one replies to, if it's a reply. */
   replyTo?: ChatQuote | null;
+  /** A call's record ("Missed voice call", "Video call · 4:12"), drawn as a call row. */
+  call?: ChatCall | null;
   createdAtMs: number;
   mine: boolean;
 };
@@ -37,6 +39,9 @@ export type ChatQuote = {
   text?: string | null;
   mediaType?: 'image' | 'video' | 'audio' | null;
 };
+
+/** How a call went: missed (not answered, cancelled, or busy), declined, or answered for `seconds`. */
+export type ChatCall = { outcome: 'missed' | 'declined' | 'answered'; seconds?: number | null; video: boolean };
 
 export type ChatPerson = { name: string; handle: string; avatarUrl?: string | null };
 
@@ -83,6 +88,7 @@ export function fromMessageRow(m: MessageRow, myId: string): ChatMessage {
     replyTo: q ? { messageId: q.messageId, available: q.available, senderUser: q.senderId, text: q.text, mediaType: q.mediaType } : null,
     createdAtMs: Date.parse(m.createdAt),
     mine: m.senderId === myId,
+    call: m.call ?? null,
   };
 }
 

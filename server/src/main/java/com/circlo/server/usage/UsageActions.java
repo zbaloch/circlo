@@ -27,6 +27,8 @@ public final class UsageActions {
             Map.entry("PUT /v1/posts/{postId}/replies/{replyId}/like", "posts/liked"),
             Map.entry("POST /v1/chats", "messages/chat-started"),
             Map.entry("POST /v1/chats/{chatId}/messages", "messages/sent"),
+            Map.entry("POST /v1/calls", "calls/started"),
+            Map.entry("POST /v1/calls/{id}/answer", "calls/answered"),
             Map.entry("POST /v1/invites/join", "friends/invite-used"),
             Map.entry("POST /v1/invites/redeem", "friends/invite-used"),
             Map.entry("POST /v1/friends/requests", "friends/requested"),

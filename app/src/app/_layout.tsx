@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppBanner } from '@/components/app-banner';
 import { AppFrame } from '@/components/app-frame';
+import { CallLayer } from '@/components/call-layer';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { BackButton, HeaderBar } from '@/components/ui/header';
 import { Spinner } from '@/components/ui/spinner';
@@ -113,6 +114,8 @@ function Navigator() {
         <Stack.Screen name="report/[id]" options={page('Report')} />
         <Stack.Screen name="enable-notifications" options={own} />
         <Stack.Screen name="enable-microphone" options={own} />
+        <Stack.Screen name="enable-camera" options={own} />
+        <Stack.Screen name="call" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="security-alert" options={own} />
         <Stack.Screen name="intro" options={own} />
         <Stack.Screen name="change-password" options={page('Change password')} />
@@ -164,6 +167,8 @@ export default function RootLayout() {
             {/* Web app on an iPhone or iPad only: a way to the App Store (lib/app-banner). */}
             <AppBanner />
             <Navigator />
+            {/* Calls: ringing over any screen, and the bar back to a call. */}
+            <CallLayer />
             <ToastHost />
           </AppFrame>
           <DialogHost />

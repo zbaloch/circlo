@@ -24,3 +24,9 @@ export const APP_BANNER_ENABLED = false;
  * "things" in X-Circlo-Features), so the server holds back every Thing, ones already added too. Turn on to show them.
  */
 export const THINGS_ENABLED = true;
+
+/**
+ * One-to-one voice and video calls (owner 2026-12-01, PLAN.md "Calls"). On, call buttons still show only when the
+ * server takes calls (GET /v1/calls/config).
+ */
+export const CALLS_ENABLED = true;
