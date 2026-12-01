@@ -98,7 +98,7 @@ describe('a profile’s Shelf tab', () => {
     await fireEvent.press(await screen.findByRole('tab', { name: 'Shelf' }));
     expect(await screen.findByText('Dune')).toBeTruthy();
     expect(mockShelf).toHaveBeenCalledWith(account, 'imran');
-    for (const chip of ['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs']) {
+    for (const chip of ['All', 'Books', 'Movies', 'TV', 'Games', 'Albums', 'Songs']) {
       expect(screen.getByRole('button', { name: chip })).toBeTruthy();
     }
     await fireEvent.press(screen.getByRole('button', { name: 'Games' }));

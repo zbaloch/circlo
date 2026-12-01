@@ -67,8 +67,8 @@ describe('compose screen', () => {
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Add from your Shelf' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Film' }));
-    await fireEvent.changeText(screen.getByLabelText('Search for a film'), 'arrival');
+    await fireEvent.press(screen.getByRole('button', { name: 'Movie' }));
+    await fireEvent.changeText(screen.getByLabelText('Search for a movie'), 'arrival');
     await fireEvent.press(await screen.findByRole('button', { name: 'Arrival, 2016' }, { timeout: 3000 }));
     expect(screen.getByLabelText('Watching: Arrival, 2016')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Watched' }));

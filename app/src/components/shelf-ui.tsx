@@ -9,7 +9,7 @@ import { usePalette } from '@/theme/use-palette';
 
 const SIZES = { sm: 'h-14 w-10 rounded-md', md: 'h-20 w-14 rounded-lg' };
 
-/** Albums and songs have square covers; books, films, TV and games are posters. */
+/** Albums and songs have square covers; books, movies, TV and games are posters. */
 function aspect(kind: ShelfCard['kind']): string {
   return kind === 'album' || kind === 'song' ? 'aspect-square' : 'aspect-[2/3]';
 }
@@ -74,7 +74,7 @@ export function ShelfHeading({ title }: { title: string }) {
   );
 }
 
-/** All, Books, Films, TV, Games, Albums, Songs: a row of chips that scrolls sideways when narrow. */
+/** All, Books, Movies, TV, Games, Albums, Songs: a row of chips that scrolls sideways when narrow. */
 export function ShelfFilterChips({ value, onChange }: { value: ShelfFilter; onChange: (f: ShelfFilter) => void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-4 pt-3">

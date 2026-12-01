@@ -1,5 +1,5 @@
 /**
- * Shelf (PLAN.md "Shelf", owner decisions 2026-11-30 and 12-01): the books, films, TV series, games, albums and songs
+ * Shelf (PLAN.md "Shelf", owner decisions 2026-11-30 and 12-01): the books, movies, TV series, games, albums and songs
  * I want to get to, am into now, or have finished. My connections see my Shelf, except what I mark Only me; a post
  * about an item goes to its own audience. Catalogue search runs on the server, so the catalogues never see who
  * searches; covers come through Circlo's signed image links.
@@ -45,7 +45,8 @@ export type ShelfPick = {
  */
 export const SHELF_KINDS: { kind: ShelfKind; label: string; filter: string; a: string; plural: string; icon: IconName; byline: string }[] = [
   { kind: 'book', label: 'Book', filter: 'Books', a: 'a book', plural: 'books', icon: 'book-outline', byline: 'Author' },
-  { kind: 'film', label: 'Film', filter: 'Films', a: 'a film', plural: 'films', icon: 'film-outline', byline: 'Director' },
+  // Said "movie" in the app (owner 2026-12-01); the kind stays `film` in the API and the database.
+  { kind: 'film', label: 'Movie', filter: 'Movies', a: 'a movie', plural: 'movies', icon: 'film-outline', byline: 'Director' },
   { kind: 'series', label: 'TV Series', filter: 'TV', a: 'a TV series', plural: 'TV series', icon: 'tv-outline', byline: 'Network or creator' },
   { kind: 'game', label: 'Game', filter: 'Games', a: 'a game', plural: 'games', icon: 'game-controller-outline', byline: 'Studio' },
   { kind: 'album', label: 'Album', filter: 'Albums', a: 'an album', plural: 'albums', icon: 'disc-outline', byline: 'Artist' },
@@ -85,7 +86,7 @@ export function bylineLine(c: { byline?: string | null; year?: number | null }):
 /** All, or one kind. */
 export type ShelfFilter = 'all' | ShelfKind;
 
-/** The Shelf's chips: All, Books, Films, TV, Games, Albums, Songs. */
+/** The Shelf's chips: All, Books, Movies, TV, Games, Albums, Songs. */
 export const SHELF_FILTERS: { value: ShelfFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   ...SHELF_KINDS.map((k) => ({ value: k.kind, label: k.filter })),

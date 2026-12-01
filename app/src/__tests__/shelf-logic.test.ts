@@ -64,9 +64,9 @@ describe('Shelf sections', () => {
     ]);
   });
 
-  it('filters by kind: All, Books, Films, TV, Games, Albums, Songs', () => {
-    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs']);
-    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV Series', 'Game', 'Album', 'Song']);
+  it('filters by kind: All, Books, Movies, TV, Games, Albums, Songs', () => {
+    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Movies', 'TV', 'Games', 'Albums', 'Songs']);
+    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Movie', 'TV Series', 'Game', 'Album', 'Song']);
     expect(shelfSections(all, 'series').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Slow Horses']);
     expect(shelfSections(all, 'book').map((s) => s.title)).toEqual(['Want to']);
     expect(shelfSections(all, 'song').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Something']);
@@ -74,7 +74,7 @@ describe('Shelf sections', () => {
   });
 
   it('says each kind properly inside a sentence', () => {
-    expect(SHELF_KINDS.map((k) => k.a)).toEqual(['a book', 'a film', 'a TV series', 'a game', 'an album', 'a song']);
+    expect(SHELF_KINDS.map((k) => k.a)).toEqual(['a book', 'a movie', 'a TV series', 'a game', 'an album', 'a song']);
   });
 });
 
