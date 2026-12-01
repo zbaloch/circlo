@@ -334,7 +334,7 @@ export function PeopleHub({ only }: { only?: 'invite' | 'join' } = {}) {
           <View className="rounded-xl bg-white p-3">
             <QRCode value={link} size={200} />
           </View>
-          <Text selectable accessibilityLabel="Invite link" className="text-center text-sm text-muted dark:text-muted-dark">
+          <Text selectable accessibilityLabel="Invite link" className="self-stretch break-all text-center text-sm text-muted dark:text-muted-dark">
             {link}
           </Text>
           <View className="w-full flex-row gap-3">

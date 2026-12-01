@@ -199,7 +199,7 @@ export function ProfileFeed({
                 ) : (
                   <Avatar size="xl" id={userId} name={name} uri={avatarUrl} />
                 )}
-                {headerRight ? <View className="mt-2 flex-row items-center gap-2">{headerRight}</View> : null}
+                {headerRight ? <View className="ml-3 mt-2 flex-1 flex-row flex-wrap items-center justify-end gap-2">{headerRight}</View> : null}
               </View>
               <Text className="text-2xl font-bold text-ink dark:text-ink-dark">
                 {name}
