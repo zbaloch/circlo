@@ -3876,7 +3876,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A person's Shelf: all of mine (with itemId and onlyMe); a connection's, everything they didn't keep to themselves, with their newest post about each that I may see (no itemId). A stranger's is empty. */
+        /** A person's Shelf: all of mine (with onlyMe); a connection's, everything they didn't keep to themselves, with their newest post about each that I may see, and each item's id and catalogue entry (to add it to mine with copyOf). A stranger's is empty. */
         get: {
             parameters: {
                 query?: never;
@@ -5130,6 +5130,8 @@ export interface components {
             year?: number;
             /** @description Keep it from my connections (default false) */
             onlyMe?: boolean;
+            /** @description An item on a connection's Shelf to add to mine as it is (its cover too); 404 unless I may see it */
+            copyOf?: components["schemas"]["Id"];
         };
         /** @description One of my items (itemId), or a new one as in NewShelfItem */
         PostShelf: {

@@ -23,6 +23,8 @@ jest.mock('@/lib/thread', () => ({ fetchUserReplies: async () => [] }));
 // Cards need Reanimated's native runtime; the header is what's tested here.
 jest.mock('@/components/post-card', () => ({ PostCard: () => null }));
 jest.mock('@/components/reply-card', () => ({ ReplyCard: () => null }));
+// The Shelf tab's sheet rises with the keyboard, which needs Reanimated's native runtime.
+jest.mock('@/components/keyboard-spacer', () => ({ KeyboardSpacer: () => null }));
 jest.mock('@/components/post-actions', () => ({ usePostActions: () => () => ({}) }));
 
 const account = { userId: 'me', handle: 'me' } as never;

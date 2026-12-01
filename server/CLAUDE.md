@@ -10,7 +10,8 @@
   with `members_visible` on see each other on the owner's profile, as one list sorted by name with no circle id,
   name or grouping, minus people with `show_in_circles` off and blocks; they may send each other friend requests.
   Shelf (`shelf.*`, owner 2026-12-01): my connections (current friends) see my items except those marked
-  `only_me`; strangers see none; `itemId` and `onlyMe` only go to me. Links to posts about an item go through
+  `only_me`; strangers see none; `onlyMe` only goes to me. Connections get an item's id and catalogue entry so they
+  can add it to their own Shelf (`copyOf`, owner 2026-12-01), which copies only what they may see. Links to posts about an item go through
   `PostAccess.VISIBLE`. Catalogues are asked only by the server; only cover addresses that came from a catalogue
   answer are ever signed.
   Responses about other people use `People.Person` (name, username, photo), never their email. The only signed-out

@@ -22,7 +22,14 @@ jest.mock('@/lib/posts', () => ({
 }));
 jest.mock('@/lib/thread', () => ({ fetchUserReplies: async () => [] }));
 const mockShelf = jest.fn();
-jest.mock('@/lib/shelf', () => ({ ...jest.requireActual('@/lib/shelf'), fetchShelf: (...a: unknown[]) => mockShelf(...a) }));
+const mockCopy = jest.fn();
+jest.mock('@/lib/shelf', () => ({
+  ...jest.requireActual('@/lib/shelf'),
+  fetchShelf: (...a: unknown[]) => mockShelf(...a),
+  copyToShelf: (...a: unknown[]) => mockCopy(...a),
+}));
+jest.mock('@/lib/toast', () => ({ showToast: jest.fn() }));
+jest.mock('@/components/keyboard-spacer', () => ({ KeyboardSpacer: () => null }));
 // Cards need Reanimated's native runtime; a stand-in shows the post's text.
 jest.mock('@/components/post-card', () => {
   const { Text } = jest.requireActual('react-native');
@@ -88,12 +95,13 @@ describe('filtering my profile by circle', () => {
 });
 
 describe('a profile’s Shelf tab', () => {
-  const item = (title: string, kind: string, state: string, postId: string | null = null) =>
-    ({ kind, state, title, byline: null, year: null, cover: null, postId, updatedAtMs: 0 });
+  const item = (title: string, kind: string, state: string, postId: string | null = null, extra: object = {}) =>
+    ({ kind, state, title, byline: null, year: null, cover: null, postId, updatedAtMs: 0, itemId: `id-${title}`, ...extra });
 
   it('shows someone’s Shelf as covers, with the same kind filters as my own', async () => {
     mockFetch.mockResolvedValue({ posts: [], hasMore: false });
-    mockShelf.mockResolvedValue([item('Dune', 'book', 'now', 'p9'), item('Elden Ring', 'game', 'want'), item('Abbey Road', 'album', 'finished')]);
+    mockShelf.mockImplementation(async (_a: unknown, who: string) =>
+      who === 'imran' ? [item('Dune', 'book', 'now', 'p9'), item('Elden Ring', 'game', 'want'), item('Abbey Road', 'album', 'finished')] : []);
     await render(<ProfileFeed account={account} userId="imran" name="Imran" />);
     await fireEvent.press(await screen.findByRole('tab', { name: 'Shelf' }));
     expect(await screen.findByText('Dune')).toBeTruthy();
@@ -105,10 +113,38 @@ describe('a profile’s Shelf tab', () => {
     expect(screen.queryByText('Dune')).toBeNull();
     expect(screen.getByText('Elden Ring')).toBeTruthy();
 
-    // A cover with a post opens it (and its conversation); one without isn't a button.
+    // A cover opens a sheet: their post, and adding it to my own Shelf.
     await fireEvent.press(screen.getByRole('button', { name: 'All' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Dune, Reading' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'See Imran’s post' }));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/post/p9');
-    expect(screen.queryByRole('button', { name: 'Elden Ring, Want to play' })).toBeNull();
+  });
+});
+
+describe('adding from someone else’s Shelf', () => {
+  const item = (title: string, kind: string, state: string, extra: object = {}) =>
+    ({ kind, state, title, byline: null, year: null, cover: null, postId: null, updatedAtMs: 0, itemId: `id-${title}`, ...extra });
+
+  it('says when it’s on my Shelf already, and otherwise adds it in the state I choose', async () => {
+    mockFetch.mockResolvedValue({ posts: [], hasMore: false });
+    const dune = item('Dune', 'book', 'now', { source: 'openlibrary', sourceId: 'OL1W' });
+    const ring = item('Elden Ring', 'game', 'want', { source: 'igdb', sourceId: '119133' });
+    mockShelf.mockImplementation(async (_a: unknown, who: string) =>
+      who === 'imran' ? [dune, ring] : [item('Dune', 'book', 'finished', { itemId: 'mine-1', source: 'openlibrary', sourceId: 'OL1W' })]);
+    // As the server does: my own copy of their item, the same catalogue entry.
+    mockCopy.mockImplementation(async (theirs: object, state: string) => ({ ...theirs, state, itemId: 'mine-2', postId: null }));
+    await render(<ProfileFeed account={account} userId="imran" name="Imran" />);
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Shelf' }));
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Dune, Reading' }));
+    expect(screen.getByText('On your Shelf · Finished reading')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add to my Shelf' })).toBeNull();
+    await fireEvent.press(screen.getAllByLabelText('Close')[0]);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Elden Ring, Want to play' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Playing' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add to my Shelf' }));
+    expect(mockCopy).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'id-Elden Ring' }), 'now', false);
+    expect(await screen.findByText('On your Shelf · Playing')).toBeTruthy();
   });
 });
