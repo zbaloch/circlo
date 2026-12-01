@@ -10,7 +10,10 @@ import {
   SHELF_FILTERS,
   SHELF_KINDS,
   shelfSections,
+  defaultState,
   stateChoices,
+  stateFilters,
+  statesFor,
   stateWords,
   type ShelfEntry,
 } from '@/lib/shelf';
@@ -32,14 +35,30 @@ const entry = (title: string, kind: ShelfEntry['kind'], state: ShelfEntry['state
 describe('Shelf words', () => {
   it('says each state the way its kind does', () => {
     expect(stateWords('book', 'now')).toBe('Reading');
-    expect(stateWords('book', 'finished')).toBe('Finished reading');
-    expect(stateWords('film', 'want')).toBe('Want to watch');
+    expect(stateWords('book', 'finished')).toBe('Read');
+    expect(stateWords('film', 'want')).toBe('Watchlist');
     expect(stateWords('series', 'finished')).toBe('Watched');
-    expect(stateWords('album', 'now')).toBe('Listening to');
+    expect(stateWords('album', 'now')).toBe('Listening');
     expect(stateWords('song', 'finished')).toBe('Listened to');
     expect(stateWords('game', 'finished')).toBe('Played');
+    expect(stateWords('game', 'dropped')).toBe('Dropped');
+    expect(stateChoices('book').map((c) => c.label)).toEqual(['Want to read', 'Reading', 'Read', 'Dropped']);
+    expect(stateChoices('film').map((c) => c.label)).toEqual(['Watchlist', 'Watching', 'Watched', 'Dropped']);
+    expect(stateChoices('series').map((c) => c.label)).toEqual(['Watchlist', 'Watching', 'Watched', 'Dropped']);
+    expect(stateChoices('game').map((c) => c.label)).toEqual(['Backlog', 'Playing', 'Played', 'Dropped']);
+    expect(stateChoices('album').map((c) => c.label)).toEqual(['Want to listen', 'Listening', 'Listened', 'Dropped']);
     expect(stateChoices('thing').map((c) => c.label)).toEqual(['Want', 'Have', 'Had']);
-    expect(stateChoices('game').map((c) => c.label)).toEqual(['Want to play', 'Playing', 'Played']);
+  });
+
+  it('has songs just heard: one state, nothing to choose, and older song posts still read Listened to', () => {
+    expect(statesFor('song')).toEqual(['finished']);
+    expect(defaultState('song', 'now')).toBe('finished');
+    expect(defaultState('book', 'now')).toBe('now');
+    expect(defaultState('thing', 'dropped')).toBe('want');
+    expect(stateWords('song', 'want')).toBe('Listened to');
+    expect(stateFilters('song')).toEqual([]);
+    expect(stateFilters('all')).toEqual([]);
+    expect(stateFilters('book').map((f) => f.label)).toEqual(['All', 'Want to read', 'Reading', 'Read', 'Dropped']);
   });
 
   it('joins byline and year, leaving out what is missing', () => {
@@ -73,7 +92,7 @@ describe('Shelf sections', () => {
     expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song']);
     expect(ALL_SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song', 'Thing']);
     expect(shelfSections(all, 'series').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Slow Horses']);
-    expect(shelfSections(all, 'book').map((s) => s.title)).toEqual(['Want to']);
+    expect(shelfSections(all, 'book').map((s) => s.title)).toEqual(['Want to read']);
     expect(shelfSections(all, 'song').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Something']);
     expect(shelfSections(all, 'album').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Abbey Road']);
   });
@@ -139,6 +158,13 @@ describe('Shelf and the server', () => {
     const things = [entry('Leica M6', 'thing', 'now'), entry('Old bike', 'thing', 'finished'), entry('Rimowa case', 'thing', 'want')];
     expect(shelfSections(things, 'thing').map((s) => s.title)).toEqual(['Have', 'Want', 'Had']);
     expect(shelfSections(things, 'all').map((s) => s.title)).toEqual(['Now', 'Want to', 'Finished']);
+  });
+
+  it('shows one state of a kind when picked, Dropped last', () => {
+    const books = [entry('Dune', 'book', 'dropped'), entry('Emma', 'book', 'now'), entry('Ulysses', 'book', 'want'), entry('Arrival', 'film', 'dropped')];
+    expect(shelfSections(books, 'book').map((s) => s.title)).toEqual(['Reading', 'Want to read', 'Dropped']);
+    expect(shelfSections(books, 'book', 'dropped').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Dune']);
+    expect(shelfSections(books, 'all').map((s) => s.title)).toEqual(['Now', 'Want to', 'Dropped']);
     expect(cardFrom({ kind: 'thing', state: 'now', title: 'Leica M6', cover: null, coverCredit: 'Photo: Jane Doe, CC BY 4.0 (Wikimedia Commons)' }, 'http://api.test'))
       .toMatchObject({ coverCredit: 'Photo: Jane Doe, CC BY 4.0 (Wikimedia Commons)' });
   });

@@ -5077,7 +5077,7 @@ export interface components {
         /** @enum {string} */
         ShelfKind: "book" | "film" | "series" | "album" | "song" | "game" | "thing";
         /** @enum {string} */
-        ShelfState: "want" | "now" | "finished";
+        ShelfState: "want" | "now" | "finished" | "dropped";
         /** @enum {string} */
         ShelfSource: "openlibrary" | "tmdb" | "musicbrainz" | "igdb" | "wikidata";
         ShelfCard: {

@@ -146,9 +146,9 @@ class ShelfIT extends IntegrationTest {
         return m;
     }
 
-    /** A call from today's app, which knows Shelf and Things (it says so in X-Circlo-Features). */
+    /** A call from today's app, which knows Shelf, Things and Dropped (it says so in X-Circlo-Features). */
     private ResponseEntity<Map<String, Object>> newApp(TestUser u, String method, String path, Object body) {
-        return appWith("shelf,things", u, method, path, body);
+        return appWith("shelf,things,dropped", u, method, path, body);
     }
 
     /** A call from an app that says it knows `features`. */
@@ -335,6 +335,39 @@ class ShelfIT extends IntegrationTest {
     }
 
     @Test
+    void droppedIsAStateAndSongsAreAlwaysHeard() {
+        // Owner 2026-12-01: Want to read, Reading, Read and Dropped (and the same for the other kinds); songs just heard.
+        TestUser me = user("sh_dropped");
+        TestUser friend = user("sh_dropped_friend");
+        me.befriend(friend);
+        Map<String, Object> dune = add(me, body("kind", "book", "state", "dropped", "title", "Dune"));
+        assertThat(dune).containsEntry("state", "dropped");
+        add(me, body("kind", "book", "state", "now", "title", "Emma"));
+        Map<String, Object> song = add(me, body("kind", "song", "state", "want", "title", "Something", "byline", "The Beatles"));
+        assertThat(song).containsEntry("state", "finished");
+        assertThat(me.call("PATCH", "/v1/shelf/" + song.get("itemId"), body("state", "now")).getBody()).containsEntry("state", "finished");
+        assertThat(me.status("POST", "/v1/shelf", body("kind", "thing", "state", "dropped", "title", "Old bike"))).isEqualTo(400);
+        assertThat(me.call("PATCH", "/v1/shelf/" + dune.get("itemId"), body("state", "want")).getBody()).containsEntry("state", "want");
+        me.call("PATCH", "/v1/shelf/" + dune.get("itemId"), body("state", "dropped"));
+        String post = postAbout(me, "Gave up", body("itemId", dune.get("itemId"), "state", "dropped"), "everyone", List.of());
+
+        // Today's app sees it; an app from before Dropped never gets one, and reads the post as words.
+        assertThat(shelf(friend, me)).extracting(i -> i.get("title")).containsExactlyInAnyOrder("Dune", "Emma", "Something");
+        @SuppressWarnings("unchecked")
+        java.util.function.Function<ResponseEntity<Map<String, Object>>, List<Object>> titles =
+                r -> ((List<Map<String, Object>>) r.getBody().get("items")).stream().map(i -> i.get("title")).toList();
+        assertThat(titles.apply(appWith("shelf,things", friend, "GET", "/v1/users/" + me.userId + "/shelf", null)))
+                .containsExactlyInAnyOrder("Emma", "Something");
+        assertThat(titles.apply(appWith("shelf,things", me, "GET", "/v1/users/" + me.userId + "/shelf", null)))
+                .containsExactlyInAnyOrder("Emma", "Something");
+        assertThat(appWith("shelf,things", friend, "GET", "/v1/posts/" + post, null).getBody()).containsEntry("shelf", null)
+                .containsEntry("text", "Dropped: Dune\n\nGave up");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> card = (Map<String, Object>) newApp(friend, "GET", "/v1/posts/" + post, null).getBody().get("shelf");
+        assertThat(card).containsEntry("state", "dropped");
+    }
+
+    @Test
     void iCanAddSomethingFromAConnectionsShelfToMine() {
         TestUser me = user("sh_copy");
         TestUser friend = user("sh_copy_friend");
@@ -461,7 +494,7 @@ class ShelfIT extends IntegrationTest {
         // An app that doesn't send X-Circlo-Features: shelf never shows an empty post.
         assertThat(me.call("GET", "/v1/posts/" + bare, null).getBody().get("text")).isEqualTo("Reading: Project Hail Mary, Andy Weir");
         assertThat(me.call("GET", "/v1/posts/" + said, null).getBody().get("text"))
-                .isEqualTo("Listened to: Abbey Road, The Beatles\n\nCan't put it down");
+                .isEqualTo("Listened: Abbey Road, The Beatles\n\nCan't put it down");
         assertThat(newApp(me, "GET", "/v1/posts/" + said, null).getBody().get("text")).isEqualTo("Can't put it down");
     }
 

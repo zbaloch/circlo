@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Button } from '@/components/form';
-import { ChoiceChips, Sheet } from '@/components/sheet';
-import { OnlyMeRow, ShelfPostCard } from '@/components/shelf-ui';
+import { Sheet } from '@/components/sheet';
+import { OnlyMeRow, ShelfPostCard, StateChips } from '@/components/shelf-ui';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { copyToShelf, findOnShelf, stateChoices, stateWords, type ShelfEntry, type ShelfState } from '@/lib/shelf';
+import { copyToShelf, defaultState, findOnShelf, stateWords, type ShelfEntry, type ShelfState } from '@/lib/shelf';
 import { showToast } from '@/lib/toast';
 import { usePalette } from '@/theme/use-palette';
 
@@ -33,7 +33,7 @@ export function TheirShelfSheet({ entry, owner, mine, onClose, onAdded }: {
   const [shown, setShown] = useState<ShelfEntry | null>(null);
   if (entry !== shown) {
     setShown(entry);
-    setState('want');
+    setState(entry ? defaultState(entry.kind, 'want') : 'want');
     setOnlyMe(false);
   }
   const have = entry ? findOnShelf(mine, entry.kind, entry) : undefined;
@@ -76,7 +76,7 @@ export function TheirShelfSheet({ entry, owner, mine, onClose, onAdded }: {
           ) : (
             <>
               <Text className="pt-1 text-base font-semibold text-ink dark:text-ink-dark">Add to your Shelf</Text>
-              <ChoiceChips label="State" options={stateChoices(entry.kind)} selected={state} onSelect={setState} />
+              <StateChips kind={entry.kind} selected={state} onSelect={setState} />
               <OnlyMeRow value={onlyMe} onChange={setOnlyMe} />
               <Button label="Add to my Shelf" loading={busy} onPress={add} />
             </>

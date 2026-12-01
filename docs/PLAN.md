@@ -158,10 +158,14 @@ audience, as everything else in Circlo does. Built before voice messages and cal
 the API and the code: `shelf`; not `media`, which is photo and video uploads).
 
 - **Kinds and states** (owner 2026-11-30: Books, Films, TV, Games, Albums, Songs): `book`, `film`, `series`, `game`,
-  `album` (an album or EP) and `song` (V44 renamed `music` to `album` and added `song`); each `want`, `now` or
-  `finished`. The app says it the natural way: Want to read / Reading / Finished reading; Want to watch / Watching /
-  Watched; Want to listen to / Listening to / Listened to; Want to play / Playing / Played (`lib/shelf` holds the
-  words; the server has its own copy only for older apps' text).
+  `album` (an album or EP) and `song` (V44 renamed `music` to `album` and added `song`); each `want`, `now`,
+  `finished` or (V48, owner 2026-12-01) `dropped`. The app says it each kind's way: books Want to read / Reading /
+  Read / Dropped; films and TV Watchlist / Watching / Watched / Dropped; games Backlog / Playing / Played / Dropped;
+  albums Want to listen / Listening / Listened / Dropped. **Songs are just heard**: always `finished` ("Listened to"),
+  no state to choose (the server stores any song as `finished`). Things have no Dropped (`invalid_state`). Once a kind
+  is picked on a Shelf, a second row of chips picks one of its states. Apps that don't announce `dropped`
+  (X-Circlo-Features) are never sent a Dropped item, and read a post about one as its text line. (`lib/shelf` holds the
+  words; the server has its own copy only for older apps' text.)
 - **Things** (owner 2026-12-01, V46; **built but hidden for now**: `THINGS_ENABLED` in `app/src/lib/features.ts` is off,
   so the app hides Thing and doesn't announce `things`, and the server holds every Thing back): a car, a camera, a bag… kind `thing`, said **Want / Have / Had** (Had covers
   sold, given away, thrown out or stopped working; under the Things filter the sections are headed Have, Want, Had).

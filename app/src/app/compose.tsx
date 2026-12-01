@@ -11,9 +11,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AudiencePicker, audienceLine } from '@/components/audience-sheet';
 import { Avatar } from '@/components/avatar';
 import { CharRing } from '@/components/char-ring';
-import { ChoiceChips } from '@/components/sheet';
 import { ShelfPicker } from '@/components/shelf-picker';
-import { ShelfPostCard } from '@/components/shelf-ui';
+import { ShelfPostCard, StateChips } from '@/components/shelf-ui';
 import { Button, ErrorText } from '@/components/form';
 import { describeError } from '@/lib/account';
 import { loadAddressBook, type AddressBook, type Audience } from '@/lib/addressbook';
@@ -26,7 +25,7 @@ import { useMe } from '@/lib/me';
 import { enqueuePost } from '@/lib/outbox';
 import { MAX_POST_CHARS, validateDraft } from '@/lib/posts';
 import { useSession } from '@/lib/session';
-import { fetchShelf, parseComposeShelf, pickCard, stateChoices, type ComposeShelf, type ShelfEntry } from '@/lib/shelf';
+import { defaultState, fetchShelf, parseComposeShelf, pickCard, type ComposeShelf, type ShelfEntry } from '@/lib/shelf';
 import { usePalette } from '@/theme/use-palette';
 import { Text, TextInput } from '@/components/ui/text';
 import { textDirection, usesSystemFont } from '@/lib/script';
@@ -317,7 +316,7 @@ export default function ComposeScreen() {
                   <Icon name="close" size={16} color="#FFFFFF" />
                 </Pressable>
               </View>
-              <ChoiceChips label="State" options={stateChoices(shelf.pick.kind)} selected={shelf.state} onSelect={(state) => setShelf({ ...shelf, state })} />
+              <StateChips kind={shelf.pick.kind} selected={shelf.state} onSelect={(state) => setShelf({ ...shelf, state })} />
             </View>
           ) : null}
           {web ? toolbar : null}
@@ -333,7 +332,7 @@ export default function ComposeScreen() {
         mine={mine}
         onPick={(pick, state) => {
           setPickingShelf(false);
-          setShelf({ pick, state: state ?? 'now' });
+          setShelf({ pick, state: defaultState(pick.kind, state ?? 'now') });
         }}
       />
     </SafeAreaView>

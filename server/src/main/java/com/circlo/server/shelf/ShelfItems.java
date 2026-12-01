@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component;
 public class ShelfItems {
 
     public static final String KINDS = "book|film|series|album|song|game|thing";
-    public static final String STATES = "want|now|finished";
+    public static final String STATES = "want|now|finished|dropped";
     public static final String SOURCES = "openlibrary|tmdb|musicbrainz|igdb|wikidata";
     static final int MAX_ITEMS = 5_000;
     static final int MAX_TITLE = 300;
@@ -94,33 +94,51 @@ public class ShelfItems {
 
     // ---------- the words (for older apps' text; the app has its own copy in lib/shelf) ----------
 
+    // Want, now, finished, dropped, the way each kind says them (owner 2026-12-01).
     private static final Map<String, List<String>> WORDS = Map.of(
-            "book", List.of("Want to read", "Reading", "Finished reading"),
-            "film", List.of("Want to watch", "Watching", "Watched"),
-            "series", List.of("Want to watch", "Watching", "Watched"),
-            "album", List.of("Want to listen to", "Listening to", "Listened to"),
-            "song", List.of("Want to listen to", "Listening to", "Listened to"),
-            "game", List.of("Want to play", "Playing", "Played"),
-            // Things (owner 2026-12-01): stuff I want, have, or had (sold, given away, thrown out, stopped working).
-            "thing", List.of("Want", "Have", "Had"));
+            "book", List.of("Want to read", "Reading", "Read", "Dropped"),
+            "film", List.of("Watchlist", "Watching", "Watched", "Dropped"),
+            "series", List.of("Watchlist", "Watching", "Watched", "Dropped"),
+            "album", List.of("Want to listen", "Listening", "Listened", "Dropped"),
+            // Songs have one state: heard.
+            "song", List.of("Listened to", "Listened to", "Listened to", "Listened to"),
+            "game", List.of("Backlog", "Playing", "Played", "Dropped"),
+            // Things (owner 2026-12-01): stuff I want, have, or had (sold, given away, thrown out, stopped working). No Dropped.
+            "thing", List.of("Want", "Have", "Had", "Had"));
+
+    /**
+     * The state an item of `kind` is kept in: a song is always heard (finished); a thing can't be dropped. Anything
+     * else as asked.
+     */
+    static String stateFor(String kind, String state) {
+        if ("song".equals(kind)) {
+            return "finished";
+        }
+        if ("thing".equals(kind) && "dropped".equals(state)) {
+            throw ApiException.badRequest("invalid_state");
+        }
+        return state;
+    }
 
     /**
      * Whether the calling app can draw this kind: Shelf itself needs "shelf", Things "things" (X-Circlo-Features).
      * Apps are never sent a kind they don't know (owner 2026-12-01: an iPhone build from before Things crashed on one).
      */
-    public static boolean understood(String kind) {
-        return ClientFeatures.has("shelf") && (!"thing".equals(kind) || ClientFeatures.has("things"));
+    public static boolean understood(String kind, String state) {
+        return ClientFeatures.has("shelf") && (!"thing".equals(kind) || ClientFeatures.has("things"))
+                && (!"dropped".equals(state) || ClientFeatures.has("dropped"));
     }
 
-    /** Leaves out of a Shelf list the kinds the calling app doesn't know (`i` is shelf_items). */
+    /** Leaves out of a Shelf list the kinds and states the calling app doesn't know (`i` is shelf_items). */
     private static String knownKinds() {
-        return ClientFeatures.has("things") ? "" : " AND i.kind <> 'thing'";
+        return (ClientFeatures.has("things") ? "" : " AND i.kind <> 'thing'") + (ClientFeatures.has("dropped") ? "" : " AND i.state <> 'dropped'");
     }
 
     static String words(String kind, String state) {
         return WORDS.get(kind).get(switch (state) {
             case "want" -> 0;
             case "now" -> 1;
+            case "dropped" -> 3;
             default -> 2;
         });
     }
@@ -194,6 +212,7 @@ public class ShelfItems {
                 credit = found.get().credit();
             }
         }
+        state = stateFor(kind, state);
         String t = clean(title);
         if (t == null) {
             throw ApiException.badRequest("invalid_title");
@@ -248,7 +267,8 @@ public class ShelfItems {
      */
     public void change(byte[] me, UUID itemId, String state, Boolean onlyMe, String photoKey, boolean removePhoto) {
         byte[] id = Ids.bytes(itemId);
-        if (jdbc.queryForList("SELECT 1 FROM shelf_items WHERE id = ? AND user_id = ? FOR UPDATE", id, me).isEmpty()) {
+        List<String> kind = jdbc.query("SELECT kind FROM shelf_items WHERE id = ? AND user_id = ? FOR UPDATE", (rs, i) -> rs.getString(1), id, me);
+        if (kind.isEmpty()) {
             throw ApiException.notFound();
         }
         if (photoKey != null) {
@@ -258,7 +278,7 @@ public class ShelfItems {
             jdbc.update("UPDATE shelf_items SET photo_key = NULL WHERE id = ?", (Object) id);
         }
         if (state != null) {
-            jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ?", state, Timestamp.from(Instant.now()), id);
+            jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ?", stateFor(kind.get(0), state), Timestamp.from(Instant.now()), id);
         }
         if (onlyMe != null) {
             jdbc.update("UPDATE shelf_items SET only_me = ? WHERE id = ?", onlyMe, id);
@@ -347,10 +367,13 @@ public class ShelfItems {
         byte[] item;
         if (s.itemId() != null) {
             item = Ids.bytes(s.itemId());
-            if (jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ? AND user_id = ?", s.state(),
-                    Timestamp.from(Instant.now()), item, me) != 1) {
+            List<String> kind = jdbc.query("SELECT kind FROM shelf_items WHERE id = ? AND user_id = ? FOR UPDATE", (rs, i) -> rs.getString(1),
+                    item, me);
+            if (kind.isEmpty()) {
                 throw ApiException.badRequest("unknown_shelf_item");
             }
+            jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ?", stateFor(kind.get(0), s.state()),
+                    Timestamp.from(Instant.now()), item);
             if (s.photoKey() != null) {
                 setPhoto(me, item, s.photoKey());
             }
@@ -365,8 +388,8 @@ public class ShelfItems {
         }
         jdbc.update("""
                 INSERT INTO post_shelf (post_id, item_id, kind, state, title, byline, year_num, cover_url, cover_credit, photo_key)
-                SELECT ?, id, kind, ?, title, byline, year_num, cover_url, cover_credit, photo_key FROM shelf_items WHERE id = ?""", postId,
-                s.state(), item);
+                SELECT ?, id, kind, state, title, byline, year_num, cover_url, cover_credit, photo_key FROM shelf_items WHERE id = ?""",
+                postId, item);
     }
 
     /** The cards of these posts (those that are about something). */
