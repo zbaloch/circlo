@@ -55,6 +55,22 @@ class MediaFlowIT extends IntegrationTest {
     }
 
     @Test
+    void anAnimatedGifIsKeptAsAGifWithAStillThumbnail() throws Exception {
+        TestUser a = user("media_gif");
+        byte[] gif = "GIF89a pretend frames".getBytes();
+        String full = upload(a, gif, "image/gif");
+        String thumb = upload(a, "first frame".getBytes(), "image/jpeg");
+        Map<String, Object> media = Map.of("type", "image", "objectKey", full, "previewKey", thumb, "width", 320, "height", 240, "durationMs", 0);
+        assertThat(a.call("POST", "/v1/posts", Map.of("text", "Hydrated and thriving", "audience", Map.of("kind", "onlyMe"),
+                "media", List.of(media))).getStatusCode().value()).isEqualTo(201);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> seen = ((List<Map<String, Object>>) a.get("/v1/feed").get(0).get("media")).get(0);
+        assertThat(seen).containsEntry("type", "image").containsEntry("mime", "image/gif");
+        assertThat(client.send(HttpRequest.newBuilder(URI.create((String) seen.get("url"))).GET().build(), HttpResponse.BodyHandlers.ofByteArray())
+                .body()).isEqualTo(gif);
+    }
+
+    @Test
     void myPhotoShowsOnMyProfile() throws Exception {
         TestUser a = user("media_avatar");
         String key = upload(a, "avatar bytes".getBytes(), "image/png");

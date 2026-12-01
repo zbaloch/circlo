@@ -1,4 +1,4 @@
-import { jpegHasMetadata, neutralizeMp4Metadata, stripJpegMetadata, type BoxIO } from '@/lib/strip-metadata';
+import { gifHasMetadata, isGif, jpegHasMetadata, neutralizeMp4Metadata, stripGifMetadata, stripJpegMetadata, type BoxIO } from '@/lib/strip-metadata';
 
 const seg = (marker: number, payload: number[]) => [0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 0xff, ...payload];
 const ascii = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
@@ -71,5 +71,30 @@ describe('MP4 metadata neutralizing', () => {
   it('rejects malformed box sizes', () => {
     const bad = Uint8Array.from([0, 0, 0, 200, ...ascii('moov'), 0, 0, 0, 0]);
     expect(() => neutralizeMp4Metadata(memIO(bad))).toThrow();
+  });
+});
+
+describe('GIF metadata stripping', () => {
+  // A 1×1 animated GIF: header, screen, a 2-colour table, then the blocks a GIF can carry.
+  const head = [...ascii('GIF89a'), 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255];
+  const comment = [0x21, 0xfe, 9, ...ascii('my street'), 0];
+  const loop = [0x21, 0xff, 11, ...ascii('NETSCAPE2.0'), 3, 1, 0, 0, 0];
+  const xmp = [0x21, 0xff, 11, ...ascii('XMP DataXMP'), 6, ...ascii('<x:gps'), 0];
+  const timing = [0x21, 0xf9, 4, 0, 10, 0, 0, 0];
+  const frame = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x4c, 0x01, 0];
+  const gif = Uint8Array.from([...head, comment, loop, xmp, timing, frame, comment].flat().concat([0x3b]));
+
+  it('keeps the frames, their timing and the loop, and drops comments and embedded data like XMP', () => {
+    expect(isGif(gif)).toBe(true);
+    expect(gifHasMetadata(gif)).toBe(true);
+    const clean = stripGifMetadata(gif);
+    expect(Array.from(clean)).toEqual([...head, ...loop, ...timing, ...frame, 0x3b]);
+    expect(gifHasMetadata(clean)).toBe(false);
+  });
+
+  it('refuses what isn’t a whole GIF', () => {
+    expect(isGif(Uint8Array.from([0xff, 0xd8, 0xff]))).toBe(false);
+    expect(() => stripGifMetadata(Uint8Array.from(ascii('GIF89a')))).toThrow();
+    expect(() => stripGifMetadata(gif.slice(0, gif.length - 6))).toThrow();
   });
 });

@@ -122,6 +122,8 @@ export default function ComposeScreen() {
       selectionLimit: MAX_IMAGES - media.length,
       exif: false,
       quality: 1,
+      // Animated GIFs as they are: iPhone without transcoding; Android needs quality 1 and no editing.
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
     };
     const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : { granted: true };
     if (!perm.granted) return setError('Camera permission is needed to take a photo.');

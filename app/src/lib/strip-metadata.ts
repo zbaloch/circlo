@@ -108,3 +108,83 @@ export function neutralizeMp4Metadata(io: BoxIO): number {
   }
   return found.length;
 }
+
+// ---------- GIF ----------
+// Animated GIFs are uploaded as they are (re-encoding would keep only the first frame), minus what can carry
+// personal details: comments, and application blocks such as XMP (which can hold a place or a name) or ICC data.
+// Kept: frames, their timing (graphic control) and plain-text blocks, and the loop setting (NETSCAPE2.0, ANIMEXTS1.0).
+
+const GIF_LOOP_APPS = new Set(['NETSCAPE2.0', 'ANIMEXTS1.0']);
+
+/** Whether the bytes start like a GIF ("GIF87a" or "GIF89a"). */
+export function isGif(b: Uint8Array): boolean {
+  return b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 && (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61;
+}
+
+/** Walks a GIF's blocks and returns the kept pieces and how many extension blocks were dropped. Throws if malformed. */
+function walkGif(input: Uint8Array): { kept: Uint8Array[]; dropped: number } {
+  if (!isGif(input) || input.length < 13) throw new Error('not a GIF');
+  const len = input.length;
+  const table = (flags: number) => (flags & 0x80 ? 3 * (1 << ((flags & 7) + 1)) : 0);
+  // Past a run of sub-blocks (size byte, data) to just after its 0 terminator.
+  const subBlocks = (j: number) => {
+    for (;;) {
+      if (j >= len) throw new Error('truncated GIF');
+      const n = input[j];
+      j += 1 + n;
+      if (n === 0) return j;
+    }
+  };
+  let i = 13 + table(input[10]);
+  if (i > len) throw new Error('truncated GIF');
+  const kept: Uint8Array[] = [input.subarray(0, i)];
+  let dropped = 0;
+  while (i < len) {
+    const b = input[i];
+    if (b === 0x3b) {
+      kept.push(input.subarray(i, i + 1));
+      return { kept, dropped };
+    }
+    if (b === 0x21) {
+      if (i + 2 > len) throw new Error('truncated GIF');
+      const label = input[i + 1];
+      let app = '';
+      if (label === 0xff) {
+        const size = input[i + 2];
+        app = String.fromCharCode(...input.subarray(i + 3, i + 3 + size));
+      }
+      const end = subBlocks(i + 2);
+      const keep = label === 0xf9 || label === 0x01 || (label === 0xff && GIF_LOOP_APPS.has(app));
+      if (keep) kept.push(input.subarray(i, end));
+      else dropped++;
+      i = end;
+      continue;
+    }
+    if (b === 0x2c) {
+      if (i + 11 > len) throw new Error('truncated GIF');
+      const end = subBlocks(i + 10 + table(input[i + 9]) + 1); // descriptor, local colour table, LZW code size, data
+      kept.push(input.subarray(i, end));
+      i = end;
+      continue;
+    }
+    throw new Error('malformed GIF');
+  }
+  throw new Error('truncated GIF');
+}
+
+/** Returns a copy of the GIF without comments and application data other than the loop setting. */
+export function stripGifMetadata(input: Uint8Array): Uint8Array<ArrayBuffer> {
+  const { kept } = walkGif(input);
+  const out = new Uint8Array(kept.reduce((n, k) => n + k.length, 0));
+  let at = 0;
+  for (const k of kept) {
+    out.set(k, at);
+    at += k.length;
+  }
+  return out;
+}
+
+/** True if a GIF still has blocks `stripGifMetadata` would remove. */
+export function gifHasMetadata(input: Uint8Array): boolean {
+  return walkGif(input).dropped > 0;
+}

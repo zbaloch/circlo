@@ -188,6 +188,8 @@ export function ChatScreen() {
       selectionLimit: MAX_IMAGES - staged.length,
       exif: false,
       quality: 1,
+      // Animated GIFs as they are: iPhone without transcoding; Android needs quality 1 and no editing.
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
     });
     if (res.canceled) return;
     const picked: PickedMedia[] = res.assets.map((a) => ({

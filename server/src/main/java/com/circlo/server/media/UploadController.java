@@ -32,7 +32,7 @@ public class UploadController {
 
     static final long MAX_IMAGE = 25L * 1024 * 1024;
     static final long MAX_VIDEO = 512L * 1024 * 1024;
-    static final String MIME = "image/jpeg|image/png|image/webp|video/mp4|video/quicktime|video/webm";
+    static final String MIME = "image/jpeg|image/png|image/webp|image/gif|video/mp4|video/quicktime|video/webm";
 
     private final JdbcTemplate jdbc;
     private final MediaUrlSigner signer;

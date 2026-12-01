@@ -15,7 +15,7 @@ lose) and makes the web app possible.
 |---|---|
 | Phone numbers, contacts, address book uploads | There are no such fields, and the app never asks for contacts. |
 | IP addresses | Not stored or logged anywhere. Tomcat's access log is off. The login rate limiter keeps a salted hash (random salt per server start) in memory for one minute, then forgets it. |
-| Location, device model, OS, language, time zone | The app doesn't ask for them. Photo/video metadata (GPS, camera) is removed on the device before upload. |
+| Location, device model, OS, language, time zone | The app doesn't ask for them. Photo/video metadata (GPS, camera) is removed on the device before upload; animated GIFs keep their frames and lose their comments and embedded data (XMP, ICC). |
 | Analytics, crash reports, ads, install attribution | No analytics, crash-reporting or ad SDKs. Android: install-referrer and advertising-ID permissions are stripped from the build. iOS: the privacy manifest declares no tracking. The server counts a short list of actions anonymously (see NeatStats below). |
 | "Last seen", online status | Nothing records when someone was last active. Read state in chats is a message number, not a time. |
 | Passwords | Only an Argon2id hash is stored; the password itself is never stored or logged. |
