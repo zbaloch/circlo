@@ -19,6 +19,8 @@ const buildNumber = process.env.CIRCLO_BUILD_NUMBER;
 
 /** Why Circlo asks for the microphone (iPhone's permission popup). */
 const MICROPHONE = 'Circlo uses the microphone for voice messages and calls.';
+/** Why Circlo asks for the camera. */
+const CAMERA = 'Circlo uses the camera for video calls, to scan friend invites and to take photos you share.';
 
 const config: ExpoConfig = {
   name: 'Circlo',
@@ -98,16 +100,18 @@ const config: ExpoConfig = {
     ['./plugins/with-network-security', { allowAllCleartext: isDev, pinning }],
     // The microphone is for voice messages (expo-audio). Every plugin that touches it gets the same sentence: one that
     // says `false` removes the iPhone's reason and blocks Android's RECORD_AUDIO for every package.
-    ['expo-camera', { cameraPermission: 'Circlo uses the camera to scan friend invites and to take photos you share.', microphonePermission: MICROPHONE, recordAudioAndroid: false }],
+    ['expo-camera', { cameraPermission: CAMERA, microphonePermission: MICROPHONE, recordAudioAndroid: false }],
     [
       'expo-image-picker',
       {
         photosPermission: 'Circlo lets you pick photos and videos to share with the people you choose. Location and camera details are removed first.',
-        cameraPermission: 'Circlo uses the camera to scan friend invites and to take photos you share.',
+        cameraPermission: CAMERA,
         microphonePermission: MICROPHONE,
       },
     ],
     ['expo-video', { supportsPictureInPicture: false, supportsBackgroundPlayback: false }],
+    // Calls: peer-to-peer WebRTC (lib/rtc), the same permission sentences as everywhere else.
+    ['@config-plugins/react-native-webrtc', { cameraPermission: CAMERA, microphonePermission: MICROPHONE }],
     // Podcast episodes in Feeds keep playing with the screen locked, with lock-screen controls (iOS background audio,
     // Android's media playback service). Voice messages record with the microphone, only while the chat is open
     // (no background recording).

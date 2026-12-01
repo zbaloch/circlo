@@ -338,105 +338,97 @@ store it and isn't configured to. **Nothing is recorded**: no call audio, no tra
 - **Done when**: an iPhone, an Android phone and a browser (Chrome or Safari) each record a voice message that the
   other two play; an older app build sees the placeholder; the server log shows nothing about it.
 
-### Calls, phase 1: voice calls that ring while the app is open
+### Calls (owner request 2026-12-01: replaces the LiveKit plan)
 
-**One-to-one voice calls** from a 1:1 chat. The phone rings **only while Circlo is open** on it (in front, on any
-of the person's signed-in devices, the web app included). If it isn't, the caller hears ringing until it times out,
-and the other person finds a **missed call** in the chat and gets the usual "New message" push, so they can call back.
-Phone-style ringing when Circlo is closed is phase 2.
+**Audio and video calls between two people, WhatsApp/FaceTime style.** Owner's constraints: very low latency, and
+nothing that adds real load to the existing Hetzner VPS (Ubuntu, nginx, MariaDB, the Circlo server), and **no Docker**.
+So calls are **peer-to-peer WebRTC**: audio and video go straight from one phone to the other (the lowest latency
+there is), encrypted in transit (DTLS-SRTP). The VPS only helps the two find each other:
 
-- **Media server: LiveKit, self-hosted** (open source WebRTC SFU, Apache 2.0). It does the connection setup, the
-  relaying (built-in TURN) and reconnects, and has React Native, Expo and browser SDKs, so the Spring server needs
-  no WebSockets: it only checks who may call whom and hands out short-lived join tokens. Not LiveKit Cloud: a
-  third party would see who talks to whom and when. Locally: a `livekit` service in `infra/docker-compose.yml` on
-  Debian WSL beside MinIO (`livekit/livekit-server`, `--node-ip ${LAN_IP}`, ports 7880 tcp, 7881 tcp,
-  50000–50100 udp), keys from `infra/.env` (`LIVEKIT_KEYS`, placeholder in `.env.example`). In production it runs
-  on its own subdomain with **TURN over TLS on port 443**, so calls connect from strict networks (office and hotel
-  Wi-Fi) that only let HTTPS through.
-- **LiveKit's config** (`infra/livekit.yaml`, no secrets in it): `logging.level: warn` (it must not log
-  participants' IP addresses; checked in the done criteria), rooms are created on join with `max_participants: 2`
-  and `empty_timeout: 30s`, and webhooks go to the Circlo server.
-- **Server** (`calls` package): **live calls are kept in memory** (`LiveCalls`, a single server instance, like
-  `Signals`; a restart ends ringing and live calls, and each app shows "Call ended"). Only the outcome is stored,
-  as a chat message. Config `CIRCLO_LIVEKIT_URL`, `CIRCLO_LIVEKIT_API_KEY`, `CIRCLO_LIVEKIT_API_SECRET`; without
-  them calls are off (`POST /v1/calls` → 503 `calls_off`).
-  - `POST /v1/calls {chatId}` → 201 `{id, state: "ringing", room: {url, token}}`. Only a member of a **1:1** chat
-    (a group chat is 400 `group_call`), with someone they haven't blocked and who hasn't blocked them (otherwise
-    404, the same as an unknown chat). 409 `in_call` if I'm already in a call; 409 `busy` if they are (they get a
-    missed call). 20 calls in 10 minutes. The caller joins the room at once, so audio starts the moment the call is
-    answered.
-  - `GET /v1/calls/current` → my ringing or live call `{id, chatId, person: Person, direction: in|out,
-    state: ringing|connected, since}`, or 204. The app asks after every `/v1/events` change and when it comes to
-    the front, so an open app rings within about a second (no new push or socket).
-  - `POST /v1/calls/{id}/answer` → `{room: {url, token}}`, callee only, while ringing; the first device wins, and
-    the person's other devices stop ringing ("Answered on another device"). `POST /v1/calls/{id}/decline` (callee,
-    while ringing) and `POST /v1/calls/{id}/end` (either; the caller ending while it rings cancels it). Anyone else
-    gets 404 for all of these.
-  - **Ends by itself**: unanswered after **45 s** → missed. A call ends when either side leaves the room and
-    doesn't come back within 30 s (dropped network, app killed), learned from LiveKit's webhooks at
-    `POST /v1/calls/livekit` (no sign-in; LiveKit's signed `Authorization` JWT and body hash are checked; nothing is
-    logged). Calls end after at most 4 hours.
-  - Every state change bumps `Signals` for both people.
-  - **Join tokens**: HS256 JWTs signed with the LiveKit secret through Nimbus (already in the server through Spring
-    Security; no LiveKit SDK). Room = the call id. Identity = a random id per join, **never the user id, name or
-    photo** (the app shows those from Circlo's API). Grants: join that room only, publish the microphone only, no
-    data channel. Valid for 60 s, which is enough time to join.
-  - **The record**: every call that ended adds a chat message from the caller. **The same or next migration** also adds
-    `chat_messages.call_outcome ENUM('missed','declined','answered') NULL` and `call_seconds INT NULL`. Its stored
-    text is a fixed line ("Missed voice call", "Declined voice call", "Voice call · 4:12"), so older apps and the data
-    export read it naturally. Views add `call: {outcome, seconds}`, which new apps draw as a call row with a
-    call-back button. A missed or declined call is unread for the callee and pushes "New message"; an answered one
-    is read for both. Deleting it works like any message.
-  - Usage counts: `POST /v1/calls` → `calls/started`, `POST /v1/calls/{id}/answer` → `calls/answered`.
-- **App**: `@livekit/react-native`, `@livekit/react-native-webrtc` and `@livekit/react-native-expo-plugin` (native),
-  `livekit-client` (web), behind `lib/calls` (one call at a time, its state, and the room connection) with a
-  `.web.ts` sibling. `CALLS_ENABLED` in `lib/features.ts`. Native modules and plugins, so a fresh dev build is needed.
-  - A **phone icon** in a 1:1 chat's header (not in groups; hidden while calls are off).
-  - **The call screen** (`/call/[id]`): their photo and name, a status line (Calling…, Ringing…, 0:42,
-    Reconnecting…, Call ended), then **Mute**, **Speaker** (phones; earpiece by default) and a red **End**. The
-    microphone is asked for at the first call or answer; if it's refused, the screen says why and links to
-    Settings.
-  - **Incoming call** (`IncomingCall`, over any screen of the signed-in app): photo, name, "Voice call", **Decline**
-    and **Accept**. Plays Circlo's own ringtone (an original sound in `assets/`, looped with expo-audio) and
-    vibrates; stops when answered elsewhere, cancelled or timed out. On the web, the browser may keep the ringtone
-    silent until the page has been clicked once; the overlay still shows and the tab title says "Incoming call".
-  - **During a call**: going to another screen shows a bar at the top ("On a call with Sara · 1:12", tap to go
-    back). Calls pause the podcast and voice messages. In the background: iOS keeps the call through the `audio`
-    background mode (already on for podcasts); Android starts a foreground service of type `microphone` with an
-    ongoing "On a call" notification (required from Android 14). Holding or merging with a phone call comes later.
-  - **In the chat**: call rows (phone icon, "Missed voice call" in the danger colour for the callee, "Voice call ·
-    4:12", time) with a call-back button.
-- **Docs**: THREAT_MODEL.md and PRIVACY.md say what LiveKit sees: the two devices' IP addresses while the call lasts
-  (needed to send audio, not logged or stored) and encrypted-in-transit audio it relays, never recorded. Neither
-  says anything about calls in any particular country. `docs/api/openapi.yaml` gets the new endpoints and fields.
-- **Tests first**. Server (`CallsIT`, with LiveKit's webhooks simulated by signing test bodies with the test key): start,
-  answer, talk-state, end, giving "Voice call · m:ss" with `call_seconds`; decline; caller cancels → missed; 45 s
-  timeout (injected clock) → missed and the callee's push; busy; already in a call; group chat; blocked either way
-  and non-members get 404 on every endpoint; a second device's answer gets 409; `current` for both sides and for a
-  stranger; a token's room, grants (microphone only), 60 s expiry, and an identity that isn't the user id; a
-  webhook with a bad signature is rejected; calls off without config; `NoPayloadLoggingIT` and `UsageCountsIT`
-  still pass. App: `lib/calls` state changes (ringing → connected → ended, answered elsewhere, timeout) with the
-  LiveKit module mocked; the incoming overlay's Accept and Decline; mute and speaker; the call screen's status
-  lines; call rows; no phone icon in groups or with calls off.
-- **Done when**: on the LAN, iPhone ↔ Android and phone ↔ web app calls ring within about 2 s while the app is open,
-  connect, and stay clear for 5 minutes, with mute and speaker working; locking the screen mid-call keeps it going
-  on both phones; decline, cancel, no answer (→ missed call and push) and busy all show correctly in the chat;
-  turning Wi-Fi off for 10 s reconnects; LiveKit's and Circlo's logs hold no IP addresses, names or user ids.
+- **Signalling** through the Circlo server, over the existing long-poll (`/v1/events`): each side posts its messages
+  (offer, answer, network candidates) to the call and the other side's app is woken at once. No WebSocket, no new
+  nginx config.
+- **coturn** on the VPS (`apt install coturn`, a systemd service, no Docker): STUN for every call (tiny), and a TURN
+  relay only for the roughly 15–25% of calls where the two networks can't reach each other directly (strict mobile
+  carriers, office Wi-Fi). A relayed audio call is about 50–100 kbit/s each way, video about 1.5 Mbit/s, only while
+  it lasts. Short-lived credentials from the Circlo server (TURN REST: HMAC of an opaque, expiring username, never a
+  user id). Setup, config and hardening: `docs/ops/coturn.md`.
+- **Privacy**: peer-to-peer means each phone sees the other's network address for the call, as with WhatsApp's
+  default; both people are connected friends. A "relay my calls" setting (TURN only, hiding addresses, more VPS
+  traffic) can come later. Nothing is recorded; the server keeps only the outcome as a chat message.
 
-### Calls, later phases (not in phase 1)
+**Stages.** 1) Audio and video calls that ring while Circlo is open on the phone or in a browser (this PR). 2)
+Ringing when Circlo is closed or the phone is locked: iOS CallKit with VoIP pushes, Android's own incoming-call
+screen (Jetpack Core-Telecom), through `expo-callkit-telecom`; needs the Apple and Play Console declarations. 3) Group
+calls (an SFU) later.
 
-- **Phase 2: ring when Circlo is closed.** iOS: VoIP pushes (PushKit, the `voip` APNs topic on the existing key)
-  shown with CallKit, with `includesCallsInRecents` off so calls don't land in the phone's recents and iCloud.
-  Android: a high-priority FCM data message with a full-screen notification or ConnectionService
-  (react-native-callkeep). Web: a browser notification while the tab is open in the background. Each needs config
-  plugins and testing on real devices; it's the biggest part of calling.
-- **Phase 3: video calls** (camera on and off, front and back, picture-in-picture).
-- **Phase 4: group calls** in group chats.
+#### Server (`calls` package)
+
+- **Config**: `CIRCLO_CALLS_ENABLED` (default false: `POST /v1/calls` → 503 `calls_off`), `CIRCLO_CALLS_TURN_URLS`
+  (comma-separated `turn:`/`turns:`/`stun:` URLs, optional: on a LAN, calls connect without them),
+  `CIRCLO_CALLS_TURN_SECRET` (coturn's `static-auth-secret`). `GET /v1/calls/config` → `{enabled}`.
+- **Live calls in memory** (`LiveCalls`, one server instance, like `Signals`; a restart ends them). One call per
+  person at a time.
+- `POST /v1/calls {chatId, video}` → 201 `{call, iceServers}`. Only a member of a 1:1 chat (a group is 400
+  `group_call`); unknown chat, not a member, or blocked either way → 404. 409 `in_call` if I'm in a call; 409 `busy`
+  if they are (it's recorded as a missed call for them). 20 calls in 10 minutes.
+- `GET /v1/calls/current` → `{call, iceServers}` or 204. `call`: `{callId, chatId, person: Person, direction: in|out,
+  video, state: ringing|connected, since}`. Every device of the person gets it; the app rings on the callee's devices
+  and shows the call only on the device that started or answered it.
+- `POST /v1/calls/{id}/answer` → `{call, iceServers}` (callee, while ringing; otherwise 409 `not_ringing`).
+  `POST /v1/calls/{id}/decline` (callee, while ringing). `POST /v1/calls/{id}/end` (either; the caller ending while it
+  rings cancels it). Anyone else: 404.
+- **Signals**: `POST /v1/calls/{id}/signals {type: offer|answer|candidate|camera|bye, data}` (data up to 64 KB, 500
+  per call) queues it for the other person and wakes their app; `GET /v1/calls/{id}/signals?after=n` → `{signals:
+  [{seq, type, data}]}`, what the other person sent. Participants only. Never logged or stored.
+- **Ends by itself**: unanswered after 45 s → missed. While connected each app posts `POST /v1/calls/{id}/alive`
+  every 10 s; nothing from one side for 40 s → ended. At most 4 hours.
+- **The record**: every finished call adds a chat message from the caller. Migration: `chat_messages.call_outcome
+  ENUM('missed','declined','answered') NULL`, `call_seconds INT NULL`, `call_video BOOLEAN NULL`. Its text is a fixed
+  line ("Missed voice call", "Declined video call", "Voice call · 4:12") so older apps and the export read it; message
+  views add `call: {outcome, seconds, video}`. Missed and declined are unread for the callee (the usual "New message"
+  push); answered is read for both.
+- **ICE servers**: `[{urls, username, credential}]`, username `<expiry>:<random>`, credential
+  base64(HMAC-SHA1(secret, username)), valid 5 hours. Without a secret, `stun:` URLs only.
+- Every state change bumps `Signals` for both people. Usage counts: `calls/started`, `calls/answered`.
+
+#### App
+
+- `react-native-webrtc` (with `@config-plugins/react-native-webrtc`) on phones, the browser's own WebRTC on the web
+  (`lib/rtc.ts` / `lib/rtc.web.ts`), `react-native-incall-manager` for earpiece/speaker and the proximity sensor.
+  `CALLS_ENABLED` in `lib/features.ts`. Native modules: a fresh dev build is needed.
+- `lib/calls`: one call at a time; starting, ringing, answering, the peer connection, signals (woken by
+  `onLiveChange`, also polled every second while a call is being set up), the heartbeat, and ending. The caller sends
+  its offer at once, so the call connects the moment it's answered.
+- **Where to call from**: the phone and video icons in a 1:1 chat's header (in place of the people icon; owner
+  2026-12-01), and on a person's profile beside Message.
+- **Incoming call** (over any screen): their photo and name, "Voice call"/"Video call", Decline and Accept (for video:
+  Accept with or without camera), Circlo's own ringtone (an original sound in `assets/sounds`), vibration. Stops when
+  answered on another device, cancelled, or after 45 s.
+- **The call screen** (`/call`): their photo and name (video: their picture full screen, mine small in a corner), the
+  status (Calling…, Ringing…, Connecting…, 0:42, Call ended), and buttons: Mute, Speaker (phones), Camera on/off,
+  Switch camera (video), End. A call can start as voice and the camera can be turned on later (the other side sees it
+  when it's on). Leaving the screen keeps the call going, with a bar on top to go back.
+- **Permissions**: the microphone (and for video the camera) are asked for with Circlo's own page first, as for voice
+  messages (`/enable-microphone`, `/enable-camera`).
+- **In the chat**: call rows ("Missed voice call" in red for the callee, "Video call · 4:12"), with call back.
+- Calls pause the podcast and voice messages (`lib/audio-focus`).
+
+#### Ops (owner, once)
+
+1. `sudo apt install coturn`, then `/etc/turnserver.conf` from `docs/ops/coturn.md` (shared secret, realm, ports
+   3478 UDP/TCP and 5349 TLS with the site's certificate, relay ports 49160–49999 UDP, private and IPv4-mapped ranges
+   denied, no CLI, logging to /dev/null).
+2. Open those ports in the Hetzner firewall and `ufw`.
+3. Set `CIRCLO_CALLS_ENABLED=true`, `CIRCLO_CALLS_TURN_URLS`, `CIRCLO_CALLS_TURN_SECRET` for the server and restart it.
+4. Optional, for networks that only allow HTTPS: TURN over TLS on 443 beside nginx (nginx `stream` + `ssl_preread`),
+   described in the same doc.
 
 ### Owner decisions needed before calls
 
-1. **Where LiveKit runs in production**: a host with a public IP, UDP 50000–60000 and 443 (TLS for TURN) open, and
-   its own subdomain. Audio is about 50 kbit/s each way per call, so bandwidth is small at first.
+1. **coturn on the VPS** (decided 2026-12-01: peer-to-peer calls, coturn without Docker beside nginx and the
+   database; `docs/ops/coturn.md`). Open UDP 3478 and 49160–49999, TCP 3478 and 5349; a `turn.` subdomain with its
+   own certificate. TURN over TLS on 443 through nginx's `stream` module is optional.
 2. **Voice message length**: 5 minutes is the planned default.
 3. **Firefox** can't record voice messages (it can still play them); planned to hide the microphone there.
 4. **Countries that restrict internet calls** (UAE and others): Circlo isn't a licensed calling provider anywhere.

@@ -38,6 +38,12 @@
 - Voice messages (owner request 2026-11-30): one `audio` attachment (audio/mp4, no preview, 1 s to 5 min) and no
   text, chats only. Every chat endpoint returns them as audio only with `?voice=1`; without it a voice message comes
   as `ChatController.VOICE_PLACEHOLDER` with no attachments, because older apps draw any non-video as a photo.
+- Calls (`calls.*`, owner request 2026-12-01): 1:1 audio/video, peer-to-peer WebRTC. `LiveCalls` keeps live calls in
+  memory only (one per person; a restart ends them) and passes each side's signals to the other; the server never
+  sees audio or video. TURN credentials are coturn REST ones (`IceServers`: expiring random username, HMAC-SHA1),
+  never a user id. Nothing about a call is logged or stored except the chat message that records how it ended
+  (`ChatController.recordCall`, `chat_messages.call_*`). Only the two people in a call see it; anyone else gets 404.
+  Setup: `docs/ops/coturn.md`.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.

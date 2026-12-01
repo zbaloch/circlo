@@ -5,7 +5,9 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Redirect, router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 
-import { CHAT_ENABLED } from '@/lib/features';
+import { CALLS_ENABLED, CHAT_ENABLED } from '@/lib/features';
+import { startCall, useCallsEnabled } from '@/lib/calls';
+import { CallRow } from '@/components/call-row';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Modal, Platform, Pressable, ScrollView, View, type TextInputInstance } from 'react-native';
 import { KeyboardSpacer } from '@/components/keyboard-spacer';
@@ -81,6 +83,16 @@ export function ChatScreen() {
     },
     [],
   );
+  // Calls (1:1 chats, when the server takes them).
+  const callsOn = useCallsEnabled() && CALLS_ENABLED;
+  const call = (video: boolean) => {
+    const other = conv?.members[0];
+    if (!conv || !account || !other) return;
+    const p = conv.people[other];
+    void startCall(conv.groupId, { userId: other, name: memberName(conv, other, account), avatarUrl: p?.avatarUrl }, video).then((problem) => {
+      if (problem) showAlert('Call', problem);
+    });
+  };
   // Recording a voice message: the composer becomes the recording bar.
   const [recording, setRecording] = useState(false);
   const [members, setMembers] = useState(false);
@@ -117,13 +129,26 @@ export function ChatScreen() {
       title,
       // Their photo and name; tapping opens their profile (or, in a group, who's in it).
       headerTitle: account && conv ? () => <ChatTitle conv={conv} account={account} onGroup={() => setMembers(true)} /> : undefined,
-      headerRight: () => (
-        <Pressable accessibilityRole="button" accessibilityLabel="People in this chat" onPress={() => setMembers(true)} className="px-4">
-          <Icon name="people-outline" size={22} color={palette.ink} />
-        </Pressable>
-      ),
+      // A 1:1 chat: video and voice call (owner 2026-12-01: in place of the people icon). A group: who's in it.
+      headerRight: () =>
+        conv && conv.members.length === 1 && callsOn ? (
+          <View className="flex-row items-center pr-2">
+            <Pressable accessibilityRole="button" accessibilityLabel="Video call" hitSlop={6} onPress={() => call(true)} className="px-3 py-1 active:opacity-60">
+              <Icon name="videocam" size={24} color={palette.ink} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Voice call" hitSlop={6} onPress={() => call(false)} className="px-3 py-1 active:opacity-60">
+              <Icon name="call" size={22} color={palette.ink} />
+            </Pressable>
+          </View>
+        ) : conv && conv.members.length > 1 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="People in this chat" onPress={() => setMembers(true)} className="px-4">
+            <Icon name="people-outline" size={22} color={palette.ink} />
+          </Pressable>
+        ) : null,
     });
-  }, [navigation, title, palette.ink, account, conv]);
+    // `call` reads the chat, which is in the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigation, title, palette.ink, account, conv, callsOn]);
   useEffect(() => {
     if (conv) markRead(conv.groupId);
   }, [conv, conv?.messages.length]);
@@ -347,7 +372,9 @@ export function ChatScreen() {
                     className="shrink">
                     {item.showName ? <Text className="px-2 pb-0.5 text-xs text-muted dark:text-muted-dark">{memberName(conv, item.msg.senderUser, account)}</Text> : null}
                     {item.msg.replyTo ? <Quote quote={item.msg.replyTo} nameOf={nameOf} mine={item.msg.mine} onPress={() => jump(item.msg.replyTo!)} /> : null}
-                    {item.msg.media[0]?.type === 'audio' ? (
+                    {item.msg.call ? (
+                      <CallRow call={item.msg.call} mine={item.msg.mine} onCallBack={callsOn && canSend && conv.members.length === 1 ? () => call(item.msg.call!.video) : undefined} />
+                    ) : item.msg.media[0]?.type === 'audio' ? (
                       <View className="mb-1">
                         <VoiceMessage
                           messageId={item.msg.messageId}
@@ -367,7 +394,7 @@ export function ChatScreen() {
                         />
                       </View>
                     ) : null}
-                    {item.msg.text ? (
+                    {item.msg.text && !item.msg.call ? (
                       <View className={`rounded-2xl px-4 py-2 ${item.msg.mine ? 'rounded-br-md bg-primary dark:bg-primary-dark' : 'rounded-bl-md bg-surface-raised dark:bg-surface-raised-dark'}`}>
                         <ContentText text={item.msg.text} className={item.msg.mine ? 'text-base text-on-primary dark:text-on-primary-dark' : 'text-base text-ink dark:text-ink-dark'} />
                       </View>

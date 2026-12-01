@@ -1307,6 +1307,144 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Status" }
 
+  # ---------------- calls ----------------
+  # 1:1 audio and video calls, peer-to-peer WebRTC. The server rings, passes each side's signals to the other (waking
+  # their app through /v1/events) and hands out short-lived TURN credentials. Calls live only in the server's memory;
+  # only the two people in a call see it, and anyone else (or anyone, once it has ended) gets 404 on its id. Every
+  # finished call is recorded as a chat message from the caller (Message.call).
+  /v1/calls/config:
+    get:
+      summary: Whether calls are on
+      responses:
+        "200":
+          description: Calls config
+          content:
+            application/json:
+              schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } }
+  /v1/calls:
+    post:
+      summary: Call the other person in a 1:1 chat of mine
+      description: >-
+        Rings them on all their devices. 503 `calls_off` when calls are off; 404 for an unknown chat, one I'm not in,
+        or when either of us blocked the other; 400 `group_call` for a chat that isn't two people; 429 `rate_limited`
+        (20 calls in 10 minutes); 409 `in_call` if I'm in a call; 409 `busy` if they are (recorded as a missed call for
+        them). Unanswered after 45 s it ends as missed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chatId]
+              properties:
+                chatId: { $ref: "#/components/schemas/Id" }
+                video: { type: boolean, default: false }
+      responses:
+        "201":
+          description: The call, ringing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CallResponse" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/calls/current:
+    get:
+      summary: The call I'm in or that rings for me (every device of mine gets it)
+      responses:
+        "200":
+          description: My call
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CallResponse" }
+        "204": { description: No call }
+  /v1/calls/{callId}/answer:
+    post:
+      summary: Answer a call ringing for me
+      description: 409 `not_ringing` if I'm the caller or it's already connected.
+      parameters:
+        - { $ref: "#/components/parameters/CallId" }
+      responses:
+        "200":
+          description: The call, connected
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CallResponse" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /v1/calls/{callId}/decline:
+    post:
+      summary: Decline a call ringing for me (recorded as declined)
+      description: 409 `not_ringing` if I'm the caller or it's already connected.
+      parameters:
+        - { $ref: "#/components/parameters/CallId" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /v1/calls/{callId}/end:
+    post:
+      summary: Hang up
+      description: >-
+        Either side. Once connected it's recorded as answered with its length; while it rings, the caller ending it
+        is a missed call and the callee ending it declines.
+      parameters:
+        - { $ref: "#/components/parameters/CallId" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/calls/{callId}/alive:
+    post:
+      summary: My app is still in the call
+      description: >-
+        Every 10 s while connected. When one side hasn't sent it for over 40 s the call ends (answered, counted to that
+        side's last one). Calls last at most 4 hours.
+      parameters:
+        - { $ref: "#/components/parameters/CallId" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/calls/{callId}/signals:
+    post:
+      summary: Send a WebRTC signal to the other person (wakes their app)
+      description: >-
+        Never logged or stored beyond the call. 400 `invalid_signal` (type), 400 `signal_too_large` (data over 64 KB),
+        409 `too_many_signals` (500 per call, or 2 MB in all).
+      parameters:
+        - { $ref: "#/components/parameters/CallId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { type: string, enum: [offer, answer, candidate, camera, bye] }
+                data: { type: string, description: "Opaque to the server (for example JSON from the app); up to 64 KB" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    get:
+      summary: What the other person sent, after `after`
+      parameters:
+        - { $ref: "#/components/parameters/CallId" }
+        - { name: after, in: query, schema: { type: integer, format: int64, default: 0 } }
+      responses:
+        "200":
+          description: Signals, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signals]
+                properties: { signals: { type: array, items: { $ref: "#/components/schemas/CallSignal" } } }
+        "404": { $ref: "#/components/responses/Error" }
+
   # ---------------- reading (2.0) ----------------
   # Web feeds I follow. Circlo fetches each feed once for everyone who follows it and keeps titles, plain-text
   # summaries and links; articles are read on their own site. What I follow is returned only to me.
@@ -1855,6 +1993,7 @@ components:
     Limit: { name: limit, in: query, schema: { type: integer } }
     PostId: { name: postId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
     ChatId: { name: chatId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+    CallId: { name: callId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
     Voice:
       name: voice
       in: query
@@ -2288,7 +2427,63 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/Quote" }
             - { type: "null" }
+        call:
+          description: >-
+            Set when this message records a call (sent by the caller; its text is then a fixed line such as "Missed
+            voice call", "Declined video call", "Voice call · 4:12" or "Video call · 1:02:03"); null otherwise
+          oneOf:
+            - { $ref: "#/components/schemas/CallRecord" }
+            - { type: "null" }
         createdAt: { type: string, format: date-time }
+    CallRecord:
+      type: object
+      description: >-
+        How a call ended. Missed and declined calls are unread for the callee (and pushed as "New message"); answered
+        ones are read for both and never counted as unread.
+      required: [outcome, seconds, video]
+      properties:
+        outcome: { type: string, enum: [missed, declined, answered] }
+        seconds: { type: integer, description: "How long it lasted; 0 unless answered" }
+        video: { type: boolean }
+    Call:
+      type: object
+      description: A call as I see it. `person` is the other one.
+      required: [callId, chatId, person, direction, video, state, since]
+      properties:
+        callId: { $ref: "#/components/schemas/Id" }
+        chatId: { $ref: "#/components/schemas/Id" }
+        person:
+          oneOf:
+            - { $ref: "#/components/schemas/Person" }
+            - { type: "null" }
+        direction: { type: string, enum: [in, out], description: "in: they called me" }
+        video: { type: boolean }
+        state: { type: string, enum: [ringing, connected] }
+        since: { type: string, format: date-time, description: "When it started ringing, or when it connected" }
+    IceServer:
+      type: object
+      description: >-
+        One RTCConfiguration.iceServers entry. With TURN, `username` is `<expiry unix seconds>:<random>` (valid 5 hours,
+        never who it's for) and `credential` base64(HMAC-SHA1(secret, username)); without, only stun: URLs and no
+        credentials.
+      required: [urls]
+      properties:
+        urls: { type: array, items: { type: string } }
+        username: { type: string }
+        credential: { type: string }
+    CallResponse:
+      type: object
+      required: [call, iceServers]
+      properties:
+        call: { $ref: "#/components/schemas/Call" }
+        iceServers: { type: array, items: { $ref: "#/components/schemas/IceServer" } }
+    CallSignal:
+      type: object
+      required: [seq, type, data]
+      properties:
+        seq: { type: integer, format: int64, description: "Counts from 1 for each recipient" }
+        type: { type: string, enum: [offer, answer, candidate, camera, bye] }
+        data: { type: string }
     Quote:
       type: object
       description: >-

@@ -98,8 +98,15 @@ public class ChatController {
      */
     public record Quote(UUID messageId, boolean available, UUID senderId, String text, String mediaType) {}
 
+    /**
+     * How a call ended, on the chat message that records it (sent by the caller): `missed`, `declined` or `answered`, how
+     * long it lasted (seconds, 0 unless answered) and whether it was a video call.
+     */
+    public record CallView(String outcome, int seconds, boolean video) {}
+
+    /** `call`: null unless this message records a call (its text is then a fixed line such as "Voice call · 4:12"). */
     public record MessageView(long seq, UUID messageId, UUID senderId, String text, List<Attachments.AttachmentView> media,
-            Quote replyTo, Instant createdAt) {}
+            Quote replyTo, CallView call, Instant createdAt) {}
 
     static final int QUOTE_CHARS = 140;
 
@@ -132,17 +139,20 @@ public class ChatController {
      * {@link #VOICE_PLACEHOLDER} with no attachments.
      */
     private List<MessageView> messages(byte[] viewer, boolean voice, String where, Object... args) {
-        record Row(long seq, UUID id, UUID sender, String body, UUID replyTo, Instant at) {}
-        List<Row> rows = jdbc.query("SELECT seq, id, sender_id, body, reply_to, created_at FROM chat_messages " + where,
+        record Row(long seq, UUID id, UUID sender, String body, UUID replyTo, CallView call, Instant at) {}
+        List<Row> rows = jdbc.query("SELECT seq, id, sender_id, body, reply_to, created_at, call_outcome, call_seconds, call_video FROM chat_messages "
+                        + where,
                 (rs, i) -> new Row(rs.getLong(1), Ids.uuid(rs.getBytes(2)), Ids.uuid(rs.getBytes(3)), rs.getString(4),
-                        rs.getBytes(5) == null ? null : Ids.uuid(rs.getBytes(5)), rs.getTimestamp(6).toInstant()), args);
+                        rs.getBytes(5) == null ? null : Ids.uuid(rs.getBytes(5)),
+                        rs.getString(7) == null ? null : new CallView(rs.getString(7), rs.getInt(8), rs.getBoolean(9)),
+                        rs.getTimestamp(6).toInstant()), args);
         Map<UUID, List<Attachments.AttachmentView>> media = attachments.of("message_id", rows.stream().map(Row::id).toList());
         Map<UUID, Quote> quotes = quotes(viewer, voice, rows.stream().map(Row::replyTo).filter(java.util.Objects::nonNull).distinct().toList());
         return rows.stream().map(r -> {
             List<Attachments.AttachmentView> files = media.getOrDefault(r.id(), List.of());
             boolean placeholder = !voice && files.stream().anyMatch(a -> a.type().equals("audio"));
             return new MessageView(r.seq(), r.id(), r.sender(), placeholder ? VOICE_PLACEHOLDER : r.body(), placeholder ? List.of() : files,
-                    r.replyTo() == null ? null : quotes.getOrDefault(r.replyTo(), new Quote(r.replyTo(), false, null, null, null)), r.at());
+                    r.replyTo() == null ? null : quotes.getOrDefault(r.replyTo(), new Quote(r.replyTo(), false, null, null, null)), r.call(), r.at());
         }).toList();
     }
 
@@ -173,6 +183,9 @@ public class ChatController {
 
     private static final String NOT_BLOCKED = " AND sender_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ?)";
 
+    /** Answered calls are read for both people: never counted as unread. */
+    public static final String NOT_ANSWERED_CALL = " AND (call_outcome IS NULL OR call_outcome <> 'answered')";
+
     private List<ChatView> chats(byte[] me, boolean voice, List<byte[]> chatIds) {
         if (chatIds.isEmpty()) {
             return List.of();
@@ -202,7 +215,8 @@ public class ChatController {
             UUID id = Ids.uuid(chat);
             long read = readSeq.getOrDefault(id, 0L);
             List<MessageView> last = messages(me, voice, "WHERE chat_id = ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT 1", chat, me);
-            Integer unread = jdbc.queryForObject("SELECT COUNT(*) FROM chat_messages WHERE chat_id = ? AND seq > ? AND sender_id <> ?" + NOT_BLOCKED,
+            Integer unread = jdbc.queryForObject("SELECT COUNT(*) FROM chat_messages WHERE chat_id = ? AND seq > ? AND sender_id <> ?"
+                            + NOT_ANSWERED_CALL + NOT_BLOCKED,
                     Integer.class, chat, read, me, me);
             List<People.Person> members = others.getOrDefault(id, List.of()).stream().filter(persons::containsKey).map(persons::get).toList();
             MessageView lastMessage = last.isEmpty() ? null : last.get(0);
@@ -367,13 +381,47 @@ public class ChatController {
                 chat, me, text, replyTo, now());
         attachments.attach(me, null, Ids.bytes(id), media);
         MessageView sent = messages(me, voiceMessage || wantsVoice(voice), "WHERE id = ?", (Object) Ids.bytes(id)).get(0);
-        jdbc.update("UPDATE chat_members SET read_seq = GREATEST(read_seq, ?) WHERE chat_id = ? AND user_id = ?", sent.seq(), chat, me);
+        delivered(chat, me, sent.seq(), true);
+        return sent;
+    }
+
+    /** After a message is in: it's read for its sender; everyone's apps wake up and (`push`) the others are told. */
+    private void delivered(byte[] chat, byte[] sender, long seq, boolean push) {
+        jdbc.update("UPDATE chat_members SET read_seq = GREATEST(read_seq, ?) WHERE chat_id = ? AND user_id = ?", seq, chat, sender);
         List<UUID> everyone = members(chat);
         notifier.changed(everyone);
-        for (UUID u : everyone) {
-            notifier.message(Ids.bytes(u), me, chatId);
+        if (push) {
+            for (UUID u : everyone) {
+                notifier.message(Ids.bytes(u), sender, Ids.uuid(chat));
+            }
         }
-        return sent;
+    }
+
+    /**
+     * Records how a call ended as a message from the caller in its chat, with the fixed `text` (calls.CallTexts), like any
+     * message: the callee is told of a missed or declined call ("New message") and it's unread for them; an answered
+     * call is read for both (and moves the callee's read mark when they had read everything before it). Nothing
+     * happens if the caller is no longer in the chat.
+     */
+    @Transactional
+    public void recordCall(UUID chatId, UUID caller, UUID callee, String outcome, int seconds, boolean video, String text) {
+        byte[] chat = Ids.bytes(chatId);
+        byte[] from = Ids.bytes(caller);
+        if (jdbc.queryForList("SELECT 1 FROM chat_members WHERE chat_id = ? AND user_id = ?", chat, from).isEmpty()) {
+            return;
+        }
+        Long before = jdbc.queryForObject("SELECT COALESCE(MAX(seq), 0) FROM chat_messages WHERE chat_id = ?", Long.class, (Object) chat);
+        byte[] id = Ids.bytes(Ids.newId());
+        jdbc.update("""
+                INSERT INTO chat_messages (id, chat_id, sender_id, body, created_at, call_outcome, call_seconds, call_video)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", id, chat, from, text, now(), outcome, seconds, video);
+        Long seq = jdbc.queryForObject("SELECT seq FROM chat_messages WHERE id = ?", Long.class, (Object) id);
+        boolean answered = "answered".equals(outcome);
+        if (answered) {
+            jdbc.update("UPDATE chat_members SET read_seq = ? WHERE chat_id = ? AND user_id = ? AND read_seq >= ?", seq, chat, Ids.bytes(callee),
+                    before);
+        }
+        delivered(chat, from, seq, !answered);
     }
 
     /** Deletes one of my messages for everyone in the chat. */

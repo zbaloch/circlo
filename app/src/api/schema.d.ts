@@ -3228,6 +3228,357 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/calls/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether calls are on */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Calls config */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            enabled: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call the other person in a 1:1 chat of mine
+         * @description Rings them on all their devices. 503 `calls_off` when calls are off; 404 for an unknown chat, one I'm not in, or when either of us blocked the other; 400 `group_call` for a chat that isn't two people; 429 `rate_limited` (20 calls in 10 minutes); 409 `in_call` if I'm in a call; 409 `busy` if they are (recorded as a missed call for them). Unanswered after 45 s it ends as missed.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        chatId: components["schemas"]["Id"];
+                        /** @default false */
+                        video?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The call, ringing */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CallResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The call I'm in or that rings for me (every device of mine gets it) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description My call */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CallResponse"];
+                    };
+                };
+                /** @description No call */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{callId}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a call ringing for me
+         * @description 409 `not_ringing` if I'm the caller or it's already connected.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    callId: components["parameters"]["CallId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The call, connected */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CallResponse"];
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{callId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline a call ringing for me (recorded as declined)
+         * @description 409 `not_ringing` if I'm the caller or it's already connected.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    callId: components["parameters"]["CallId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Status"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{callId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hang up
+         * @description Either side. Once connected it's recorded as answered with its length; while it rings, the caller ending it is a missed call and the callee ending it declines.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    callId: components["parameters"]["CallId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Status"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{callId}/alive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * My app is still in the call
+         * @description Every 10 s while connected. When one side hasn't sent it for over 40 s the call ends (answered, counted to that side's last one). Calls last at most 4 hours.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    callId: components["parameters"]["CallId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Status"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{callId}/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the other person sent, after `after` */
+        get: {
+            parameters: {
+                query?: {
+                    after?: number;
+                };
+                header?: never;
+                path: {
+                    callId: components["parameters"]["CallId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signals, oldest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            signals: components["schemas"]["CallSignal"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /**
+         * Send a WebRTC signal to the other person (wakes their app)
+         * @description Never logged or stored beyond the call. 400 `invalid_signal` (type), 400 `signal_too_large` (data over 64 KB), 409 `too_many_signals` (500 per call, or 2 MB in all).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    callId: components["parameters"]["CallId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        type: "offer" | "answer" | "candidate" | "camera" | "bye";
+                        /** @description Opaque to the server (for example JSON from the app); up to 64 KB */
+                        data?: string;
+                    };
+                };
+            };
+            responses: {
+                200: components["responses"]["Status"];
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reading/sources/find": {
         parameters: {
             query?: never;
@@ -5217,8 +5568,57 @@ export interface components {
             media: components["schemas"]["Attachment"][];
             /** @description The message this one replies to, if it's a reply */
             replyTo?: components["schemas"]["Quote"] | null;
+            /** @description Set when this message records a call (sent by the caller; its text is then a fixed line such as "Missed voice call", "Declined video call", "Voice call · 4:12" or "Video call · 1:02:03"); null otherwise */
+            call?: components["schemas"]["CallRecord"] | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        /** @description How a call ended. Missed and declined calls are unread for the callee (and pushed as "New message"); answered ones are read for both and never counted as unread. */
+        CallRecord: {
+            /** @enum {string} */
+            outcome: "missed" | "declined" | "answered";
+            /** @description How long it lasted; 0 unless answered */
+            seconds: number;
+            video: boolean;
+        };
+        /** @description A call as I see it. `person` is the other one. */
+        Call: {
+            callId: components["schemas"]["Id"];
+            chatId: components["schemas"]["Id"];
+            person: components["schemas"]["Person"] | null;
+            /**
+             * @description in: they called me
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            video: boolean;
+            /** @enum {string} */
+            state: "ringing" | "connected";
+            /**
+             * Format: date-time
+             * @description When it started ringing, or when it connected
+             */
+            since: string;
+        };
+        /** @description One RTCConfiguration.iceServers entry. With TURN, `username` is `<expiry unix seconds>:<random>` (valid 5 hours, never who it's for) and `credential` base64(HMAC-SHA1(secret, username)); without, only stun: URLs and no credentials. */
+        IceServer: {
+            urls: string[];
+            username?: string;
+            credential?: string;
+        };
+        CallResponse: {
+            call: components["schemas"]["Call"];
+            iceServers: components["schemas"]["IceServer"][];
+        };
+        CallSignal: {
+            /**
+             * Format: int64
+             * @description Counts from 1 for each recipient
+             */
+            seq: number;
+            /** @enum {string} */
+            type: "offer" | "answer" | "candidate" | "camera" | "bye";
+            data: string;
         };
         /** @description The message a reply answers: its sender and its first 140 characters (with "…" when there's more), or the type of its first photo, video or voice message (audio, only with `voice=1`) when it has no text. Once it's deleted, or its sender is someone I blocked, `available` is false and only `messageId` is given. */
         Quote: {
@@ -5307,6 +5707,7 @@ export interface components {
         Limit: number;
         PostId: components["schemas"]["Id"];
         ChatId: components["schemas"]["Id"];
+        CallId: components["schemas"]["Id"];
         /** @description 1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps would draw the audio as a photo. */
         Voice: "1";
     };

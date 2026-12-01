@@ -1,0 +1,292 @@
+import { act } from '@testing-library/react-native';
+
+import { callLine } from '@/components/call-row';
+import {
+  answerCall,
+  callClock,
+  callStatus,
+  declineCall,
+  endCall,
+  getCall,
+  refresh,
+  resetCallsForTests,
+  startCall,
+  toggleCamera,
+  toggleMute,
+} from '@/lib/calls';
+
+// ---------- stand-ins: the server, WebRTC, the phone's call audio, permissions ----------
+
+type Reply = { status: number; data?: unknown; error?: unknown };
+const mockCalls: { method: string; path: string; body?: unknown; params?: unknown }[] = [];
+let mockReplies: Record<string, Reply | ((body: unknown) => Reply)> = {};
+const reply = (method: string, path: string, opts?: { body?: unknown; params?: unknown }) => {
+  mockCalls.push({ method, path, body: opts?.body, params: opts?.params });
+  const r = mockReplies[`${method} ${path}`];
+  const out = typeof r === 'function' ? r(opts?.body) : (r ?? { status: 200, data: {} });
+  return Promise.resolve({ data: out.data, error: out.error, response: { status: out.status } });
+};
+jest.mock('@/api/client', () => ({
+  api: {
+    GET: (path: string, opts?: { params?: unknown }) => reply('GET', path, opts),
+    POST: (path: string, opts?: { body?: unknown; params?: unknown }) => reply('POST', path, opts),
+  },
+  ok: (r: { data: unknown }) => r.data,
+}));
+
+type Listener = (e: unknown) => void;
+const mockPeers: ReturnType<typeof mockPeer>[] = [];
+function mockPeer() {
+  const listeners: Record<string, Listener[]> = {};
+  const transceivers: { sender: { track: unknown; replaceTrack: jest.Mock }; receiver: { track: { kind: string } }; direction: string }[] = [];
+  const p = {
+    connectionState: 'new',
+    remoteDescription: null as unknown,
+    listeners,
+    transceivers,
+    addTransceiver: jest.fn((trackOrKind: { kind?: string } | string) => {
+      const kind = typeof trackOrKind === 'string' ? trackOrKind : (trackOrKind.kind ?? 'audio');
+      const t = { sender: { track: typeof trackOrKind === 'string' ? null : trackOrKind, replaceTrack: jest.fn(async () => {}) }, receiver: { track: { kind } }, direction: 'sendrecv' };
+      transceivers.push(t);
+      return t;
+    }),
+    getTransceivers: () => transceivers,
+    createOffer: jest.fn(async () => ({ type: 'offer', sdp: 'o' })),
+    createAnswer: jest.fn(async () => ({ type: 'answer', sdp: 'a' })),
+    setLocalDescription: jest.fn(async () => {}),
+    setRemoteDescription: jest.fn(async (d: unknown) => {
+      p.remoteDescription = d;
+      // A callee's offer brings their two lines.
+      if ((d as { type: string }).type === 'offer' && transceivers.length === 0) {
+        for (const kind of ['audio', 'video']) transceivers.push({ sender: { track: null, replaceTrack: jest.fn(async () => {}) }, receiver: { track: { kind } }, direction: 'recvonly' });
+      }
+    }),
+    addIceCandidate: jest.fn(async () => {}),
+    addEventListener: (type: string, l: Listener) => {
+      (listeners[type] ??= []).push(l);
+    },
+    fire(type: string, e: unknown = {}) {
+      (listeners[type] ?? []).forEach((l) => l(e));
+    },
+    close: jest.fn(),
+  };
+  return p;
+}
+const mockTrack = (kind: string) => ({ kind, id: `${kind}-1`, enabled: true, stop: jest.fn() });
+jest.mock('@/lib/rtc', () => ({
+  newPeer: () => {
+    const p = mockPeer();
+    mockPeers.push(p);
+    return p;
+  },
+  getMedia: async (audio: boolean, camera: string | null) => {
+    const tracks = [...(audio ? [mockTrack('audio')] : []), ...(camera ? [mockTrack('video')] : [])];
+    return { getTracks: () => tracks, getAudioTracks: () => tracks.filter((t) => t.kind === 'audio'), getVideoTracks: () => tracks.filter((t) => t.kind === 'video') };
+  },
+  newStream: () => {
+    const tracks: unknown[] = [];
+    return { getTracks: () => tracks, getAudioTracks: () => [], getVideoTracks: () => tracks, addTrack: (t: unknown) => tracks.push(t), removeTrack: jest.fn() };
+  },
+}));
+const mockAudio = { ring: jest.fn(), stopRinging: jest.fn(), begin: jest.fn(), connected: jest.fn(), speaker: jest.fn(), end: jest.fn(), hasSpeakerChoice: true };
+jest.mock('@/lib/call-audio', () => ({
+  get callAudio() {
+    return mockAudio;
+  },
+}));
+let mockMic = 'granted';
+let mockCam = 'granted';
+jest.mock('@/lib/microphone', () => ({ ensureMicrophone: async () => mockMic, ensureCamera: async () => mockCam }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (p: unknown) => mockPush(p), back: jest.fn(), canGoBack: () => true } }));
+jest.mock('@/lib/live', () => ({ onLiveChange: () => () => {} }));
+
+const sara = { userId: 'sara', name: 'Sara', username: 'sara', avatarUrl: null };
+const ice = [{ urls: ['turn:turn.example.com:3478?transport=udp'], username: '1:abc', credential: 'x' }];
+const call = (extra: object) => ({ callId: 'c1', chatId: 'g1', person: sara, direction: 'out', video: false, state: 'ringing', since: '2026-12-01T10:00:00Z', ...extra });
+const signals = (list: { seq: number; type: string; data: string }[]) => ({ status: 200, data: { signals: list } });
+const sent = (type: string) => mockCalls.filter((c) => c.path === '/v1/calls/{callId}/signals' && c.method === 'POST' && (c.body as { type: string }).type === type);
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+  mockCalls.length = 0;
+  mockPeers.length = 0;
+  mockMic = 'granted';
+  mockCam = 'granted';
+  mockReplies = {};
+  resetCallsForTests();
+});
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('calling someone', () => {
+  it('rings them, connects when they answer, and hangs up', async () => {
+    mockReplies['POST /v1/calls'] = { status: 201, data: { call: call({}), iceServers: ice } };
+    await act(async () => {
+      expect(await startCall('g1', { userId: 'sara', name: 'Sara' }, false)).toBeNull();
+    });
+    expect(mockCalls.find((c) => c.path === '/v1/calls')?.body).toEqual({ chatId: 'g1', video: false });
+    expect(getCall()).toMatchObject({ phase: 'outgoing', callId: 'c1', person: { name: 'Sara' } });
+    expect(mockPush).toHaveBeenCalledWith('/call');
+    expect(mockAudio.begin).toHaveBeenCalledWith(false, true);
+    // The offer goes at once, so the call connects the moment it's answered.
+    expect(sent('offer')).toHaveLength(1);
+    const peer = mockPeers[0];
+    peer.fire('icecandidate', { candidate: { candidate: 'candidate:1', sdpMid: '0', sdpMLineIndex: 0 } });
+    expect(sent('candidate')).toHaveLength(1);
+
+    // They answer on their phone.
+    mockReplies['GET /v1/calls/current'] = { status: 200, data: { call: call({ state: 'connected' }), iceServers: ice } };
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([
+      { seq: 1, type: 'answer', data: JSON.stringify({ type: 'answer', sdp: 'a' }) },
+      { seq: 2, type: 'candidate', data: JSON.stringify({ candidate: 'candidate:2' }) },
+      { seq: 3, type: 'camera', data: 'off' },
+    ]);
+    await act(async () => refresh());
+    expect(getCall().phase).toBe('connecting');
+    expect(peer.setRemoteDescription).toHaveBeenCalledWith({ type: 'answer', sdp: 'a' });
+    expect(peer.addIceCandidate).toHaveBeenCalledWith({ candidate: 'candidate:2' });
+    await act(async () => {
+      peer.connectionState = 'connected';
+      peer.fire('connectionstatechange');
+    });
+    expect(getCall().phase).toBe('connected');
+    expect(mockAudio.connected).toHaveBeenCalled();
+
+    // Mute, and the heartbeat keeps it alive on the server.
+    act(() => toggleMute());
+    expect(getCall().muted).toBe(true);
+    await act(async () => {
+      jest.advanceTimersByTime(10_000);
+    });
+    expect(mockCalls.some((c) => c.path === '/v1/calls/{callId}/alive')).toBe(true);
+
+    act(() => endCall());
+    expect(sent('bye')).toHaveLength(1);
+    expect(mockCalls.some((c) => c.path === '/v1/calls/{callId}/end')).toBe(true);
+    expect(peer.close).toHaveBeenCalled();
+    expect(mockAudio.end).toHaveBeenCalled();
+    expect(getCall()).toMatchObject({ phase: 'ended', ended: 'ended' });
+    act(() => {
+      jest.advanceTimersByTime(3_000);
+    });
+    expect(getCall().phase).toBe('idle');
+  });
+
+  it('says why it couldn’t call', async () => {
+    mockReplies['POST /v1/calls'] = { status: 409, error: { error: 'busy' } };
+    expect(await startCall('g1', { userId: 'sara', name: 'Sara' }, false)).toBe('Sara is on another call.');
+    mockReplies['POST /v1/calls'] = { status: 503, error: { error: 'calls_off' } };
+    expect(await startCall('g1', { userId: 'sara', name: 'Sara' }, false)).toBe('Calls aren’t available yet.');
+    mockMic = 'blocked';
+    expect(await startCall('g1', { userId: 'sara', name: 'Sara' }, false)).toContain('Settings');
+    expect(getCall().phase).toBe('idle');
+  });
+
+  it('shows “No answer” when they don’t pick up', async () => {
+    mockReplies['POST /v1/calls'] = { status: 201, data: { call: call({}), iceServers: ice } };
+    await act(async () => {
+      await startCall('g1', { userId: 'sara', name: 'Sara' }, false);
+    });
+    mockReplies['GET /v1/calls/current'] = { status: 204 };
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([]);
+    await act(async () => refresh());
+    expect(getCall()).toMatchObject({ phase: 'ended', ended: 'unanswered' });
+  });
+
+  it('shows “Declined” when they decline', async () => {
+    mockReplies['POST /v1/calls'] = { status: 201, data: { call: call({}), iceServers: ice } };
+    await act(async () => {
+      await startCall('g1', { userId: 'sara', name: 'Sara' }, true);
+    });
+    expect(getCall()).toMatchObject({ video: true, cameraOn: true, speaker: true });
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([{ seq: 1, type: 'bye', data: 'declined' }]);
+    await act(async () => refresh());
+    expect(getCall()).toMatchObject({ phase: 'ended', ended: 'declined' });
+  });
+});
+
+describe('being called', () => {
+  const ringing = { status: 200, data: { call: call({ direction: 'in', video: true }), iceServers: ice } };
+
+  it('rings, and answering connects with my camera', async () => {
+    mockReplies['GET /v1/calls/current'] = ringing;
+    await act(async () => refresh());
+    expect(getCall()).toMatchObject({ phase: 'incoming', person: { name: 'Sara' }, video: true });
+    expect(mockAudio.ring).toHaveBeenCalled();
+
+    mockReplies['POST /v1/calls/{callId}/answer'] = { status: 200, data: { call: call({ direction: 'in', video: true, state: 'connected' }), iceServers: ice } };
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([
+      { seq: 1, type: 'offer', data: JSON.stringify({ type: 'offer', sdp: 'o' }) },
+      { seq: 2, type: 'candidate', data: JSON.stringify({ candidate: 'candidate:9' }) },
+    ]);
+    await act(async () => {
+      expect(await answerCall(true)).toBeNull();
+    });
+    expect(mockAudio.stopRinging).toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledWith('/call');
+    const peer = mockPeers[0];
+    expect(peer.setRemoteDescription).toHaveBeenCalledWith({ type: 'offer', sdp: 'o' });
+    expect(peer.createAnswer).toHaveBeenCalled();
+    expect(sent('answer')).toHaveLength(1);
+    expect(peer.addIceCandidate).toHaveBeenCalledWith({ candidate: 'candidate:9' });
+    // My microphone and camera go on their lines.
+    expect(peer.transceivers.map((t) => t.sender.replaceTrack.mock.calls[0]?.[0]?.kind)).toEqual(['audio', 'video']);
+    expect(getCall()).toMatchObject({ phase: 'connecting', cameraOn: true });
+    // The camera off and on again; they're told.
+    await act(async () => {
+      await toggleCamera();
+    });
+    expect(getCall().cameraOn).toBe(false);
+    expect(sent('camera').map((c) => (c.body as { data: string }).data)).toContain('off');
+  });
+
+  it('declining tells the caller and stops ringing; it doesn’t ring again', async () => {
+    mockReplies['GET /v1/calls/current'] = ringing;
+    await act(async () => refresh());
+    act(() => declineCall());
+    expect(mockAudio.stopRinging).toHaveBeenCalled();
+    expect(mockCalls.some((c) => c.path === '/v1/calls/{callId}/decline')).toBe(true);
+    expect(sent('bye').map((c) => (c.body as { data: string }).data)).toEqual(['declined']);
+    expect(getCall().phase).toBe('idle');
+    await act(async () => refresh());
+    expect(getCall().phase).toBe('idle');
+  });
+
+  it('stops ringing when answered on another of my devices, or when they give up', async () => {
+    mockReplies['GET /v1/calls/current'] = ringing;
+    await act(async () => refresh());
+    mockReplies['GET /v1/calls/current'] = { status: 200, data: { call: call({ direction: 'in', video: true, state: 'connected' }), iceServers: ice } };
+    await act(async () => refresh());
+    expect(getCall().phase).toBe('idle');
+    expect(mockAudio.stopRinging).toHaveBeenCalled();
+
+    resetCallsForTests();
+    mockReplies['GET /v1/calls/current'] = { status: 200, data: { call: call({ callId: 'c2', direction: 'in' }), iceServers: ice } };
+    await act(async () => refresh());
+    expect(getCall().phase).toBe('incoming');
+    mockReplies['GET /v1/calls/current'] = { status: 204 };
+    await act(async () => refresh());
+    expect(getCall().phase).toBe('idle');
+  });
+});
+
+describe('words', () => {
+  it('says the time and the status', () => {
+    expect(callClock(42_000)).toBe('0:42');
+    expect(callClock(3_723_000)).toBe('1:02:03');
+    expect(callStatus({ phase: 'outgoing', ended: null, connectedAt: null }, 0)).toBe('Calling…');
+    expect(callStatus({ phase: 'connected', ended: null, connectedAt: 1_000 }, 73_000)).toBe('1:12');
+    expect(callStatus({ phase: 'ended', ended: 'unanswered', connectedAt: null }, 0)).toBe('No answer');
+    expect(callStatus({ phase: 'ended', ended: 'failed', connectedAt: null }, 0)).toBe('Call dropped');
+  });
+
+  it('says how a call in the chat went', () => {
+    expect(callLine({ outcome: 'answered', seconds: 252, video: false }, true)).toBe('Voice call · 4:12');
+    expect(callLine({ outcome: 'missed', video: true }, false)).toBe('Missed video call');
+    expect(callLine({ outcome: 'missed', video: false }, true)).toBe('No answer · voice call');
+    expect(callLine({ outcome: 'declined', video: false }, false)).toBe('Declined voice call');
+  });
+});

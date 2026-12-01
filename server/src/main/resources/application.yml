@@ -88,6 +88,13 @@ circlo:
     tmdb-token: ${CIRCLO_TMDB_TOKEN:}
     igdb-client-id: ${CIRCLO_IGDB_CLIENT_ID:}
     igdb-client-secret: ${CIRCLO_IGDB_CLIENT_SECRET:}
+  # 1:1 audio and video calls (peer-to-peer WebRTC; calls.LiveCalls). Off unless enabled. The TURN server (coturn, see
+  # docs/ops/coturn.md): its comma-separated stun:/turn:/turns: URLs and its static-auth-secret, for short-lived
+  # credentials. Without a secret only the stun: URLs are offered; on a LAN calls connect without any.
+  calls:
+    enabled: ${CIRCLO_CALLS_ENABLED:false}
+    turn-urls: ${CIRCLO_CALLS_TURN_URLS:}
+    turn-secret: ${CIRCLO_CALLS_TURN_SECRET:}
   s3:
     bucket: ${CIRCLO_S3_BUCKET:circlo-media}
     public-endpoint: ${CIRCLO_S3_PUBLIC_ENDPOINT}
