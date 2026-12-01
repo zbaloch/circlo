@@ -112,6 +112,7 @@ function Navigator() {
         <Stack.Screen name="new-message" options={page('New message')} />
         <Stack.Screen name="report/[id]" options={page('Report')} />
         <Stack.Screen name="enable-notifications" options={own} />
+        <Stack.Screen name="enable-microphone" options={own} />
         <Stack.Screen name="security-alert" options={own} />
         <Stack.Screen name="intro" options={own} />
         <Stack.Screen name="change-password" options={page('Change password')} />

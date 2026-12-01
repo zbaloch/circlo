@@ -285,7 +285,7 @@ paths:
     get:
       summary: >-
         How much storage my account uses: the photos and videos on my posts and chat messages (with their thumbnails
-        and poster frames, counted as photos) and my profile photo
+        and poster frames, counted as photos), my voice messages and my profile photo
       responses:
         "200":
           description: Storage used, in bytes, and how many photos and videos
@@ -293,7 +293,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [usedBytes, photoBytes, videoBytes, profilePhotoBytes, photos, videos]
+                required: [usedBytes, photoBytes, videoBytes, profilePhotoBytes, photos, videos, voiceBytes, voiceMessages]
                 properties:
                   usedBytes: { type: integer, format: int64 }
                   photoBytes: { type: integer, format: int64 }
@@ -301,6 +301,8 @@ paths:
                   profilePhotoBytes: { type: integer, format: int64 }
                   photos: { type: integer, format: int64 }
                   videos: { type: integer, format: int64 }
+                  voiceBytes: { type: integer, format: int64 }
+                  voiceMessages: { type: integer, format: int64 }
   /v1/me/preview/{friendId}:
     get:
       summary: My posts exactly as this friend sees them
@@ -906,6 +908,9 @@ paths:
   /v1/media/uploads:
     post:
       summary: Upload slots (presigned PUT URLs locked to each size and type, 15 minutes)
+      description: >-
+        Photos up to 25 MB, videos up to 512 MB, voice messages (`audio/mp4`, AAC in MP4) up to 10 MB; larger is
+        `file_too_large`. Another type is `invalid_request`.
       requestBody:
         required: true
         content:
@@ -921,7 +926,7 @@ paths:
                     required: [size, mime]
                     properties:
                       size: { type: integer, format: int64 }
-                      mime: { type: string, enum: [image/jpeg, image/png, image/webp, image/gif, video/mp4, video/quicktime, video/webm] }
+                      mime: { type: string, enum: [image/jpeg, image/png, image/webp, image/gif, video/mp4, video/quicktime, video/webm, audio/mp4] }
       responses:
         "200":
           description: One slot per file, in order
@@ -961,7 +966,10 @@ paths:
               properties:
                 text: { type: string, description: "Up to 1,500 characters; may be empty with media or a Shelf item" }
                 audience: { $ref: "#/components/schemas/Audience" }
-                media: { type: array, items: { $ref: "#/components/schemas/NewAttachment" } }
+                media:
+                  description: Photos or one video; audio (a voice message) is chats only, `wrong_media_type` here
+                  type: array
+                  items: { $ref: "#/components/schemas/NewAttachment" }
                 shelf: { $ref: "#/components/schemas/PostShelf" }
       responses:
         "201":
@@ -1158,6 +1166,8 @@ paths:
   /v1/chats:
     get:
       summary: My chats, most recent first
+      parameters:
+        - { $ref: "#/components/parameters/Voice" }
       responses:
         "200":
           description: Chats
@@ -1166,6 +1176,8 @@ paths:
               schema: { type: array, items: { $ref: "#/components/schemas/Chat" } }
     post:
       summary: Start a chat with friends (a 1:1 chat that exists already is reused)
+      parameters:
+        - { $ref: "#/components/parameters/Voice" }
       requestBody:
         required: true
         content:
@@ -1188,6 +1200,7 @@ paths:
       summary: One chat
       parameters:
         - { $ref: "#/components/parameters/ChatId" }
+        - { $ref: "#/components/parameters/Voice" }
       responses:
         "200":
           description: The chat
@@ -1200,6 +1213,7 @@ paths:
       summary: Add friends to a chat
       parameters:
         - { $ref: "#/components/parameters/ChatId" }
+        - { $ref: "#/components/parameters/Voice" }
       requestBody:
         required: true
         content:
@@ -1232,6 +1246,7 @@ paths:
         - { name: after, in: query, schema: { type: integer, format: int64 } }
         - { name: before, in: query, schema: { type: integer, format: int64 } }
         - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Voice" }
       responses:
         "200":
           description: Messages
@@ -1241,8 +1256,14 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
     post:
       summary: Send a message
+      description: >-
+        Words, photos or a video, or a voice message: exactly one `audio` attachment (1 s to 5 min) and empty `text`.
+        Audio with words, with another file, or with a `previewKey` is `invalid_voice_message`; a length outside 1,000
+        to 300,000 ms is `invalid_duration`; a file that isn't audio is `wrong_media_type`. The answer shows a voice
+        message I sent as one even without `voice=1`.
       parameters:
         - { $ref: "#/components/parameters/ChatId" }
+        - { $ref: "#/components/parameters/Voice" }
       requestBody:
         required: true
         content:
@@ -1834,6 +1855,14 @@ components:
     Limit: { name: limit, in: query, schema: { type: integer } }
     PostId: { name: postId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
     ChatId: { name: chatId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+    Voice:
+      name: voice
+      in: query
+      description: >-
+        1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice
+        message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps
+        would draw the audio as a photo.
+      schema: { type: string, enum: ["1"] }
   requestBodies:
     TodoBody:
       required: true
@@ -2101,29 +2130,36 @@ components:
         kind: { type: string, enum: [onlyMe, everyone, circles] }
         circles: { type: array, items: { type: integer } }
     NewAttachment:
-      description: A photo (with its thumbnail) or a video (with its poster frame), both uploaded first
+      description: >-
+        A photo (with its thumbnail) or a video (with its poster frame), both uploaded first; or, in a chat only, a
+        voice message: one `audio` file (audio/mp4) with no previewKey, width and height 0, and durationMs 1,000 to
+        300,000.
       type: object
-      required: [type, objectKey, previewKey, width, height, durationMs]
+      required: [type, objectKey, durationMs]
       properties:
-        type: { type: string, enum: [image, video] }
+        type: { type: string, enum: [image, video, audio] }
         objectKey: { $ref: "#/components/schemas/ObjectKey" }
-        previewKey: { $ref: "#/components/schemas/ObjectKey" }
-        width: { type: integer }
-        height: { type: integer }
-        durationMs: { type: integer }
+        previewKey: { $ref: "#/components/schemas/ObjectKey", description: "Required for image and video; left out for audio" }
+        width: { type: integer, description: "At least 1 for image and video; 0 for audio" }
+        height: { type: integer, description: "At least 1 for image and video; 0 for audio" }
+        durationMs: { type: integer, description: "Video and audio length; 0 for a photo" }
     Attachment:
       type: object
       required: [type, mime, width, height, durationMs, objectKey, url, previewKey, previewUrl]
       properties:
-        type: { type: string, enum: [image, video] }
+        type: { type: string, enum: [image, video, audio] }
         mime: { type: string }
-        width: { type: integer }
-        height: { type: integer }
-        durationMs: { type: integer }
+        width: { type: integer, description: "0 for audio" }
+        height: { type: integer, description: "0 for audio" }
+        durationMs: { type: integer, description: "Length of a video or voice message; 0 for a photo" }
         objectKey: { $ref: "#/components/schemas/ObjectKey" }
         url: { type: string, description: "Presigned GET URL (1 hour)" }
-        previewKey: { $ref: "#/components/schemas/ObjectKey" }
-        previewUrl: { type: string }
+        previewKey:
+          description: Thumbnail or poster frame; null for audio
+          oneOf:
+            - { $ref: "#/components/schemas/ObjectKey" }
+            - { type: "null" }
+        previewUrl: { type: [string, "null"], description: "null for audio" }
     Post:
       type: object
       required: [postId, authorId, author, text, createdAt, media, replyCount, likeCount, likedByMe]
@@ -2257,7 +2293,7 @@ components:
       type: object
       description: >-
         The message a reply answers: its sender and its first 140 characters (with "…" when there's more), or the type
-        of its first photo or video when it has no text. Once it's deleted, or its sender is someone I blocked,
+        of its first photo, video or voice message (audio, only with `voice=1`) when it has no text. Once it's deleted, or its sender is someone I blocked,
         `available` is false and only `messageId` is given.
       required: [messageId, available]
       properties:
@@ -2268,7 +2304,7 @@ components:
             - { $ref: "#/components/schemas/Id" }
             - { type: "null" }
         text: { type: [string, "null"] }
-        mediaType: { type: [string, "null"], enum: [image, video, null] }
+        mediaType: { type: [string, "null"], enum: [image, video, audio, null] }
     Chat:
       type: object
       required: [chatId, members, unread, readSeq, updatedAt]

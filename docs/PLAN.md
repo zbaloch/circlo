@@ -321,6 +321,11 @@ store it and isn't configured to. **Nothing is recorded**: no call audio, no tra
 - **Older apps**: they draw anything that isn't a video as a photo, so the app asks for voice messages with
   `?voice=1` on `GET /v1/chats` and `GET /v1/chats/{id}/messages` (as `?replies=all` does). Without it, a voice
   message comes back with no attachments and the text "Voice message. Update Circlo to play it."
+- **Asking for the microphone** (owner 2026-12-01: "explain that app is going to request for permissions and when user
+  clicks ok then ask", as for push): the first tap on the microphone opens Circlo's own page (`/enable-microphone`:
+  what it's for, that it listens only while recording, who gets it). The system popup follows only "Allow microphone";
+  "Not now" leaves the popup unused, so the next tap asks on Circlo's page again. Turned off in Settings: an alert
+  says where to turn it back on (Open Settings on phones). `lib/microphone`.
 - **App config**: `expo-audio` gets `microphonePermission` ("Circlo uses the microphone for voice messages and
   calls.") and `recordAudioAndroid: true`. That's a native change, so a fresh dev build is needed. The App Store and Play
   privacy labels gain "Audio data" (user content, not linked to tracking).

@@ -24,21 +24,42 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Photos and videos on posts and chat messages. Each one is two uploaded files: the photo and its thumbnail, or the
- * video and its poster frame. Files can only be attached by their uploader, once, and only after they've been uploaded
- * with the declared size. Readers get presigned GET URLs; the bucket itself is private.
+ * Photos and videos on posts and chat messages, and voice messages in chats. A photo or video is two uploaded files: the
+ * photo and its thumbnail, or the video and its poster frame. A voice message is one audio file (no preview, no width or
+ * height) and nothing else, in a chat only. Files can only be attached by their uploader, once, and only after they've
+ * been uploaded with the declared size. Readers get presigned GET URLs; the bucket itself is private.
  */
 @Component
 public class Attachments {
 
     public static final int MAX_PER_ITEM = 4;
+    /** A voice message lasts from 1 second to 5 minutes. */
+    public static final int MIN_VOICE_MS = 1_000;
+    public static final int MAX_VOICE_MS = 300_000;
 
-    public record NewAttachment(@NotNull @Pattern(regexp = "image|video") String type,
+    /** `previewKey`, `width` and `height`: required for a photo or video; audio has none (sizes 0 or left out). */
+    public record NewAttachment(@NotNull @Pattern(regexp = "image|video|audio") String type,
             @NotNull @Pattern(regexp = "[0-9a-f]{64}") String objectKey,
-            @NotNull @Pattern(regexp = "[0-9a-f]{64}") String previewKey,
-            @Min(1) @Max(20_000) int width, @Min(1) @Max(20_000) int height,
-            @Min(0) @Max(3_600_000) int durationMs) {}
+            @Pattern(regexp = "[0-9a-f]{64}") String previewKey,
+            @Min(0) @Max(20_000) Integer width, @Min(0) @Max(20_000) Integer height,
+            @Min(0) @Max(3_600_000) int durationMs) {
 
+        public NewAttachment {
+            width = width == null ? 0 : width;
+            height = height == null ? 0 : height;
+        }
+
+        public boolean audio() {
+            return "audio".equals(type);
+        }
+    }
+
+    /** True when these attachments include audio, i.e. are meant as a voice message (`attach` checks the rest). */
+    public static boolean isVoice(List<NewAttachment> items) {
+        return items != null && items.stream().anyMatch(NewAttachment::audio);
+    }
+
+    /** `previewKey` and `previewUrl` are null for audio, whose `width` and `height` are 0. */
     public record AttachmentView(String type, String mime, int width, int height, int durationMs, String objectKey, String url,
             String previewKey, String previewUrl) {}
 
@@ -75,6 +96,16 @@ public class Attachments {
 
     /** Validates and stores the attachments of a new post or message (exactly one of `postId` and `messageId`). */
     public void attach(byte[] me, byte[] postId, byte[] messageId, List<NewAttachment> items) {
+        if (isVoice(items)) {
+            attachVoice(me, postId, messageId, items);
+            return;
+        }
+        for (NewAttachment a : items) {
+            // Photos and videos have a preview and a size (the bean constraints leave them optional for audio).
+            if (a.previewKey() == null || a.width() < 1 || a.height() < 1) {
+                throw ApiException.badRequest("invalid_request");
+            }
+        }
         long videos = items.stream().filter(a -> a.type().equals("video")).count();
         if (items.size() > MAX_PER_ITEM || videos > 1 || (videos == 1 && items.size() > 1)) {
             throw ApiException.badRequest("too_much_media");
@@ -99,6 +130,29 @@ public class Attachments {
             Object owner = postId != null ? postId : messageId;
             jdbc.update("UPDATE media_uploads SET " + column + " = ? WHERE object_key IN (?, ?)", owner, a.objectKey(), a.previewKey());
         }
+    }
+
+    /** A voice message: one audio file with no preview, 1 s to 5 min long, on a chat message only. */
+    private void attachVoice(byte[] me, byte[] postId, byte[] messageId, List<NewAttachment> items) {
+        if (postId != null) {
+            throw ApiException.badRequest("wrong_media_type");
+        }
+        NewAttachment a = items.get(0);
+        if (items.size() != 1 || !a.audio() || a.previewKey() != null) {
+            throw ApiException.badRequest("invalid_voice_message");
+        }
+        if (a.durationMs() < MIN_VOICE_MS || a.durationMs() > MAX_VOICE_MS) {
+            throw ApiException.badRequest("invalid_duration");
+        }
+        String mime = claim(me, a.objectKey());
+        if (!mime.startsWith("audio/")) {
+            throw ApiException.badRequest("wrong_media_type");
+        }
+        jdbc.update("""
+                INSERT INTO attachments (id, post_id, message_id, position, type, object_key, preview_key, mime, width, height, duration_ms)
+                VALUES (?, NULL, ?, 0, 'audio', ?, NULL, ?, 0, 0, ?)""",
+                Ids.bytes(Ids.newId()), messageId, a.objectKey(), mime, a.durationMs());
+        jdbc.update("UPDATE media_uploads SET message_id = ? WHERE object_key = ?", messageId, a.objectKey());
     }
 
     /** Attachments of many posts (`post_id`) or messages (`message_id`), in order, with fresh download URLs. */

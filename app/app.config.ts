@@ -17,6 +17,9 @@ const { colors } = require('./src/theme/tokens');
 // Store builds need a higher build number each time; the release workflow passes its run number.
 const buildNumber = process.env.CIRCLO_BUILD_NUMBER;
 
+/** Why Circlo asks for the microphone (iPhone's permission popup). */
+const MICROPHONE = 'Circlo uses the microphone for voice messages and calls.';
+
 const config: ExpoConfig = {
   name: 'Circlo',
   slug: 'circlo',
@@ -93,19 +96,22 @@ const config: ExpoConfig = {
     // The session lives in the Android Keystore / iOS Keychain; excluded from Android Auto Backup.
     ['expo-secure-store', { configureAndroidBackup: true }],
     ['./plugins/with-network-security', { allowAllCleartext: isDev, pinning }],
-    ['expo-camera', { cameraPermission: 'Circlo uses the camera to scan friend invites and to take photos you share.', microphonePermission: false, recordAudioAndroid: false }],
+    // The microphone is for voice messages (expo-audio). Every plugin that touches it gets the same sentence: one that
+    // says `false` removes the iPhone's reason and blocks Android's RECORD_AUDIO for every package.
+    ['expo-camera', { cameraPermission: 'Circlo uses the camera to scan friend invites and to take photos you share.', microphonePermission: MICROPHONE, recordAudioAndroid: false }],
     [
       'expo-image-picker',
       {
         photosPermission: 'Circlo lets you pick photos and videos to share with the people you choose. Location and camera details are removed first.',
         cameraPermission: 'Circlo uses the camera to scan friend invites and to take photos you share.',
-        microphonePermission: false,
+        microphonePermission: MICROPHONE,
       },
     ],
     ['expo-video', { supportsPictureInPicture: false, supportsBackgroundPlayback: false }],
     // Podcast episodes in Feeds keep playing with the screen locked, with lock-screen controls (iOS background audio,
-    // Android's media playback service). Nothing is recorded, so no microphone permission.
-    ['expo-audio', { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: true }],
+    // Android's media playback service). Voice messages record with the microphone, only while the chat is open
+    // (no background recording).
+    ['expo-audio', { microphonePermission: MICROPHONE, recordAudioAndroid: true, enableBackgroundPlayback: true, enableBackgroundRecording: false }],
     // Content-free remote push on both platforms (lib/background-check). iPhone: TestFlight and App Store builds use
     // Apple's production service, development builds the sandbox. Android: FCM when built with google-services.json.
     [

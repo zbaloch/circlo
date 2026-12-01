@@ -142,7 +142,7 @@ export default function ReplyScreen() {
             </View>
             {preview ? (
               <View className="h-20 w-20 overflow-hidden rounded-xl">
-                <MediaImage objectKey={preview.previewKey} url={preview.previewUrl} className="h-full w-full" />
+                <MediaImage objectKey={preview.previewKey ?? preview.objectKey} url={preview.previewUrl ?? preview.url} className="h-full w-full" />
                 {isVideo ? (
                   <View className="absolute inset-0 items-center justify-center">
                     <View className="h-8 w-8 items-center justify-center rounded-full bg-black/50">

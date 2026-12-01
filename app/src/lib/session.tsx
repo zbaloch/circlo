@@ -13,6 +13,7 @@ import { clearMediaCache } from './media';
 import { clearMessaging } from './messaging';
 import { clearOutbox } from './outbox';
 import { stopPodcast } from './podcast-player';
+import { stopVoice } from '@/lib/voice-player';
 import { clearPeople } from './people-store';
 import { clearTodos } from './todos-store';
 import { forgetSignIns } from './security-events';
@@ -43,6 +44,7 @@ async function wipeDevice() {
   clearMessaging();
   // A playing episode stops, and where I stopped in each one is forgotten.
   await stopPodcast().catch(() => undefined);
+  stopVoice();
   clearTodos();
   // The Rolodex's reminders are scheduled on the phone: they go too.
   await clearPeople();

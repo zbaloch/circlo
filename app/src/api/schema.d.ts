@@ -733,7 +733,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How much storage my account uses: the photos and videos on my posts and chat messages (with their thumbnails and poster frames, counted as photos) and my profile photo */
+        /** How much storage my account uses: the photos and videos on my posts and chat messages (with their thumbnails and poster frames, counted as photos), my voice messages and my profile photo */
         get: {
             parameters: {
                 query?: never;
@@ -762,6 +762,10 @@ export interface paths {
                             photos: number;
                             /** Format: int64 */
                             videos: number;
+                            /** Format: int64 */
+                            voiceBytes: number;
+                            /** Format: int64 */
+                            voiceMessages: number;
                         };
                     };
                 };
@@ -2313,7 +2317,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload slots (presigned PUT URLs locked to each size and type, 15 minutes) */
+        /**
+         * Upload slots (presigned PUT URLs locked to each size and type, 15 minutes)
+         * @description Photos up to 25 MB, videos up to 512 MB, voice messages (`audio/mp4`, AAC in MP4) up to 10 MB; larger is `file_too_large`. Another type is `invalid_request`.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2328,7 +2335,7 @@ export interface paths {
                             /** Format: int64 */
                             size: number;
                             /** @enum {string} */
-                            mime: "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "video/mp4" | "video/quicktime" | "video/webm";
+                            mime: "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "video/mp4" | "video/quicktime" | "video/webm" | "audio/mp4";
                         }[];
                     };
                 };
@@ -2412,6 +2419,7 @@ export interface paths {
                         /** @description Up to 1,500 characters; may be empty with media or a Shelf item */
                         text: string;
                         audience: components["schemas"]["Audience"];
+                        /** @description Photos or one video; audio (a voice message) is chats only, `wrong_media_type` here */
                         media?: components["schemas"]["NewAttachment"][];
                         shelf?: components["schemas"]["PostShelf"];
                     };
@@ -2885,7 +2893,10 @@ export interface paths {
         /** My chats, most recent first */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description 1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps would draw the audio as a photo. */
+                    voice?: components["parameters"]["Voice"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2907,7 +2918,10 @@ export interface paths {
         /** Start a chat with friends (a 1:1 chat that exists already is reused) */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description 1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps would draw the audio as a photo. */
+                    voice?: components["parameters"]["Voice"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2949,7 +2963,10 @@ export interface paths {
         /** One chat */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description 1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps would draw the audio as a photo. */
+                    voice?: components["parameters"]["Voice"];
+                };
                 header?: never;
                 path: {
                     chatId: components["parameters"]["ChatId"];
@@ -2990,7 +3007,10 @@ export interface paths {
         /** Add friends to a chat */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description 1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps would draw the audio as a photo. */
+                    voice?: components["parameters"]["Voice"];
+                };
                 header?: never;
                 path: {
                     chatId: components["parameters"]["ChatId"];
@@ -3069,6 +3089,8 @@ export interface paths {
                     after?: number;
                     before?: number;
                     limit?: components["parameters"]["Limit"];
+                    /** @description 1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps would draw the audio as a photo. */
+                    voice?: components["parameters"]["Voice"];
                 };
                 header?: never;
                 path: {
@@ -3091,10 +3113,16 @@ export interface paths {
             };
         };
         put?: never;
-        /** Send a message */
+        /**
+         * Send a message
+         * @description Words, photos or a video, or a voice message: exactly one `audio` attachment (1 s to 5 min) and empty `text`. Audio with words, with another file, or with a `previewKey` is `invalid_voice_message`; a length outside 1,000 to 300,000 ms is `invalid_duration`; a file that isn't audio is `wrong_media_type`. The answer shows a voice message I sent as one even without `voice=1`.
+         */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description 1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps would draw the audio as a photo. */
+                    voice?: components["parameters"]["Voice"];
+                };
                 header?: never;
                 path: {
                     chatId: components["parameters"]["ChatId"];
@@ -5035,28 +5063,37 @@ export interface components {
             kind: "onlyMe" | "everyone" | "circles";
             circles?: number[];
         };
-        /** @description A photo (with its thumbnail) or a video (with its poster frame), both uploaded first */
+        /** @description A photo (with its thumbnail) or a video (with its poster frame), both uploaded first; or, in a chat only, a voice message: one `audio` file (audio/mp4) with no previewKey, width and height 0, and durationMs 1,000 to 300,000. */
         NewAttachment: {
             /** @enum {string} */
-            type: "image" | "video";
+            type: "image" | "video" | "audio";
             objectKey: components["schemas"]["ObjectKey"];
-            previewKey: components["schemas"]["ObjectKey"];
-            width: number;
-            height: number;
+            /** @description Required for image and video; left out for audio */
+            previewKey?: components["schemas"]["ObjectKey"];
+            /** @description At least 1 for image and video; 0 for audio */
+            width?: number;
+            /** @description At least 1 for image and video; 0 for audio */
+            height?: number;
+            /** @description Video and audio length; 0 for a photo */
             durationMs: number;
         };
         Attachment: {
             /** @enum {string} */
-            type: "image" | "video";
+            type: "image" | "video" | "audio";
             mime: string;
+            /** @description 0 for audio */
             width: number;
+            /** @description 0 for audio */
             height: number;
+            /** @description Length of a video or voice message; 0 for a photo */
             durationMs: number;
             objectKey: components["schemas"]["ObjectKey"];
             /** @description Presigned GET URL (1 hour) */
             url: string;
-            previewKey: components["schemas"]["ObjectKey"];
-            previewUrl: string;
+            /** @description Thumbnail or poster frame; null for audio */
+            previewKey: components["schemas"]["ObjectKey"] | null;
+            /** @description null for audio */
+            previewUrl: string | null;
         };
         Post: {
             postId: components["schemas"]["Id"];
@@ -5183,14 +5220,14 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description The message a reply answers: its sender and its first 140 characters (with "…" when there's more), or the type of its first photo or video when it has no text. Once it's deleted, or its sender is someone I blocked, `available` is false and only `messageId` is given. */
+        /** @description The message a reply answers: its sender and its first 140 characters (with "…" when there's more), or the type of its first photo, video or voice message (audio, only with `voice=1`) when it has no text. Once it's deleted, or its sender is someone I blocked, `available` is false and only `messageId` is given. */
         Quote: {
             messageId: components["schemas"]["Id"];
             available: boolean;
             senderId?: components["schemas"]["Id"] | null;
             text?: string | null;
             /** @enum {string|null} */
-            mediaType?: "image" | "video" | null;
+            mediaType?: "image" | "video" | "audio" | null;
         };
         Chat: {
             chatId: components["schemas"]["Id"];
@@ -5270,6 +5307,8 @@ export interface components {
         Limit: number;
         PostId: components["schemas"]["Id"];
         ChatId: components["schemas"]["Id"];
+        /** @description 1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps would draw the audio as a photo. */
+        Voice: "1";
     };
     requestBodies: {
         TodoBody: {

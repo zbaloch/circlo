@@ -50,7 +50,7 @@ export function VideoPoster({ video, className }: { video: Attachment; className
         router.push('/video');
       }}
       className="relative">
-      <MediaImage objectKey={video.previewKey} url={video.previewUrl} className={className} />
+      <MediaImage objectKey={video.previewKey ?? video.objectKey} url={video.previewUrl ?? video.url} className={className} />
       <View className="absolute inset-0 items-center justify-center">
         <View className="h-14 w-14 items-center justify-center rounded-full bg-black/60">
           <Icon name="play" size={28} color="#FFFFFF" />
@@ -117,7 +117,7 @@ export function MediaGrid({ media, onPress }: { media: Attachment[]; onPress?: (
       tap(0, photo, `w-full ${shape.className}`)
     );
   }
-  const cell = (i: number) => tap(i, <MediaImage objectKey={tiles[i].previewKey} url={tiles[i].previewUrl} className="h-full w-full" />, 'flex-1');
+  const cell = (i: number) => tap(i, <MediaImage objectKey={tiles[i].previewKey ?? tiles[i].objectKey} url={tiles[i].previewUrl ?? tiles[i].url} className="h-full w-full" />, 'flex-1');
   return (
     <View className="aspect-[16/9] w-full flex-row gap-0.5 overflow-hidden rounded-2xl">
       {tiles.length === 2 ? (

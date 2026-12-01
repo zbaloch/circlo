@@ -11,6 +11,12 @@ import type { components } from '@/api/schema';
 import type { StoredAccount } from './keystore';
 import type { Attachment, NewAttachment } from './media';
 
+/**
+ * This app plays voice messages: every chat call asks for them (`?voice=1`). Without it the server sends older apps a
+ * line of text instead, since they'd draw the audio as a broken photo.
+ */
+const VOICE = { voice: '1' } as const;
+
 export type ChatMessage = {
   seq: number;
   messageId: string;
@@ -29,7 +35,7 @@ export type ChatQuote = {
   available: boolean;
   senderUser?: string | null;
   text?: string | null;
-  mediaType?: 'image' | 'video' | null;
+  mediaType?: 'image' | 'video' | 'audio' | null;
 };
 
 export type ChatPerson = { name: string; handle: string; avatarUrl?: string | null };
@@ -83,13 +89,18 @@ export function fromMessageRow(m: MessageRow, myId: string): ChatMessage {
 /** A message as a reply would quote it, for the "Replying to" bar while writing one (pure; exported for tests). */
 export function quoteOf(m: ChatMessage): ChatQuote {
   const first = m.media[0]?.type;
-  return { messageId: m.messageId, available: true, senderUser: m.senderUser, text: m.text.trim(), mediaType: first === 'image' || first === 'video' ? first : null };
+  return { messageId: m.messageId, available: true, senderUser: m.senderUser, text: m.text.trim(), mediaType: first ?? null };
+}
+
+/** What a message without words is: "Voice message", "Video", "Photo" (pure; exported for tests). */
+export function mediaWord(type: string | null | undefined): string {
+  return type === 'audio' ? 'Voice message' : type === 'video' ? 'Video' : type === 'image' ? 'Photo' : '';
 }
 
 /** Who wrote a quoted message and what it says, in a line each (pure; exported for tests). */
 export function quoteLines(q: ChatQuote, nameOf: (userId: string) => string): { who: string | null; what: string } {
   if (!q.available || !q.senderUser) return { who: null, what: 'Message unavailable' };
-  const what = q.text?.trim() || (q.mediaType === 'video' ? 'Video' : q.mediaType === 'image' ? 'Photo' : '');
+  const what = q.text?.trim() || mediaWord(q.mediaType);
   return { who: nameOf(q.senderUser), what };
 }
 
@@ -123,7 +134,7 @@ export function mergeMessages(existing: ChatMessage[], incoming: ChatMessage[]):
 
 /** Refreshes the inbox, and the messages of `openChat` if one is on screen. */
 export async function syncMessaging(account: StoredAccount, openChat?: string): Promise<void> {
-  const rows = ok(await api.GET('/v1/chats'));
+  const rows = ok(await api.GET('/v1/chats', { params: { query: VOICE } }));
   const live = new Set(rows.map((r) => r.chatId));
   for (const r of rows) put(fromChatRow(r, account.userId, conversations[r.chatId]));
   for (const c of Object.values(conversations)) if (!live.has(c.groupId) && c.active) put({ ...c, active: false });
@@ -131,7 +142,7 @@ export async function syncMessaging(account: StoredAccount, openChat?: string): 
     const conv = conversations[openChat];
     const last = conv.messages[conv.messages.length - 1]?.seq;
     const page = ok(
-      await api.GET('/v1/chats/{chatId}/messages', { params: { path: { chatId: openChat }, query: last === undefined ? { limit: 200 } : { after: last, limit: 200 } } }),
+      await api.GET('/v1/chats/{chatId}/messages', { params: { path: { chatId: openChat }, query: last === undefined ? { limit: 200, ...VOICE } : { after: last, limit: 200, ...VOICE } } }),
     );
     put({ ...conversations[openChat], messages: mergeMessages(conv.messages, page.map((m) => fromMessageRow(m, account.userId))) });
   }
@@ -140,14 +151,14 @@ export async function syncMessaging(account: StoredAccount, openChat?: string): 
 
 /** Starts a chat with friends (a 1:1 chat with someone reopens the one we have). Returns its id. */
 export async function startChat(account: StoredAccount, userIds: string[], name?: string): Promise<string> {
-  const row = ok(await api.POST('/v1/chats', { body: { userIds, ...(name?.trim() ? { name: name.trim() } : {}) } }));
+  const row = ok(await api.POST('/v1/chats', { params: { query: VOICE }, body: { userIds, ...(name?.trim() ? { name: name.trim() } : {}) } }));
   put(fromChatRow(row, account.userId, conversations[row.chatId]));
   notify();
   return row.chatId;
 }
 
 export async function addPeople(account: StoredAccount, groupId: string, userIds: string[]): Promise<void> {
-  const row = ok(await api.POST('/v1/chats/{chatId}/members', { params: { path: { chatId: groupId } }, body: { userIds } }));
+  const row = ok(await api.POST('/v1/chats/{chatId}/members', { params: { path: { chatId: groupId }, query: VOICE }, body: { userIds } }));
   put(fromChatRow(row, account.userId, conversations[groupId]));
   notify();
 }
@@ -163,7 +174,7 @@ export async function sendMessage(account: StoredAccount, groupId: string, text:
   const conv = conversations[groupId];
   if (conv && !conv.active) throw new Error('You’re no longer in this chat.');
   const row = ok(
-    await api.POST('/v1/chats/{chatId}/messages', { params: { path: { chatId: groupId } }, body: { text: text.trim(), media, ...(replyTo ? { replyTo } : {}) } }),
+    await api.POST('/v1/chats/{chatId}/messages', { params: { path: { chatId: groupId }, query: VOICE }, body: { text: text.trim(), media, ...(replyTo ? { replyTo } : {}) } }),
   );
   const msg = fromMessageRow(row, account.userId);
   const current = conversations[groupId];
