@@ -299,7 +299,7 @@ class ShelfIT extends IntegrationTest {
     // ---------- who sees what ----------
 
     @Test
-    void othersSeeMyShelfOnlyThroughPostsTheyMaySee() {
+    void myConnectionsSeeMyShelfExceptWhatIKeepToMyself() {
         TestUser me = user("sh_vis");
         TestUser family = user("sh_vis_family");
         TestUser work = user("sh_vis_work");
@@ -308,39 +308,47 @@ class ShelfIT extends IntegrationTest {
         me.befriend(work, List.of(WORK), List.of());
         search(me, "book", "hail mary");
 
-        // On my Shelf but never posted: only I see it.
-        add(me, body("kind", "game", "state", "want", "title", "Elden Ring"));
-        assertThat(shelf(family, me)).isEmpty();
+        // Owner decision 2026-12-01: what I add is seen by all my connections, unless I keep it to myself.
+        Map<String, Object> game = add(me, body("kind", "game", "state", "want", "title", "Elden Ring"));
+        assertThat(game).containsEntry("onlyMe", false);
+        add(me, body("kind", "film", "state", "now", "title", "Secret Film", "onlyMe", true));
+        assertThat(shelf(family, me)).extracting(i -> i.get("title")).containsExactly("Elden Ring");
+        assertThat(shelf(family, me).get(0)).containsEntry("state", "want").containsEntry("postId", null).doesNotContainKey("itemId")
+                .doesNotContainKey("onlyMe");
+        assertThat(shelf(work, me)).extracting(i -> i.get("title")).containsExactly("Elden Ring");
+        assertThat(shelf(stranger, me)).isEmpty();
 
-        // Posted to Everyone (all my friends) as Reading, then Finished to Family only.
+        // Posts about an item still go to their own audience; the Shelf links each viewer to the newest one they may see.
         String everyone = postAbout(me, "", HAIL_MARY_NOW(), "everyone", List.of());
         String item = (String) shelf(me, me).stream().filter(i -> "book".equals(i.get("kind"))).findFirst().orElseThrow().get("itemId");
         String familyPost = postAbout(me, "", body("itemId", item, "state", "finished"), "circles", List.of(FAMILY));
+        Map<String, Object> familySees = shelf(family, me).stream().filter(i -> "book".equals(i.get("kind"))).findFirst().orElseThrow();
+        assertThat(familySees).containsEntry("state", "finished").containsEntry("postId", familyPost);
+        Map<String, Object> workSees = shelf(work, me).stream().filter(i -> "book".equals(i.get("kind"))).findFirst().orElseThrow();
+        assertThat(workSees).containsEntry("state", "finished").containsEntry("postId", everyone);
 
-        List<Map<String, Object>> familySees = shelf(family, me);
-        assertThat(familySees).hasSize(1);
-        assertThat(familySees.get(0)).containsEntry("state", "finished").containsEntry("postId", familyPost)
-                .containsEntry("title", "Project Hail Mary").doesNotContainKey("itemId");
-        List<Map<String, Object>> workSees = shelf(work, me);
-        assertThat(workSees).hasSize(1);
-        assertThat(workSees.get(0)).containsEntry("state", "now").containsEntry("postId", everyone);
-        assertThat(shelf(stranger, me)).isEmpty();
-
-        // Something shared only with Family isn't on my Shelf for Work.
-        postAbout(me, "", body("kind", "series", "state", "now", "title", "Slow Horses"), "circles", List.of(FAMILY));
-        assertThat(shelf(family, me)).hasSize(2);
-        assertThat(shelf(work, me)).hasSize(1);
-        // Only me stays mine.
-        postAbout(me, "", body("kind", "film", "state", "finished", "title", "Private Film"), "onlyMe", List.of());
-        assertThat(shelf(family, me)).extracting(i -> i.get("title")).doesNotContain("Private Film");
-
-        // Removing an item from my Shelf takes it off everyone's view of my Shelf; the posts stay.
-        assertThat(me.status("DELETE", "/v1/shelf/" + item, null)).isEqualTo(200);
-        assertThat(shelf(work, me)).isEmpty();
-        assertThat(shelf(family, me)).extracting(i -> i.get("title")).containsExactly("Slow Horses");
+        // Kept to myself later: off my connections' view of my Shelf; the posts are untouched.
+        assertThat(me.call("PATCH", "/v1/shelf/" + item, body("onlyMe", true)).getBody()).containsEntry("onlyMe", true)
+                .containsEntry("state", "finished");
+        assertThat(shelf(work, me)).extracting(i -> i.get("title")).containsExactly("Elden Ring");
         @SuppressWarnings("unchecked")
         Map<String, Object> kept = (Map<String, Object>) newApp(family, "GET", "/v1/posts/" + familyPost, null).getBody().get("shelf");
         assertThat(kept).containsEntry("title", "Project Hail Mary").containsEntry("state", "finished");
+        assertThat(me.call("PATCH", "/v1/shelf/" + item, body("onlyMe", false)).getBody()).containsEntry("onlyMe", false);
+        assertThat(shelf(work, me)).hasSize(2);
+        assertThat(me.status("PATCH", "/v1/shelf/" + item, body())).isEqualTo(400);
+
+        // Something first added by a post for Only me stays mine.
+        postAbout(me, "", body("kind", "film", "state", "finished", "title", "Private Film"), "onlyMe", List.of());
+        assertThat(shelf(family, me)).extracting(i -> i.get("title")).doesNotContain("Private Film");
+
+        // Unfriended: nothing.
+        assertThat(me.status("DELETE", "/v1/friends/" + work.userId, null)).isEqualTo(200);
+        assertThat(shelf(work, me)).isEmpty();
+
+        // Removed from my Shelf: gone for everyone; the posts stay.
+        assertThat(me.status("DELETE", "/v1/shelf/" + item, null)).isEqualTo(200);
+        assertThat(shelf(family, me)).extracting(i -> i.get("title")).containsExactly("Elden Ring");
     }
 
     // ---------- export and deletion ----------
@@ -360,6 +368,7 @@ class ShelfIT extends IntegrationTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> postShelf = (Map<String, Object>) posts.get(0).get("shelf");
         assertThat(postShelf).containsEntry("title", "Slow Horses").containsEntry("state", "now");
+        assertThat(items).allSatisfy(i -> assertThat(i).containsKey("onlyMe"));
 
         assertThat(me.status("DELETE", "/v1/account", body("password", TestUser.PASSWORD))).isEqualTo(200);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shelf_items WHERE user_id = ?", Integer.class,

@@ -164,19 +164,24 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   words; the server has its own copy only for older apps' text).
 - **Two ways in** (owner 2026-11-30):
   1. **From my Shelf** (side menu): Add → pick a kind, search or type a title → Want to / Now / Finished →
-     **Add to Shelf** (only I see it) or **Add and post** (opens the composer with it attached).
+     **Add to Shelf** (with an **Only me** switch, off by default) or **Add and post** (opens the composer with it
+     attached).
   2. **Through a post**: the composer's Shelf button attaches an item (searched or typed) with its state. Posting
      adds it to my Shelf, or moves the item already there to that state.
-- **Who sees what**: my Shelf is mine. Others see an item only through a post about it that they can see: on my
-  profile's **Shelf tab** they get the items of the posts they may see (Family might see my whole shelf, Work a
-  few things or none), each showing the state of the newest such post, and tapping one opens that post and its
-  replies. Changing an item's state on my Shelf without posting tells nobody. Circle labels are never shown.
+- **Who sees what** (owner decision 2026-12-01, replacing "only through posts"): **all my connections see my
+  Shelf**, except items I mark **Only me** (V45 `shelf_items.only_me`; an item first added by a post for Only me
+  starts Only me). Strangers see nothing. A post about an item still goes to the post's own audience; on my Shelf
+  tab a cover links each viewer to the newest post about it they may see, with its replies. Circle labels are never
+  shown.
 - **The Shelf page** (`/shelf`, side menu after Profile, `library` icon): kind chips (All, Books, Films, TV, Games,
-  Albums, Songs; the picker's are Book, Film, TV Series, Game, Album, Song), then **Now**, **Want to**, **Finished** (newest change first). Rows: cover (or a tinted tile with the kind's
-  icon), title, byline · year, and "Only you" when it was never posted. Tapping a row opens its sheet: the three
-  states, **Post about it**, **See post** (when posted), **Remove from Shelf** (posts about it stay).
-- **The profile Shelf tab** (after Replies, on everyone's profile): the same sections, read-only, built from the
-  posts I can see; on my own profile, my whole Shelf.
+  Albums, Songs; the picker's are Book, Film, TV Series, Game, Album, Song), then **Now**, **Want to**, **Finished** (newest change first), each a **grid of covers** three across (owner
+  2026-12-01: covers first, text second): the cover (posters for books, films, TV and games; square for albums and
+  songs; a tinted tile with the kind's icon when there's none), the title and byline · year in small type under it,
+  and a lock on Only me items. Tapping one opens its sheet: the three states, **Only me**, **Post about it**,
+  **See post** (when posted), **Remove from Shelf** (posts about it stay).
+- **The profile Shelf tab** (after Replies, on everyone's profile): the same kind chips and cover grid, read-only;
+  a cover opens the newest post about it the viewer may see. On a connection's profile, everything not Only me; on
+  my own, my whole Shelf.
 - **Post card**: a Shelf post shows a card above any photos: cover, "Reading" (the state's words), title, byline ·
   year. The text is optional on a Shelf post (like a photo post).
 - **Catalogue search**, run by Circlo's server so the catalogues never see who searches (a generic user agent,
@@ -211,10 +216,11 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   - `GET /v1/shelf/search?kind=&q=` → `{searchable, results: [{source, sourceId, title, byline, year, cover}]}`,
     60 a minute. The server remembers what it answered for a day; adding a catalogue entry takes title, byline,
     year and cover from that memory, or (after a restart) the title, byline and year the app sends, with no cover.
-  - `GET /v1/users/{userId}/shelf` → `{items: [{itemId (mine only), kind, state, title, byline, year, cover, postId,
-    updatedAt}]}`: mine in full; anyone else's from the posts I may see (`PostAccess.VISIBLE`), one per item, the
-    newest post's state. A stranger gets an empty list, as for posts.
-  - `POST /v1/shelf` (add, or move the existing item to the given state), `PATCH /v1/shelf/{itemId}` (state),
+  - `GET /v1/users/{userId}/shelf` → `{items: [{itemId and onlyMe (mine only), kind, state, title, byline, year,
+    cover, postId, updatedAt}]}`: mine in full; a connection's without their Only me items, each with the newest post
+    about it I may see (`PostAccess.VISIBLE`). A stranger gets an empty list, as for posts.
+  - `POST /v1/shelf` (add, or move the existing item to the given state; `onlyMe`), `PATCH /v1/shelf/{itemId}`
+    (`state` and/or `onlyMe`),
     `DELETE /v1/shelf/{itemId}`. Someone else's item is 404. 5,000 items; 300 changes an hour.
   - `POST /v1/posts` takes `shelf: {itemId}` or `shelf: {kind, source, sourceId, title, byline, year}`, plus
     `state`; `PostView.shelf` = `{kind, state, title, byline, year, cover}` or null.
@@ -228,8 +234,8 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   button, and the post card. The API client sends `X-Circlo-Features: shelf` (CORS allows it).
 - **Tests first**. Server (`ShelfIT`, catalogues served by a local web server): search per kind with signed cover
   links, cached; add by search and by name; states; remove keeps posts; posting adds or moves the item; post views
-  carry `shelf`; older apps get the text line; the profile Shelf through each circle's eyes (Family sees the Family
-  post, Work sees nothing, a stranger nothing, only-me never shown to others); someone else's item 404; validation;
+  carry `shelf`; older apps get the text line; the profile Shelf through each viewer's eyes (connections see what
+  isn't Only me, each linked to the newest post they may see; a stranger or an unfriended person sees nothing); someone else's item 404; validation;
   export; account deletion. Unit tests read each catalogue's answer (`ShelfCatalogsTest`). App: the words, sections
   and filters (`shelf-logic`), the picker, the Shelf page, compose with a Shelf item, the post card, the profile tab.
 - **Done when**: on a phone and the web app, I add a book by search, a film by name and a game as Want to on my

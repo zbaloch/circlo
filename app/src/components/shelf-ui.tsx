@@ -1,20 +1,30 @@
 import { Image } from 'expo-image';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 
+import { ChoiceChips } from '@/components/choice-chips';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { bylineLine, kindInfo, stateWords, type ShelfCard, type ShelfEntry } from '@/lib/shelf';
+import { bylineLine, kindInfo, SHELF_FILTERS, shelfSections, stateWords, type ShelfCard, type ShelfEntry, type ShelfFilter } from '@/lib/shelf';
 import { usePalette } from '@/theme/use-palette';
 
 const SIZES = { sm: 'h-14 w-10 rounded-md', md: 'h-20 w-14 rounded-lg' };
 
-/** A cover, or (without one, or until it loads) a tinted tile with the kind's icon. */
-export function ShelfCover({ card, size = 'md' }: { card: Pick<ShelfCard, 'kind' | 'cover'>; size?: keyof typeof SIZES }) {
+/** Albums and songs have square covers; books, films, TV and games are posters. */
+function aspect(kind: ShelfCard['kind']): string {
+  return kind === 'album' || kind === 'song' ? 'aspect-square' : 'aspect-[2/3]';
+}
+
+/**
+ * A cover, or (without one, or until it loads) a tinted tile with the kind's icon. `fill`: as wide as its box, in the
+ * kind's shape (the Shelf grid).
+ */
+export function ShelfCover({ card, size = 'md' }: { card: Pick<ShelfCard, 'kind' | 'cover'>; size?: keyof typeof SIZES | 'fill' }) {
   const palette = usePalette();
   const info = kindInfo(card.kind);
+  const box = size === 'fill' ? `w-full rounded-lg ${aspect(card.kind)}` : SIZES[size];
   return (
-    <View className={`items-center justify-center overflow-hidden bg-primary-soft dark:bg-primary-soft-dark ${SIZES[size]}`}>
-      <Icon name={info.icon} size={size === 'sm' ? 18 : 24} color={palette.primary} />
+    <View className={`items-center justify-center overflow-hidden bg-primary-soft dark:bg-primary-soft-dark ${box}`}>
+      <Icon name={info.icon} size={size === 'sm' ? 18 : size === 'md' ? 24 : 32} color={palette.primary} />
       {card.cover ? (
         <Image
           source={{ uri: card.cover }}
@@ -55,34 +65,82 @@ export function ShelfPostCard({ card, onPress }: { card: ShelfCard; onPress?: ()
   );
 }
 
-/** A row on a Shelf: cover, title, byline · year, and (on my own) "Only you" when it was never posted. */
-export function ShelfRow({ entry, own, onPress }: { entry: ShelfEntry; own?: boolean; onPress?: () => void }) {
+/** A section heading on a Shelf: "Now", "Want to", "Finished". */
+export function ShelfHeading({ title }: { title: string }) {
+  return (
+    <Text accessibilityRole="header" className="px-4 pb-2 pt-5 text-sm font-bold uppercase tracking-wide text-muted dark:text-muted-dark">
+      {title}
+    </Text>
+  );
+}
+
+/** All, Books, Films, TV, Games, Albums, Songs: a row of chips that scrolls sideways when narrow. */
+export function ShelfFilterChips({ value, onChange }: { value: ShelfFilter; onChange: (f: ShelfFilter) => void }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-4 pt-3">
+      <ChoiceChips label="Show" options={SHELF_FILTERS} selected={value} onSelect={onChange} />
+    </ScrollView>
+  );
+}
+
+/** One entry in the grid: its cover first, then the title and byline in small type (a lock on mine kept to myself). */
+export function ShelfTile({ entry, own, onPress }: { entry: ShelfEntry; own?: boolean; onPress?: () => void }) {
   const line = bylineLine(entry);
+  const onlyMe = own && entry.onlyMe;
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}`}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}${onlyMe ? ', only you' : ''}`}
       onPress={onPress}
       disabled={!onPress}
-      className="flex-row items-center gap-3 px-4 py-2.5 active:bg-surface-raised dark:active:bg-surface-raised-dark">
-      <ShelfCover card={entry} size="sm" />
-      <View className="flex-1">
-        <Text numberOfLines={1} className="text-base font-semibold text-ink dark:text-ink-dark">
-          {entry.title}
-        </Text>
-        <Text numberOfLines={1} className="text-sm text-muted dark:text-muted-dark">
-          {[kindInfo(entry.kind).label, line, own && !entry.postId ? 'Only you' : null].filter(Boolean).join(' · ')}
-        </Text>
+      className="w-1/3 p-1.5 active:opacity-70">
+      <View>
+        <ShelfCover card={entry} size="fill" />
+        {onlyMe ? (
+          <View testID="shelf-only-me" className="absolute right-1.5 top-1.5 h-6 w-6 items-center justify-center rounded-full bg-black/60">
+            <Icon name="lock-closed" size={12} color="#FFFFFF" />
+          </View>
+        ) : null}
       </View>
+      <Text numberOfLines={2} className="mt-1.5 text-[13px] font-semibold leading-4 text-ink dark:text-ink-dark">
+        {entry.title}
+      </Text>
+      {line ? (
+        <Text numberOfLines={1} className="text-xs text-muted dark:text-muted-dark">
+          {line}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
 
-/** A section heading on a Shelf: "Now", "Want to", "Finished". */
-export function ShelfHeading({ title }: { title: string }) {
+/**
+ * A Shelf as covers: Now, Want to, Finished, each a grid three across, for the chosen kind. `onPress` returns what a
+ * tap does for an entry (nothing when it returns undefined).
+ */
+export function ShelfGrid({ entries, filter, own, onPress, empty }: {
+  entries: ShelfEntry[];
+  filter: ShelfFilter;
+  own?: boolean;
+  onPress?: (e: ShelfEntry) => (() => void) | undefined;
+  empty: string;
+}) {
+  const sections = shelfSections(entries, filter);
+  if (sections.length === 0) {
+    return <Text className="px-6 py-10 text-center text-muted dark:text-muted-dark">{empty}</Text>;
+  }
   return (
-    <Text accessibilityRole="header" className="px-4 pb-1 pt-4 text-sm font-bold uppercase tracking-wide text-muted dark:text-muted-dark">
-      {title}
-    </Text>
+    <View className="pb-6">
+      {sections.map((s) => (
+        <View key={s.state}>
+          <ShelfHeading title={s.title} />
+          <View className="flex-row flex-wrap items-start px-2.5">
+            {s.entries.map((e) => (
+              <ShelfTile key={e.itemId ?? `${e.kind}:${e.title}`} entry={e} own={own} onPress={onPress?.(e)} />
+            ))}
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }

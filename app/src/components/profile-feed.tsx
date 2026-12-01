@@ -7,14 +7,14 @@ import { usePostActions } from "@/components/post-actions";
 import { PostCard } from "@/components/post-card";
 import { emptyFilterText, filterValue, PostFilterBar, postFilterOptions } from "@/components/post-filter-bar";
 import { ReplyCard } from "@/components/reply-card";
-import { ShelfHeading, ShelfRow } from "@/components/shelf-ui";
+import { ShelfFilterChips, ShelfGrid } from "@/components/shelf-ui";
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { loadAddressBook, type AddressBook } from "@/lib/addressbook";
 import { openViewer, photoAttachment, putPosts, useFeed } from "@/lib/feed-store";
 import type { StoredAccount } from "@/lib/keystore";
 import { fetchAuthorPosts, type FeedPost } from "@/lib/posts";
-import { fetchShelf, shelfSections, type ShelfEntry } from "@/lib/shelf";
+import { fetchShelf, type ShelfEntry, type ShelfFilter } from "@/lib/shelf";
 import { fetchUserReplies, type UserReply } from "@/lib/thread";
 import { useNow } from "@/lib/use-now";
 import { postsForTab, profileTabs, type ProfileTab } from "@/lib/view-logic";
@@ -79,6 +79,7 @@ export function ProfileFeed({
   const [repliesMore, setRepliesMore] = useState(true);
   // Shelf: all of mine on my own profile; on theirs, what their posts I can see are about.
   const [shelf, setShelf] = useState<ShelfEntry[] | null>(null);
+  const [shelfFilter, setShelfFilter] = useState<ShelfFilter>("all");
   const now = useNow();
 
   const loadReplies = useCallback(() => {
@@ -153,13 +154,12 @@ export function ProfileFeed({
   const live = (authored ?? []).map(
     (p) => timeline.posts.find((t) => t.postId === p.postId) ?? p,
   );
-  type Row = { key: string; post?: FeedPost; reply?: UserReply; heading?: string; entry?: ShelfEntry };
+  type Row = { key: string; post?: FeedPost; reply?: UserReply; shelfGrid?: boolean };
   const data: Row[] =
     tab === "shelf"
-      ? shelfSections(shelf ?? []).flatMap((s) => [
-          { key: `h-${s.state}`, heading: s.title },
-          ...s.entries.map((e) => ({ key: e.itemId ?? e.postId ?? e.title, entry: e })),
-        ])
+      ? shelf?.length
+        ? [{ key: "shelf-grid", shelfGrid: true }]
+        : []
       : tab === "replies"
       ? (replies ?? []).map((r) => ({ key: r.reply.replyId, reply: r }))
       : postsForTab(tab, live, timeline.posts).map((p) => ({ key: p.postId, post: p }));
@@ -260,6 +260,7 @@ export function ProfileFeed({
                 }}
               />
             ) : null}
+            {tab === "shelf" && shelf?.length ? <ShelfFilterChips value={shelfFilter} onChange={setShelfFilter} /> : null}
             {waiting ? <Spinner className="py-8" /> : null}
           </View>
         }
@@ -271,7 +272,7 @@ export function ProfileFeed({
                 : tab === "shelf"
                 ? own
                   ? "Add what you’re reading, watching, listening to and playing from Shelf in the menu."
-                  : "Nothing on their Shelf that’s shared with you yet."
+                  : "Nothing on their Shelf yet."
                 : tab === "likes"
                 ? "Posts you like appear here."
                 : tab === "replies"
@@ -286,17 +287,14 @@ export function ProfileFeed({
           loadingMore ? <Spinner className="py-6" /> : undefined
         }
         renderItem={({ item }) =>
-          item.heading ? (
-            <ShelfHeading title={item.heading} />
-          ) : item.entry ? (
-            <ShelfRow
-              entry={item.entry}
+          item.shelfGrid ? (
+            <ShelfGrid
+              entries={shelf ?? []}
+              filter={shelfFilter}
               own={own}
-              onPress={(() => {
-                const postId = item.entry?.postId;
-                if (postId) return () => router.push(`/post/${postId}`);
-                return own ? () => router.push("/shelf") : undefined;
-              })()}
+              empty="Nothing here yet."
+              // A cover opens the newest post about it (with its conversation); on my own profile, my Shelf.
+              onPress={(e) => (e.postId ? () => router.push(`/post/${e.postId}`) : own ? () => router.push("/shelf") : undefined)}
             />
           ) : item.reply ? (
             <ReplyCard item={item.reply} now={now} />

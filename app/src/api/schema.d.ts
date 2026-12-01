@@ -3768,7 +3768,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add to my Shelf (only I see it), or move the item already there to this state. A catalogue entry I searched for in the last day takes its title, byline, year and cover from the catalogue. Errors invalid_title, invalid_source, shelf_full (400) */
+        /** Add to my Shelf (seen by my connections unless onlyMe), or move the item already there to this state. A catalogue entry I searched for in the last day takes its title, byline, year and cover from the catalogue. Errors invalid_title, invalid_source, shelf_full (400) */
         post: {
             parameters: {
                 query?: never;
@@ -3836,7 +3836,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Move my item to another state (nobody is told) */
+        /** Move my item to another state, and/or keep it from my connections (onlyMe) or show it again. At least one. Error nothing_to_change (400) */
         patch: {
             parameters: {
                 query?: never;
@@ -3849,7 +3849,8 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        state: components["schemas"]["ShelfState"];
+                        state?: components["schemas"]["ShelfState"];
+                        onlyMe?: boolean;
                     };
                 };
             };
@@ -3875,7 +3876,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A person's Shelf: all of mine (with itemId); anyone else's from the posts about it I may see, one per item with the newest such post's state (no itemId). A stranger's is empty. */
+        /** A person's Shelf: all of mine (with itemId and onlyMe); a connection's, everything they didn't keep to themselves, with their newest post about each that I may see (no itemId). A stranger's is empty. */
         get: {
             parameters: {
                 query?: never;
@@ -5107,6 +5108,8 @@ export interface components {
             postId?: string | null;
             /** Format: date-time */
             updatedAt: string;
+            /** @description Mine only: kept from my connections */
+            onlyMe?: boolean;
         };
         NewShelfItem: {
             kind: components["schemas"]["ShelfKind"];
@@ -5117,6 +5120,8 @@ export interface components {
             title?: string;
             byline?: string;
             year?: number;
+            /** @description Keep it from my connections (default false) */
+            onlyMe?: boolean;
         };
         /** @description One of my items (itemId), or a new one as in NewShelfItem */
         PostShelf: {

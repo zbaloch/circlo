@@ -110,7 +110,7 @@ public class PostController {
         }
         attachments.attach(me, id, null, media);
         if (p.shelf() != null) {
-            shelf.attach(me, id, p.shelf());
+            shelf.attach(me, id, p.shelf(), chosen.kind().equals("only_me"));
         }
         // Open timelines of everyone who may see it show "New posts" right away; it counts towards their evening reminder.
         List<UUID> readers = readers(me, id);
