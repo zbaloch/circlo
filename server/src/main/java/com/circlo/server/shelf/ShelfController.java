@@ -46,7 +46,7 @@ public class ShelfController {
         return Ids.bytes(TokenService.userOf(jwt));
     }
 
-    public record SearchResult(String source, String sourceId, String title, String byline, Integer year, String cover) {}
+    public record SearchResult(String source, String sourceId, String title, String byline, Integer year, String cover, String coverCredit) {}
 
     public record SearchView(boolean searchable, List<SearchResult> results) {}
 
@@ -65,7 +65,7 @@ public class ShelfController {
         }
         ShelfCatalogs.Search s = catalogs.search(kind, query);
         return new SearchView(s.searchable(), s.results().stream()
-                .map(f -> new SearchResult(f.source(), f.sourceId(), f.title(), f.byline(), f.year(), items.signedCover(f.cover())))
+                .map(f -> new SearchResult(f.source(), f.sourceId(), f.title(), f.byline(), f.year(), items.signedCover(f.cover()), f.credit()))
                 .toList());
     }
 

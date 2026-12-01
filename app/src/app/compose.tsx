@@ -308,7 +308,7 @@ export default function ComposeScreen() {
           {shelf ? (
             <View className="gap-2 pl-12">
               <View className="relative">
-                <ShelfPostCard card={{ ...shelf.pick, state: shelf.state, byline: shelf.pick.byline ?? null, year: shelf.pick.year ?? null, cover: shelf.pick.cover ?? null }} />
+                <ShelfPostCard card={{ ...shelf.pick, state: shelf.state, byline: shelf.pick.byline ?? null, year: shelf.pick.year ?? null, cover: shelf.pick.cover ?? null, coverCredit: shelf.pick.coverCredit ?? null }} />
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Remove from post"

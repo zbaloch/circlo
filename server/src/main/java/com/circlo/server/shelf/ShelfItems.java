@@ -34,9 +34,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class ShelfItems {
 
-    public static final String KINDS = "book|film|series|album|song|game";
+    public static final String KINDS = "book|film|series|album|song|game|thing";
     public static final String STATES = "want|now|finished";
-    public static final String SOURCES = "openlibrary|tmdb|musicbrainz|igdb";
+    public static final String SOURCES = "openlibrary|tmdb|musicbrainz|igdb|wikidata";
     static final int MAX_ITEMS = 5_000;
     static final int MAX_TITLE = 300;
 
@@ -54,19 +54,22 @@ public class ShelfItems {
             @Pattern(regexp = SOURCES) String source, @Pattern(regexp = "[A-Za-z0-9:_-]{1,100}") String sourceId,
             @Size(max = 4 * MAX_TITLE) String title, @Size(max = 4 * MAX_TITLE) String byline, @Min(1) @Max(2100) Integer year) {}
 
-    /** The card on a post. `cover` is a signed Circlo path, or null. */
-    public record ShelfView(String kind, String state, String title, String byline, Integer year, String cover) {}
+    /**
+     * The card on a post. `cover` is a signed Circlo path, or null; `coverCredit` the photo's credit where its licence
+     * asks for one (Wikimedia Commons), shown beside it.
+     */
+    public record ShelfView(String kind, String state, String title, String byline, Integer year, String cover, String coverCredit) {}
 
     /**
      * An item on my own Shelf; `postId` is my newest post about it, if any; `onlyMe`: kept from my connections;
      * `source`/`sourceId`: the catalogue entry it came from (null when typed), so the app can tell what's already there.
      */
     public record MyItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
-            Instant updatedAt, boolean onlyMe, String source, String sourceId) {}
+            Instant updatedAt, boolean onlyMe, String source, String sourceId, String coverCredit) {}
 
     /** An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. */
     public record TheirItem(String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
-            Instant updatedAt) {}
+            Instant updatedAt, String coverCredit) {}
 
     private final JdbcTemplate jdbc;
     private final ShelfCatalogs catalogs;
@@ -86,7 +89,9 @@ public class ShelfItems {
             "series", List.of("Want to watch", "Watching", "Watched"),
             "album", List.of("Want to listen to", "Listening to", "Listened to"),
             "song", List.of("Want to listen to", "Listening to", "Listened to"),
-            "game", List.of("Want to play", "Playing", "Played"));
+            "game", List.of("Want to play", "Playing", "Played"),
+            // Things (owner 2026-12-01): stuff I want, have, or had (sold, given away, thrown out, stopped working).
+            "thing", List.of("Want", "Have", "Had"));
 
     static String words(String kind, String state) {
         return WORDS.get(kind).get(switch (state) {
@@ -116,6 +121,7 @@ public class ShelfItems {
     private byte[] upsert(byte[] me, String kind, String state, String source, String sourceId, String title, String byline, Integer year,
             Boolean onlyMe, boolean onlyMeIfNew) {
         String cover = null;
+        String credit = null;
         boolean fromCatalog = false;
         if (source != null || sourceId != null) {
             if (!kind.equals(ShelfCatalogs.kindOf(source, sourceId))) {
@@ -128,6 +134,7 @@ public class ShelfItems {
                 byline = found.get().byline();
                 year = found.get().year();
                 cover = found.get().cover();
+                credit = found.get().credit();
             }
         }
         String t = clean(title);
@@ -144,7 +151,8 @@ public class ShelfItems {
         if (!existing.isEmpty()) {
             byte[] id = existing.get(0);
             if (fromCatalog) {
-                jdbc.update("UPDATE shelf_items SET title = ?, byline = ?, year_num = ?, cover_url = ? WHERE id = ?", t, b, year, cover, id);
+                jdbc.update("UPDATE shelf_items SET title = ?, byline = ?, year_num = ?, cover_url = ?, cover_credit = ? WHERE id = ?", t, b, year,
+                        cover, credit, id);
             }
             jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ?", state, now, id);
             if (onlyMe != null) {
@@ -158,9 +166,9 @@ public class ShelfItems {
         }
         byte[] id = Ids.bytes(Ids.newId());
         jdbc.update("""
-                INSERT INTO shelf_items (id, user_id, kind, state, title, byline, year_num, source, source_id, cover_url, only_me, created_at,
-                  updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", id, me, kind, state, t, b, year, source, sourceId, cover,
+                INSERT INTO shelf_items (id, user_id, kind, state, title, byline, year_num, source, source_id, cover_url, cover_credit, only_me,
+                  created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", id, me, kind, state, t, b, year, source, sourceId, cover, credit,
                 onlyMe != null ? onlyMe : onlyMeIfNew, now, now);
         return id;
     }
@@ -213,11 +221,11 @@ public class ShelfItems {
         return jdbc.query("""
                 SELECT i.id, i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id
-                         ORDER BY p.created_at DESC LIMIT 1), i.only_me, i.source, i.source_id
+                         ORDER BY p.created_at DESC LIMIT 1), i.only_me, i.source, i.source_id, i.cover_credit
                   FROM shelf_items i WHERE i.user_id = ? """ + filter + " ORDER BY i.updated_at DESC",
                 (rs, n) -> new MyItem(Ids.uuid(rs.getBytes(1)), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
                         rs.getObject(6, Integer.class), cover(rs.getString(7), now), rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)),
-                        rs.getTimestamp(8).toInstant(), rs.getBoolean(10), rs.getString(11), rs.getString(12)), all);
+                        rs.getTimestamp(8).toInstant(), rs.getBoolean(10), rs.getString(11), rs.getString(12), rs.getString(13)), all);
     }
 
     /**
@@ -234,13 +242,15 @@ public class ShelfItems {
         args.addAll(List.of(ownerId, viewer, ownerId, ownerId));
         return jdbc.query("""
                 SELECT i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
+                       i.cover_credit,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id AND """
                 + PostAccess.VISIBLE + """
                          ORDER BY p.created_at DESC LIMIT 1)
                   FROM shelf_items i
                  WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + " ORDER BY i.updated_at DESC LIMIT 5000",
                 (rs, n) -> new TheirItem(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getObject(5, Integer.class),
-                        cover(rs.getString(6), now), rs.getBytes(8) == null ? null : Ids.uuid(rs.getBytes(8)), rs.getTimestamp(7).toInstant()),
+                        cover(rs.getString(6), now), rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)), rs.getTimestamp(7).toInstant(),
+                        rs.getString(8)),
                 args.toArray());
     }
 
@@ -265,8 +275,8 @@ public class ShelfItems {
             item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year(), null, onlyMePost);
         }
         jdbc.update("""
-                INSERT INTO post_shelf (post_id, item_id, kind, state, title, byline, year_num, cover_url)
-                SELECT ?, id, kind, ?, title, byline, year_num, cover_url FROM shelf_items WHERE id = ?""", postId, s.state(), item);
+                INSERT INTO post_shelf (post_id, item_id, kind, state, title, byline, year_num, cover_url, cover_credit)
+                SELECT ?, id, kind, ?, title, byline, year_num, cover_url, cover_credit FROM shelf_items WHERE id = ?""", postId, s.state(), item);
     }
 
     /** The cards of these posts (those that are about something). */
@@ -276,11 +286,11 @@ public class ShelfItems {
         }
         Instant now = Instant.now();
         Map<UUID, ShelfView> out = new HashMap<>();
-        jdbc.query("SELECT post_id, kind, state, title, byline, year_num, cover_url FROM post_shelf WHERE post_id IN ("
+        jdbc.query("SELECT post_id, kind, state, title, byline, year_num, cover_url, cover_credit FROM post_shelf WHERE post_id IN ("
                 + String.join(",", Collections.nCopies(postIds.size(), "?")) + ")",
                 rs -> {
                     out.put(Ids.uuid(rs.getBytes(1)), new ShelfView(rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
-                            (Integer) rs.getObject(6, Integer.class), cover(rs.getString(7), now)));
+                            (Integer) rs.getObject(6, Integer.class), cover(rs.getString(7), now), rs.getString(8)));
                 }, postIds.stream().map(Ids::bytes).toArray());
         return out;
     }

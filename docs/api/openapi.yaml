@@ -1459,7 +1459,7 @@ paths:
   /v1/shelf/search:
     get:
       summary: >-
-        Search a catalogue for Shelf (books Open Library, films and TV series TMDB, albums and songs MusicBrainz, games IGDB), asked by
+        Search a catalogue for Shelf (books Open Library, films and TV series TMDB, albums and songs MusicBrainz, games IGDB, things Wikidata with Commons photos), asked by
         the server and cached for a day. searchable is false when that catalogue has no key or did not answer (add by
         name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400)
       parameters:
@@ -2144,9 +2144,9 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/ShelfCard" }
             - { type: "null" }
-    ShelfKind: { type: string, enum: [book, film, series, album, song, game] }
+    ShelfKind: { type: string, enum: [book, film, series, album, song, game, thing] }
     ShelfState: { type: string, enum: [want, now, finished] }
-    ShelfSource: { type: string, enum: [openlibrary, tmdb, musicbrainz, igdb] }
+    ShelfSource: { type: string, enum: [openlibrary, tmdb, musicbrainz, igdb, wikidata] }
     ShelfCard:
       type: object
       required: [kind, state, title]
@@ -2157,6 +2157,7 @@ components:
         byline: { type: [string, "null"] }
         year: { type: [integer, "null"] }
         cover: { type: [string, "null"], description: A signed Circlo image path (put the API address in front) }
+        coverCredit: { type: [string, "null"], description: "The photo's credit where its licence asks for one (Wikimedia Commons); show it beside the photo" }
     ShelfResult:
       type: object
       required: [source, sourceId, title]
@@ -2167,6 +2168,7 @@ components:
         byline: { type: [string, "null"] }
         year: { type: [integer, "null"] }
         cover: { type: [string, "null"] }
+        coverCredit: { type: [string, "null"] }
     MyShelfItem:
       type: object
       required: [kind, state, title, updatedAt]
@@ -2178,6 +2180,7 @@ components:
         byline: { type: [string, "null"] }
         year: { type: [integer, "null"] }
         cover: { type: [string, "null"] }
+        coverCredit: { type: [string, "null"] }
         postId: { type: [string, "null"], format: uuid, description: The newest post about it (that I may see) }
         updatedAt: { type: string, format: date-time }
         onlyMe: { type: boolean, description: "Mine only: kept from my connections" }

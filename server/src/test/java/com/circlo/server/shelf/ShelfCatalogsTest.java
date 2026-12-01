@@ -3,6 +3,7 @@ package com.circlo.server.shelf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -73,6 +74,33 @@ class ShelfCatalogsTest {
                         new ShelfCatalogs.Found("song", "musicbrainz", "recording:r1", "Something", "The Beatles", 1969,
                                 "https://coverartarchive.org/release-group/rg-abbey/front-250"),
                         new ShelfCatalogs.Found("song", "musicbrainz", "recording:r3", "Something", "Shirley Bassey", null, null));
+    }
+
+    @Test
+    void readsWikidataThingsWithTheirCommonsPhotosAndCredits() {
+        JsonNode search = json("""
+                {"search": [{"id": "Q1", "label": "Leica M6", "description": "35 mm rangefinder camera"},
+                            {"id": "Q2", "label": "Bag", "description": "flexible container"},
+                            {"id": "P31", "label": "instance of"}, {"id": "Q3"}]}""");
+        assertThat(ShelfCatalogs.wikidataIds(search)).containsExactly("Q1", "Q2");
+        JsonNode entities = json("""
+                {"entities": {"Q1": {"claims": {"P18": [{"mainsnak": {"datavalue": {"value": "Leica M6 (front).jpg"}}}]}},
+                              "Q2": {"claims": {}}}}""");
+        Map<String, String> files = ShelfCatalogs.wikidataImages(entities);
+        assertThat(files).containsExactly(Map.entry("Q1", "Leica M6 (front).jpg"));
+        JsonNode commons = json("""
+                {"query": {"pages": {"-1": {"title": "File:Leica M6 (front).jpg", "imageinfo": [{"extmetadata": {
+                  "Artist": {"value": "<a href=\\"https://example.test\\">Jane <b>Doe</b></a>"}, "LicenseShortName": {"value": "CC BY-SA 4.0"}}}]}}}}""");
+        Map<String, String> credits = ShelfCatalogs.commonsCredits(commons);
+        assertThat(credits).containsExactly(Map.entry("Leica M6 (front).jpg", "Photo: Jane Doe, CC BY-SA 4.0 (Wikimedia Commons)"));
+
+        assertThat(ShelfCatalogs.wikidata(search, files, credits)).containsExactly(
+                new ShelfCatalogs.Found("thing", "wikidata", "Q1", "Leica M6", "35 mm rangefinder camera", null,
+                        "https://commons.wikimedia.org/wiki/Special:FilePath/Leica_M6_%28front%29.jpg?width=400",
+                        "Photo: Jane Doe, CC BY-SA 4.0 (Wikimedia Commons)"),
+                new ShelfCatalogs.Found("thing", "wikidata", "Q2", "Bag", "flexible container", null, null, null));
+        assertThat(ShelfCatalogs.kindOf("wikidata", "Q1")).isEqualTo("thing");
+        assertThat(ShelfCatalogs.kindOf("wikidata", "P31")).isNull();
     }
 
     @Test

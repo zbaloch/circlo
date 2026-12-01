@@ -8,7 +8,7 @@ import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { ChoiceChips, Sheet } from '@/components/sheet';
 import { ShelfPicker } from '@/components/shelf-picker';
-import { ShelfFilterChips, ShelfGrid, ShelfPostCard } from '@/components/shelf-ui';
+import { CoverCredit, ShelfFilterChips, ShelfGrid, ShelfPostCard } from '@/components/shelf-ui';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
@@ -180,7 +180,7 @@ export default function ShelfScreen() {
       <Sheet visible={!!adding} title="Add to Shelf" onClose={() => setAdding(null)}>
         {adding ? (
           <View className="gap-4 px-5 pb-2">
-            <ShelfPostCard card={{ kind: adding.pick.kind, state: adding.state, title: adding.pick.title, byline: adding.pick.byline ?? null, year: adding.pick.year ?? null, cover: adding.pick.cover ?? null }} />
+            <ShelfPostCard card={{ kind: adding.pick.kind, state: adding.state, title: adding.pick.title, byline: adding.pick.byline ?? null, year: adding.pick.year ?? null, cover: adding.pick.cover ?? null, coverCredit: adding.pick.coverCredit ?? null }} />
             <ChoiceChips label="State" options={stateChoices(adding.pick.kind)} selected={adding.state} onSelect={(state) => setAdding({ ...adding, state })} />
             <OnlyMeRow value={adding.onlyMe} onChange={(onlyMe) => setAdding({ ...adding, onlyMe })} />
             <View className="flex-row gap-3">
@@ -199,6 +199,11 @@ export default function ShelfScreen() {
         {open ? (
           <View className="gap-1 px-5 pb-2">
             <ChoiceChips label="State" options={stateChoices(open.kind)} selected={open.state} onSelect={(state) => move(open, state)} />
+            {open.coverCredit ? (
+              <View className="pt-2">
+                <CoverCredit credit={open.coverCredit} />
+              </View>
+            ) : null}
             <View className="h-3" />
             <OnlyMeRow value={!!open.onlyMe} onChange={(onlyMe) => keepToMe(open, onlyMe)} />
             <SheetRow

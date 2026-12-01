@@ -56,6 +56,8 @@ class ShelfIT extends IntegrationTest {
                         : null;
                 case "/3/search/tv" -> """
                         {"results": [{"id": 1399, "name": "Game of Thrones", "first_air_date": "2011-04-17", "poster_path": "/got.jpg"}]}""";
+                // Wikidata and Commons share /w/api.php; the action says which.
+                case "/w/api.php" -> wikimedia(ex.getRequestURI().getRawQuery());
                 case "/ws/2/recording" -> """
                         {"recordings": [{"id": "rec-something", "title": "Something", "first-release-date": "1969-09-26",
                           "artist-credit": [{"name": "The Beatles"}], "releases": [{"release-group": {"id": "rg-abbey"}}]}]}""";
@@ -86,7 +88,23 @@ class ShelfIT extends IntegrationTest {
         registry.add("circlo.shelf.tmdb-token", () -> "test-tmdb-token");
         registry.add("circlo.shelf.music-brainz-url", () -> base);
         registry.add("circlo.shelf.igdb-client-id", () -> "");
+        registry.add("circlo.shelf.wikidata-url", () -> base);
+        registry.add("circlo.shelf.commons-url", () -> base);
         registry.add("circlo.shelf.igdb-client-secret", () -> "");
+    }
+
+    private static String wikimedia(String query) {
+        if (query.contains("action=wbsearchentities")) {
+            return """
+                    {"search": [{"id": "Q1", "label": "Leica M6", "description": "35 mm rangefinder camera"}]}""";
+        }
+        if (query.contains("action=wbgetentities")) {
+            return """
+                    {"entities": {"Q1": {"claims": {"P18": [{"mainsnak": {"datavalue": {"value": "Leica M6.jpg"}}}]}}}}""";
+        }
+        return """
+                {"query": {"pages": {"-1": {"title": "File:Leica M6.jpg", "imageinfo": [{"extmetadata": {
+                  "Artist": {"value": "Jane Doe"}, "LicenseShortName": {"value": "CC BY 4.0"}}}]}}}}""";
     }
 
     @AfterAll
@@ -195,6 +213,31 @@ class ShelfIT extends IntegrationTest {
 
         assertThat(me.status("GET", "/v1/shelf/search?kind=podcast&q=abc", null)).isEqualTo(400);
         assertThat(me.status("GET", "/v1/shelf/search?kind=book&q=a", null)).isEqualTo(400);
+    }
+
+    @Test
+    void thingsComeFromWikidataWithTheirPhotosCredited() {
+        TestUser me = user("sh_thing");
+        TestUser friend = user("sh_thing_friend");
+        me.befriend(friend);
+        Map<String, Object> camera = results(search(me, "thing", "leica m6")).get(0);
+        assertThat(camera).containsEntry("source", "wikidata").containsEntry("sourceId", "Q1").containsEntry("title", "Leica M6")
+                .containsEntry("byline", "35 mm rangefinder camera").containsEntry("coverCredit", "Photo: Jane Doe, CC BY 4.0 (Wikimedia Commons)");
+        assertThat(coverAddress(camera.get("cover"))).isEqualTo("https://commons.wikimedia.org/wiki/Special:FilePath/Leica_M6.jpg?width=400");
+
+        // Want, Have, Had: added as Have, then posted about as Had; the photo's credit goes wherever the photo does.
+        Map<String, Object> item = add(me, body("kind", "thing", "state", "now", "source", "wikidata", "sourceId", "Q1", "title", "Leica M6"));
+        assertThat(item).containsEntry("coverCredit", "Photo: Jane Doe, CC BY 4.0 (Wikimedia Commons)");
+        assertThat(shelf(friend, me).get(0)).containsEntry("coverCredit", "Photo: Jane Doe, CC BY 4.0 (Wikimedia Commons)");
+        String post = postAbout(me, "", body("itemId", item.get("itemId"), "state", "finished"), "everyone", List.of());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> card = (Map<String, Object>) newApp(friend, "GET", "/v1/posts/" + post, null).getBody().get("shelf");
+        assertThat(card).containsEntry("kind", "thing").containsEntry("state", "finished")
+                .containsEntry("coverCredit", "Photo: Jane Doe, CC BY 4.0 (Wikimedia Commons)");
+        assertThat(me.call("GET", "/v1/posts/" + post, null).getBody().get("text")).isEqualTo("Had: Leica M6, 35 mm rangefinder camera");
+
+        // A thing typed by name has no photo and no credit.
+        assertThat(add(me, body("kind", "thing", "state", "want", "title", "A red bicycle"))).containsEntry("coverCredit", null);
     }
 
     // ---------- my Shelf ----------

@@ -9,9 +9,18 @@ import { usePalette } from '@/theme/use-palette';
 
 const SIZES = { sm: 'h-14 w-10 rounded-md', md: 'h-20 w-14 rounded-lg' };
 
-/** Albums and songs have square covers; books, films, TV and games are posters. */
+/** Albums, songs and things (photos) are square; books, films, TV and games are posters. */
 function aspect(kind: ShelfCard['kind']): string {
-  return kind === 'album' || kind === 'song' ? 'aspect-square' : 'aspect-[2/3]';
+  return kind === 'album' || kind === 'song' || kind === 'thing' ? 'aspect-square' : 'aspect-[2/3]';
+}
+
+/** A photo's credit, where its licence asks for one: "Photo: Jane Doe, CC BY-SA 4.0 (Wikimedia Commons)". */
+export function CoverCredit({ credit }: { credit?: string | null }) {
+  return credit ? (
+    <Text numberOfLines={2} className="text-[11px] leading-[14px] text-muted dark:text-muted-dark">
+      {credit}
+    </Text>
+  ) : null;
 }
 
 /**
@@ -60,6 +69,7 @@ export function ShelfPostCard({ card, onPress }: { card: ShelfCard; onPress?: ()
             {line}
           </Text>
         ) : null}
+        <CoverCredit credit={card.coverCredit} />
       </View>
     </Pressable>
   );

@@ -309,4 +309,24 @@ describe('a post about something', () => {
     expect(screen.getByLabelText('Reading: Project Hail Mary, Andy Weir · 2021')).toBeTruthy();
     expect(screen.getByText('Reading')).toBeTruthy();
   });
+
+  it('credits a thing’s photo beside it', async () => {
+    const post: FeedPost = {
+      postId: 'p2',
+      authorId: 'u1',
+      authorName: 'Sara',
+      authorHandle: 'sara',
+      createdAtMs: Date.now(),
+      text: '',
+      media: [],
+      mine: false,
+      replyCount: 0,
+      likeCount: 0,
+      likedByMe: false,
+      shelf: { kind: 'thing', state: 'finished', title: 'Leica M6', byline: 'camera', year: null, cover: 'http://api.test/c', coverCredit: 'Photo: Jane Doe, CC BY 4.0 (Wikimedia Commons)' },
+    };
+    await render(<PostCard post={post} name="Sara" handle="sara" />);
+    expect(screen.getByText('Had')).toBeTruthy();
+    expect(screen.getByText('Photo: Jane Doe, CC BY 4.0 (Wikimedia Commons)')).toBeTruthy();
+  });
 });

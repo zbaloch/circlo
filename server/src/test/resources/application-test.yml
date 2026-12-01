@@ -44,6 +44,8 @@ circlo:
     music-brainz-url: http://127.0.0.1:9
     igdb-url: http://127.0.0.1:9
     twitch-url: http://127.0.0.1:9
+    wikidata-url: http://127.0.0.1:9
+    commons-url: http://127.0.0.1:9
     tmdb-token: ""
     igdb-client-id: ""
     igdb-client-secret: ""
