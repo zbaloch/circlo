@@ -10,6 +10,7 @@ import type { components } from '@/api/schema';
 import { gifHasMetadata, isGif, stripGifMetadata } from './strip-metadata';
 
 export const MAX_IMAGES = 4;
+export const VOICE_MIME = 'audio/mp4';
 export const MAX_VIDEOS = 1;
 const FULL_EDGE = 2048;
 const THUMB_EDGE = 480;
@@ -137,6 +138,23 @@ export async function uploadAvatar(media: PickedMedia): Promise<string> {
   const [slot] = ok(await api.POST('/v1/media/uploads', { body: { files: [{ size: photo.blob.size, mime: 'image/jpeg' }] } }));
   await put(slot.putUrl, photo, () => undefined);
   return slot.objectKey;
+}
+
+/** Uploads a voice message recorded in the browser (MediaRecorder, `audio/mp4`): one file, no preview. */
+export async function uploadVoice(uri: string, durationMs: number): Promise<NewAttachment> {
+  try {
+    const blob = await (await fetch(uri)).blob();
+    const [slot] = ok(await api.POST('/v1/media/uploads', { body: { files: [{ size: blob.size, mime: VOICE_MIME }] } }));
+    await put(slot.putUrl, { blob, mime: VOICE_MIME, width: 0, height: 0 }, () => undefined);
+    return { type: 'audio', objectKey: slot.objectKey, durationMs: Math.round(durationMs) };
+  } finally {
+    discardRecording(uri);
+  }
+}
+
+/** Lets go of a recording that won't be sent, or has been uploaded. */
+export function discardRecording(uri: string | null | undefined) {
+  if (uri?.startsWith('blob:')) URL.revokeObjectURL(uri);
 }
 
 export function discardPrepared(_items: PreparedItem[]) {

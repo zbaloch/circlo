@@ -116,21 +116,41 @@ public class ChatController {
     public record ChatView(UUID chatId, String name, List<People.Person> members, MessageView lastMessage, int unread, long readSeq,
             Instant updatedAt) {}
 
-    /** Messages as `viewer` sees them, with the quote of each reply. */
-    private List<MessageView> messages(byte[] viewer, String where, Object... args) {
+    /**
+     * What apps that don't ask for voice messages (`?voice=1`) get instead of one: they'd draw the audio as a photo, so
+     * the message comes without attachments and with this text.
+     */
+    static final String VOICE_PLACEHOLDER = "Voice message. Update Circlo to play it.";
+
+    /** Whether the app asked for voice messages (`voice=1`); without it they come as {@link #VOICE_PLACEHOLDER}. */
+    static boolean wantsVoice(String voice) {
+        return "1".equals(voice) || "true".equals(voice);
+    }
+
+    /**
+     * Messages as `viewer` sees them, with the quote of each reply. Without `voice`, a voice message comes as
+     * {@link #VOICE_PLACEHOLDER} with no attachments.
+     */
+    private List<MessageView> messages(byte[] viewer, boolean voice, String where, Object... args) {
         record Row(long seq, UUID id, UUID sender, String body, UUID replyTo, Instant at) {}
         List<Row> rows = jdbc.query("SELECT seq, id, sender_id, body, reply_to, created_at FROM chat_messages " + where,
                 (rs, i) -> new Row(rs.getLong(1), Ids.uuid(rs.getBytes(2)), Ids.uuid(rs.getBytes(3)), rs.getString(4),
                         rs.getBytes(5) == null ? null : Ids.uuid(rs.getBytes(5)), rs.getTimestamp(6).toInstant()), args);
         Map<UUID, List<Attachments.AttachmentView>> media = attachments.of("message_id", rows.stream().map(Row::id).toList());
-        Map<UUID, Quote> quotes = quotes(viewer, rows.stream().map(Row::replyTo).filter(java.util.Objects::nonNull).distinct().toList());
-        return rows.stream().map(r -> new MessageView(r.seq(), r.id(), r.sender(), r.body(), media.getOrDefault(r.id(), List.of()),
-                r.replyTo() == null ? null : quotes.getOrDefault(r.replyTo(), new Quote(r.replyTo(), false, null, null, null)), r.at()))
-                .toList();
+        Map<UUID, Quote> quotes = quotes(viewer, voice, rows.stream().map(Row::replyTo).filter(java.util.Objects::nonNull).distinct().toList());
+        return rows.stream().map(r -> {
+            List<Attachments.AttachmentView> files = media.getOrDefault(r.id(), List.of());
+            boolean placeholder = !voice && files.stream().anyMatch(a -> a.type().equals("audio"));
+            return new MessageView(r.seq(), r.id(), r.sender(), placeholder ? VOICE_PLACEHOLDER : r.body(), placeholder ? List.of() : files,
+                    r.replyTo() == null ? null : quotes.getOrDefault(r.replyTo(), new Quote(r.replyTo(), false, null, null, null)), r.at());
+        }).toList();
     }
 
-    /** Quotes of the messages replied to, leaving out deleted ones and those from people `viewer` blocked. */
-    private Map<UUID, Quote> quotes(byte[] viewer, List<UUID> ids) {
+    /**
+     * Quotes of the messages replied to, leaving out deleted ones and those from people `viewer` blocked. Without
+     * `voice`, a voice message is quoted as {@link #VOICE_PLACEHOLDER} with no `mediaType`.
+     */
+    private Map<UUID, Quote> quotes(byte[] viewer, boolean voice, List<UUID> ids) {
         if (ids.isEmpty()) {
             return Map.of();
         }
@@ -143,14 +163,17 @@ public class ChatController {
                 FROM chat_messages m WHERE m.id IN (%s)""".formatted(String.join(",", Collections.nCopies(ids.size(), "?")))
                 + NOT_BLOCKED.replace("sender_id", "m.sender_id"), rs -> {
                     UUID id = Ids.uuid(rs.getBytes(1));
-                    out.put(id, new Quote(id, true, Ids.uuid(rs.getBytes(2)), quoteText(rs.getString(3)), rs.getString(4)));
+                    String mediaType = rs.getString(4);
+                    boolean placeholder = !voice && "audio".equals(mediaType);
+                    out.put(id, new Quote(id, true, Ids.uuid(rs.getBytes(2)), placeholder ? VOICE_PLACEHOLDER : quoteText(rs.getString(3)),
+                            placeholder ? null : mediaType));
                 }, args.toArray());
         return out;
     }
 
     private static final String NOT_BLOCKED = " AND sender_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ?)";
 
-    private List<ChatView> chats(byte[] me, List<byte[]> chatIds) {
+    private List<ChatView> chats(byte[] me, boolean voice, List<byte[]> chatIds) {
         if (chatIds.isEmpty()) {
             return List.of();
         }
@@ -178,7 +201,7 @@ public class ChatController {
         for (byte[] chat : chatIds) {
             UUID id = Ids.uuid(chat);
             long read = readSeq.getOrDefault(id, 0L);
-            List<MessageView> last = messages(me, "WHERE chat_id = ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT 1", chat, me);
+            List<MessageView> last = messages(me, voice, "WHERE chat_id = ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT 1", chat, me);
             Integer unread = jdbc.queryForObject("SELECT COUNT(*) FROM chat_messages WHERE chat_id = ? AND seq > ? AND sender_id <> ?" + NOT_BLOCKED,
                     Integer.class, chat, read, me, me);
             List<People.Person> members = others.getOrDefault(id, List.of()).stream().filter(persons::containsKey).map(persons::get).toList();
@@ -192,17 +215,19 @@ public class ChatController {
 
     // ---------- chats ----------
 
+    /** `voice=1`: this app plays voice messages (see {@link #VOICE_PLACEHOLDER}); the same on every chat endpoint. */
     @GetMapping("/v1/chats")
-    public List<ChatView> list(@AuthenticationPrincipal Jwt jwt) {
+    public List<ChatView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(value = "voice", required = false) String voice) {
         byte[] me = me(jwt);
-        return chats(me, jdbc.query("SELECT chat_id FROM chat_members WHERE user_id = ?", (rs, i) -> rs.getBytes(1), (Object) me));
+        return chats(me, wantsVoice(voice), jdbc.query("SELECT chat_id FROM chat_members WHERE user_id = ?", (rs, i) -> rs.getBytes(1), (Object) me));
     }
 
     @GetMapping("/v1/chats/{chatId}")
-    public ChatView get(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId) {
+    public ChatView get(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId,
+            @RequestParam(value = "voice", required = false) String voice) {
         byte[] me = me(jwt);
         requireMember(Ids.bytes(chatId), me);
-        return chats(me, List.of(Ids.bytes(chatId))).get(0);
+        return chats(me, wantsVoice(voice), List.of(Ids.bytes(chatId))).get(0);
     }
 
     public record NewChat(@NotNull @Size(min = 1, max = MAX_MEMBERS - 1) List<UUID> userIds, @Size(max = 50) String name) {}
@@ -211,7 +236,8 @@ public class ChatController {
     @PostMapping("/v1/chats")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public ChatView create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody NewChat r) {
+    public ChatView create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody NewChat r,
+            @RequestParam(value = "voice", required = false) String voice) {
         byte[] me = me(jwt);
         UUID self = Ids.uuid(me);
         List<UUID> others = new ArrayList<>(new LinkedHashSet<>(r.userIds()));
@@ -229,7 +255,7 @@ public class ChatController {
                     WHERE c.name IS NULL AND (SELECT COUNT(*) FROM chat_members m WHERE m.chat_id = c.id) = 2 LIMIT 1""",
                     (rs, i) -> rs.getBytes(1), me, Ids.bytes(others.get(0)));
             if (!existing.isEmpty()) {
-                return chats(me, existing).get(0);
+                return chats(me, wantsVoice(voice), existing).get(0);
             }
         }
         byte[] chat = Ids.bytes(Ids.newId());
@@ -238,7 +264,7 @@ public class ChatController {
         for (UUID u : others) {
             jdbc.update("INSERT INTO chat_members (chat_id, user_id, joined_at) VALUES (?, ?, ?)", chat, Ids.bytes(u), now());
         }
-        return chats(me, List.of(chat)).get(0);
+        return chats(me, wantsVoice(voice), List.of(chat)).get(0);
     }
 
     public record AddMembers(@NotNull @Size(min = 1, max = MAX_MEMBERS) List<UUID> userIds) {}
@@ -246,7 +272,8 @@ public class ChatController {
     /** Adds my friends to a chat I'm in. They see messages from then on. */
     @PostMapping("/v1/chats/{chatId}/members")
     @Transactional
-    public ChatView addMembers(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId, @Valid @RequestBody AddMembers r) {
+    public ChatView addMembers(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId, @Valid @RequestBody AddMembers r,
+            @RequestParam(value = "voice", required = false) String voice) {
         byte[] me = me(jwt);
         byte[] chat = Ids.bytes(chatId);
         requireMember(chat, me);
@@ -260,7 +287,7 @@ public class ChatController {
         for (UUID u : adding) {
             jdbc.update("INSERT INTO chat_members (chat_id, user_id, joined_at, read_seq) VALUES (?, ?, ?, ?)", chat, Ids.bytes(u), now(), last);
         }
-        return chats(me, List.of(chat)).get(0);
+        return chats(me, wantsVoice(voice), List.of(chat)).get(0);
     }
 
     /** Removes someone from a chat (any member may), or leaves it (my own id). An empty chat is deleted. */
@@ -287,15 +314,16 @@ public class ChatController {
     @GetMapping("/v1/chats/{chatId}/messages")
     public List<MessageView> messages(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId,
             @RequestParam(value = "after", required = false) Long after, @RequestParam(value = "before", required = false) Long before,
-            @RequestParam(value = "limit", defaultValue = "100") int limit) {
+            @RequestParam(value = "limit", defaultValue = "100") int limit, @RequestParam(value = "voice", required = false) String voice) {
         byte[] me = me(jwt);
         byte[] chat = Ids.bytes(chatId);
         requireMember(chat, me);
         int n = Math.max(1, Math.min(limit, 200));
         if (after != null) {
-            return messages(me, "WHERE chat_id = ? AND seq > ?" + NOT_BLOCKED + " ORDER BY seq LIMIT ?", chat, after, me, n);
+            return messages(me, wantsVoice(voice), "WHERE chat_id = ? AND seq > ?" + NOT_BLOCKED + " ORDER BY seq LIMIT ?", chat, after, me, n);
         }
-        List<MessageView> page = new ArrayList<>(messages(me, "WHERE chat_id = ? AND seq < ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT ?",
+        List<MessageView> page = new ArrayList<>(messages(me, wantsVoice(voice),
+                "WHERE chat_id = ? AND seq < ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT ?",
                 chat, before == null ? Long.MAX_VALUE : before, me, n));
         Collections.reverse(page);
         return page;
@@ -305,10 +333,15 @@ public class ChatController {
     public record NewMessage(@NotNull @Size(max = 4 * MAX_CHARS) String text,
             @Size(max = Attachments.MAX_PER_ITEM) List<Attachments.@Valid NewAttachment> media, UUID replyTo) {}
 
+    /**
+     * A message with words, photos or a video, or a voice message: exactly one `audio` attachment and no words. The
+     * answer shows a voice message I sent as one even without `voice=1` (only apps that play them can send one).
+     */
     @PostMapping("/v1/chats/{chatId}/messages")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public MessageView send(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId, @Valid @RequestBody NewMessage r) {
+    public MessageView send(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId, @Valid @RequestBody NewMessage r,
+            @RequestParam(value = "voice", required = false) String voice) {
         byte[] me = me(jwt);
         byte[] chat = Ids.bytes(chatId);
         requireMember(chat, me);
@@ -321,6 +354,10 @@ public class ChatController {
         if (chars > MAX_CHARS || (chars == 0 && media.isEmpty())) {
             throw ApiException.badRequest("invalid_text");
         }
+        boolean voiceMessage = Attachments.isVoice(media);
+        if (voiceMessage && chars > 0) {
+            throw ApiException.badRequest("invalid_voice_message");
+        }
         byte[] replyTo = r.replyTo() == null ? null : Ids.bytes(r.replyTo());
         if (replyTo != null && jdbc.queryForList("SELECT 1 FROM chat_messages WHERE id = ? AND chat_id = ?", replyTo, chat).isEmpty()) {
             throw ApiException.badRequest("invalid_reply");
@@ -329,7 +366,7 @@ public class ChatController {
         jdbc.update("INSERT INTO chat_messages (id, chat_id, sender_id, body, reply_to, created_at) VALUES (?, ?, ?, ?, ?, ?)", Ids.bytes(id),
                 chat, me, text, replyTo, now());
         attachments.attach(me, null, Ids.bytes(id), media);
-        MessageView sent = messages(me, "WHERE id = ?", (Object) Ids.bytes(id)).get(0);
+        MessageView sent = messages(me, voiceMessage || wantsVoice(voice), "WHERE id = ?", (Object) Ids.bytes(id)).get(0);
         jdbc.update("UPDATE chat_members SET read_seq = GREATEST(read_seq, ?) WHERE chat_id = ? AND user_id = ?", sent.seq(), chat, me);
         List<UUID> everyone = members(chat);
         notifier.changed(everyone);

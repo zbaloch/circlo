@@ -32,7 +32,9 @@ public class UploadController {
 
     static final long MAX_IMAGE = 25L * 1024 * 1024;
     static final long MAX_VIDEO = 512L * 1024 * 1024;
-    static final String MIME = "image/jpeg|image/png|image/webp|image/gif|video/mp4|video/quicktime|video/webm";
+    /** A voice message (AAC in MP4, about 1.8 MB for the longest, 5 minutes). */
+    static final long MAX_AUDIO = 10L * 1024 * 1024;
+    static final String MIME = "image/jpeg|image/png|image/webp|image/gif|video/mp4|video/quicktime|video/webm|audio/mp4";
 
     private final JdbcTemplate jdbc;
     private final MediaUrlSigner signer;
@@ -59,7 +61,7 @@ public class UploadController {
         }
         List<UploadSlot> slots = new ArrayList<>();
         for (UploadItem f : r.files()) {
-            if (f.mime().startsWith("image/") && f.size() > MAX_IMAGE) {
+            if ((f.mime().startsWith("image/") && f.size() > MAX_IMAGE) || (f.mime().startsWith("audio/") && f.size() > MAX_AUDIO)) {
                 throw ApiException.badRequest("file_too_large");
             }
             String key = MediaUrlSigner.newObjectKey();

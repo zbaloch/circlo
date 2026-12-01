@@ -144,7 +144,7 @@ describe('Playing an episode', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Play' }));
     await settle();
-    expect(mockAudioMode).toHaveBeenCalledWith({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' });
+    expect(mockAudioMode).toHaveBeenCalledWith({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix', allowsRecording: false });
     expect(mockPlayer.replace).toHaveBeenCalledWith({ uri: 'https://sphinx.acast.example/p1/media.mp3' });
     expect(mockPlayer.play).toHaveBeenCalled();
     expect(mockPlayer.setActiveForLockScreen).toHaveBeenCalledWith(

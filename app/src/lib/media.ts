@@ -17,6 +17,8 @@ import type { components } from '@/api/schema';
 import { gifHasMetadata, isGif, jpegHasMetadata, neutralizeMp4Metadata, stripGifMetadata, stripJpegMetadata, type BoxIO } from './strip-metadata';
 
 export const MAX_IMAGES = 4;
+/** Voice messages: AAC in MP4, the one format every Circlo app records and plays. */
+export const VOICE_MIME = 'audio/mp4';
 export const MAX_VIDEOS = 1;
 const FULL_EDGE = 2048;
 const THUMB_EDGE = 480;
@@ -166,6 +168,41 @@ export async function uploadAvatar(media: PickedMedia): Promise<string> {
     return slot.objectKey;
   } finally {
     if (photo.file.exists) photo.file.delete();
+  }
+}
+
+/**
+ * Uploads a recorded voice message (AAC in MP4, PLAN.md "Voice messages") as its attachment: a copy of the recording
+ * with any metadata boxes wiped (as for videos), one file, no preview. The recording itself is deleted either way.
+ */
+export async function uploadVoice(uri: string, durationMs: number): Promise<NewAttachment> {
+  const copy = new File(workDir('outbox'), tmpName('m4a'));
+  try {
+    await new File(uri).copy(copy);
+    const { io, close } = fileIO(copy);
+    try {
+      neutralizeMp4Metadata(io);
+    } finally {
+      close();
+    }
+    const [slot] = ok(await api.POST('/v1/media/uploads', { body: { files: [{ size: copy.size, mime: VOICE_MIME }] } }));
+    const res = await copy.upload(slot.putUrl, { httpMethod: 'PUT', uploadType: UploadType.BINARY_CONTENT, headers: { 'Content-Type': VOICE_MIME } });
+    if (res.status !== 200) throw new Error(`upload failed (${res.status})`);
+    return { type: 'audio', objectKey: slot.objectKey, durationMs: Math.round(durationMs) };
+  } finally {
+    if (copy.exists) copy.delete();
+    discardRecording(uri);
+  }
+}
+
+/** Deletes a recording that won't be sent (binned, too short) or has been copied for upload. */
+export function discardRecording(uri: string | null | undefined) {
+  if (!uri) return;
+  try {
+    const f = new File(uri);
+    if (f.exists) f.delete();
+  } catch {
+    // already gone
   }
 }
 

@@ -35,6 +35,9 @@
   NeatStats as a path like `/ios/posts/created`, a time and a fixed per-platform user agent (`UsageCounter.USER_AGENTS`);
   never ids, IPs, real user agents or content. Add only actions
   people take, not reads or polling, and keep `UsageCountsIT` passing. Tests never reach the real NeatStats.
+- Voice messages (owner request 2026-11-30): one `audio` attachment (audio/mp4, no preview, 1 s to 5 min) and no
+  text, chats only. Every chat endpoint returns them as audio only with `?voice=1`; without it a voice message comes
+  as `ChatController.VOICE_PLACEHOLDER` with no attachments, because older apps draw any non-video as a photo.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.

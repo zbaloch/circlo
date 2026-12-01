@@ -7,7 +7,7 @@ import { Redirect, router, useFocusEffect, useLocalSearchParams, useNavigation }
 
 import { CHAT_ENABLED } from '@/lib/features';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, View, type TextInputInstance } from 'react-native';
+import { FlatList, Linking, Modal, Platform, Pressable, ScrollView, View, type TextInputInstance } from 'react-native';
 import { KeyboardSpacer } from '@/components/keyboard-spacer';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -22,7 +22,12 @@ import { showToast } from '@/lib/toast';
 import { blockUser, refreshBlocked, useBlocked, visibleMessages } from '@/lib/blocks';
 import { openViewer } from '@/lib/feed-store';
 import { useMe } from '@/lib/me';
-import { discardPicked, discardPrepared, MAX_IMAGES, prepare, upload, type PickedMedia, type PreparedItem } from '@/lib/media';
+import { discardPicked, discardPrepared, MAX_IMAGES, prepare, upload, uploadVoice, type PickedMedia, type PreparedItem } from '@/lib/media';
+import { ensureMicrophone } from '@/lib/microphone';
+import { stopVoice } from '@/lib/voice-player';
+import { canRecordVoice } from '@/lib/voice-support';
+import { VoiceMessage } from '@/components/voice-message';
+import { VoiceRecorderBar } from '@/components/voice-recorder';
 import {
   deleteMessage,
   markRead,
@@ -68,8 +73,16 @@ export function ChatScreen() {
   useEffect(() => {
     stagedNow.current = staged;
   }, [staged]);
-  // Leaving the chat throws away anything not sent.
-  useEffect(() => () => discardPicked(stagedNow.current), []);
+  // Leaving the chat throws away anything not sent, and stops a voice message playing.
+  useEffect(
+    () => () => {
+      discardPicked(stagedNow.current);
+      stopVoice();
+    },
+    [],
+  );
+  // Recording a voice message: the composer becomes the recording bar.
+  const [recording, setRecording] = useState(false);
   const [members, setMembers] = useState(false);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   // The message the next one replies to, and the one briefly highlighted after tapping a quote.
@@ -180,6 +193,41 @@ export function ChatScreen() {
     }
   };
 
+  // The microphone (owner 2026-12-01): Circlo's own page explains it before the system asks, as for notifications.
+  const record = async () => {
+    const answer = await ensureMicrophone();
+    if (answer === 'granted') setRecording(true);
+    else if (answer === 'blocked')
+      showAlert(
+        'Microphone is off for Circlo',
+        Platform.OS === 'web'
+          ? 'To record voice messages, allow the microphone for this site in your browser’s settings.'
+          : 'To record voice messages, turn on the microphone for Circlo in Settings.',
+        Platform.OS === 'web'
+          ? [{ text: 'OK' }]
+          : [
+              { text: 'Not now', style: 'cancel' },
+              { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+            ],
+      );
+  };
+
+  // A voice message is one recording and nothing else (it can still answer a message).
+  const sendVoice = async (rec: { uri: string; durationMs: number }) => {
+    setRecording(false);
+    setSending(true);
+    try {
+      const voice = await uploadVoice(rec.uri, rec.durationMs);
+      await sendMessage(account, conv.groupId, '', [voice], replyingTo?.messageId);
+      setReplying(null);
+      list.current?.scrollToEnd({ animated: true });
+    } catch (e) {
+      showAlert('Couldn’t send', e instanceof Error ? e.message : 'Check your connection and try again.');
+    } finally {
+      setSending(false);
+    }
+  };
+
   const attach = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({
       // With photos already waiting, only more photos (up to 4 in all); otherwise photos or one video.
@@ -204,6 +252,8 @@ export function ChatScreen() {
   };
 
   const canSend = conv.active;
+  // With nothing written or attached, send is a microphone, where this device can record.
+  const mic = canSend && !text.trim() && !staged.length && canRecordVoice();
   const canAddMore = !staged.some((m) => m.type === 'video') && staged.length < MAX_IMAGES;
 
   // Picked or pasted photos wait above the composer, so a message can go with them: up to 4 photos, or one video.
@@ -297,7 +347,16 @@ export function ChatScreen() {
                     className="shrink">
                     {item.showName ? <Text className="px-2 pb-0.5 text-xs text-muted dark:text-muted-dark">{memberName(conv, item.msg.senderUser, account)}</Text> : null}
                     {item.msg.replyTo ? <Quote quote={item.msg.replyTo} nameOf={nameOf} mine={item.msg.mine} onPress={() => jump(item.msg.replyTo!)} /> : null}
-                    {item.msg.media.length ? (
+                    {item.msg.media[0]?.type === 'audio' ? (
+                      <View className="mb-1">
+                        <VoiceMessage
+                          messageId={item.msg.messageId}
+                          url={item.msg.media[0].url}
+                          durationMs={item.msg.media[0].durationMs ?? 0}
+                          mine={item.msg.mine}
+                        />
+                      </View>
+                    ) : item.msg.media.length ? (
                       <View className="mb-1 w-64">
                         <MediaGrid
                           media={item.msg.media}
@@ -349,33 +408,47 @@ export function ChatScreen() {
             ))}
           </ScrollView>
         ) : null}
-        <View className={`flex-row items-end gap-2 px-3 py-2 ${staged.length ? '' : 'border-t border-border dark:border-border-dark'}`}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Attach photos or video" disabled={!canSend || sending || !canAddMore} onPress={attach} className={`h-10 w-10 items-center justify-center ${!canSend || sending || !canAddMore ? 'opacity-40' : ''}`}>
-            <Icon name="image-outline" size={24} color={palette.primary} />
-          </Pressable>
-          <PasteImageButton onImages={stage} disabled={!canSend || sending || !canAddMore} className="h-10 w-10 items-center justify-center" />
-          <TextInput
-            ref={input}
-            accessibilityLabel="Message"
-            editable={canSend}
-            multiline
-            placeholder={!conv.active ? 'You’re no longer in this chat' : staged.length ? 'Add a message' : 'Start a message'}
-            placeholderTextColor={palette.muted}
-            value={text}
-            onChangeText={setText}
-            maxLength={4000}
-            system={usesSystemFont(text)}
-            className={`max-h-28 flex-1 rounded-2xl bg-surface-raised px-4 py-2 text-base text-ink dark:bg-surface-raised-dark dark:text-ink-dark ${textDirection(text) === 'rtl' ? 'text-right' : ''}`}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            disabled={!canSend || (!text.trim() && !staged.length) || sending}
-            onPress={() => send()}
-            className={`h-10 w-10 items-center justify-center rounded-full bg-primary dark:bg-primary-dark ${!canSend || (!text.trim() && !staged.length) || sending ? 'opacity-50' : ''}`}>
-            {sending ? <Spinner tone="onPrimary" /> : <Icon name="arrow-up" size={20} color={palette.onPrimary} />}
-          </Pressable>
-        </View>
+        {recording ? (
+          <VoiceRecorderBar onSend={sendVoice} onCancel={() => setRecording(false)} />
+        ) : (
+          <View className={`flex-row items-end gap-2 px-3 py-2 ${staged.length ? '' : 'border-t border-border dark:border-border-dark'}`}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Attach photos or video" disabled={!canSend || sending || !canAddMore} onPress={attach} className={`h-10 w-10 items-center justify-center ${!canSend || sending || !canAddMore ? 'opacity-40' : ''}`}>
+              <Icon name="image-outline" size={24} color={palette.primary} />
+            </Pressable>
+            <PasteImageButton onImages={stage} disabled={!canSend || sending || !canAddMore} className="h-10 w-10 items-center justify-center" />
+            <TextInput
+              ref={input}
+              accessibilityLabel="Message"
+              editable={canSend}
+              multiline
+              placeholder={!conv.active ? 'You’re no longer in this chat' : staged.length ? 'Add a message' : 'Start a message'}
+              placeholderTextColor={palette.muted}
+              value={text}
+              onChangeText={setText}
+              maxLength={4000}
+              system={usesSystemFont(text)}
+              className={`max-h-28 flex-1 rounded-2xl bg-surface-raised px-4 py-2 text-base text-ink dark:bg-surface-raised-dark dark:text-ink-dark ${textDirection(text) === 'rtl' ? 'text-right' : ''}`}
+            />
+            {mic && !sending ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Record a voice message"
+                onPress={() => void record()}
+                className="h-10 w-10 items-center justify-center rounded-full bg-primary dark:bg-primary-dark">
+                <Icon name="mic" size={20} color={palette.onPrimary} />
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
+                disabled={!canSend || (!text.trim() && !staged.length) || sending}
+                onPress={() => send()}
+                className={`h-10 w-10 items-center justify-center rounded-full bg-primary dark:bg-primary-dark ${!canSend || (!text.trim() && !staged.length) || sending ? 'opacity-50' : ''}`}>
+                {sending ? <Spinner tone="onPrimary" /> : <Icon name="arrow-up" size={20} color={palette.onPrimary} />}
+              </Pressable>
+            )}
+          </View>
+        )}
       </View>
       <KeyboardSpacer />
 

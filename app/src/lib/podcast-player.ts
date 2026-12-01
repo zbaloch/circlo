@@ -1,6 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from 'expo-audio';
 import { useSyncExternalStore } from 'react';
 
+import { claimAudio } from '@/lib/audio-focus';
 import { deleteItem, getItem, setItem } from '@/lib/storage';
 
 /**
@@ -131,14 +132,16 @@ function ensurePlayer(): AudioPlayer {
 
 /** Plays an episode from where I left it (or resumes it if it's the one loaded). */
 export async function playEpisode(episode: Episode): Promise<void> {
+  // One thing plays at a time: an episode pauses a voice message (lib/audio-focus).
+  claimAudio('podcast', pause);
   const p = ensurePlayer();
   if (state.episode?.articleId === episode.articleId) {
+    await podcastMode();
     p.play();
     return;
   }
   if (state.episode && state.position > 0) await savePosition(state.episode.articleId, state.position);
-  // Exclusive audio focus is what ties the lock-screen controls to this player; background playback keeps it going.
-  await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => undefined);
+  await podcastMode();
   const start = await savedPosition(episode.articleId);
   pendingSeek = start > 0 ? start : null;
   lastSaved = start;
@@ -153,12 +156,22 @@ export async function playEpisode(episode: Episode): Promise<void> {
   );
 }
 
+/** Exclusive audio focus is what ties the lock-screen controls to this player; background playback keeps it going. */
+async function podcastMode(): Promise<void> {
+  await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix', allowsRecording: false }).catch(
+    () => undefined,
+  );
+}
+
 export function pause(): void {
   player?.pause();
 }
 
 export function resume(): void {
-  player?.play();
+  if (!player) return;
+  claimAudio('podcast', pause);
+  // A voice message may have changed the audio mode since.
+  void podcastMode().then(() => player?.play());
 }
 
 /** Plays or pauses the loaded episode. */
