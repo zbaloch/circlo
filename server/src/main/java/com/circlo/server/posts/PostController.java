@@ -6,7 +6,6 @@ import com.circlo.server.media.Attachments;
 import com.circlo.server.media.MediaSweeper;
 import com.circlo.server.shelf.ShelfItems;
 import com.circlo.server.social.People;
-import com.circlo.server.web.ClientFeatures;
 import com.circlo.server.web.ApiException;
 import com.circlo.server.web.Ids;
 import com.circlo.server.web.RateLimiter;
@@ -209,8 +208,6 @@ public class PostController {
         Map<UUID, People.Person> authors = people.persons(rows.stream().map(Row::author).toList());
         Map<UUID, List<Attachments.AttachmentView>> media = attachments.of("post_id", ids);
         Map<UUID, ShelfItems.ShelfView> shelves = shelf.ofPosts(ids);
-        // Apps from before Shelf get its line in the text, so a post about something is never empty for them.
-        boolean shelfAware = ClientFeatures.has("shelf");
         // Only the replies this viewer may see, so the count doesn't tell them about other circles' replies.
         Map<UUID, Integer> replies = counts("SELECT r.post_id, COUNT(*) FROM post_replies r JOIN posts p ON p.id = r.post_id WHERE r.post_id IN ("
                 + marks + ") AND " + PostAccess.REPLY_VISIBLE + " GROUP BY r.post_id", concat(idArgs, PostAccess.replyVisibleArgs(viewer)));
@@ -232,10 +229,13 @@ public class PostController {
                     default -> new AudienceView("circles", circles.getOrDefault(r.id(), List.of()));
                 };
             }
+            // An app that doesn't know this kind (before Shelf, or before Things) gets the line in the text instead of a
+            // card it can't draw (an app given a kind it didn't know crashed: 2026-12-01), so the post is never empty.
             ShelfItems.ShelfView about = shelves.get(r.id());
-            String text = about != null && !shelfAware ? ShelfItems.withLine(r.body(), about) : r.body();
+            boolean card = about != null && ShelfItems.understood(about.kind());
+            String text = about != null && !card ? ShelfItems.withLine(r.body(), about) : r.body();
             return new PostView(r.id(), r.author(), authors.get(r.author()), text, r.createdAt(), media.getOrDefault(r.id(), List.of()),
-                    replies.getOrDefault(r.id(), 0), likes.getOrDefault(r.id(), 0), liked.contains(r.id()), audience, about);
+                    replies.getOrDefault(r.id(), 0), likes.getOrDefault(r.id(), 0), liked.contains(r.id()), audience, card ? about : null);
         }).toList();
     }
 

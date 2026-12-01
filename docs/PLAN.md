@@ -162,7 +162,8 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   `finished`. The app says it the natural way: Want to read / Reading / Finished reading; Want to watch / Watching /
   Watched; Want to listen to / Listening to / Listened to; Want to play / Playing / Played (`lib/shelf` holds the
   words; the server has its own copy only for older apps' text).
-- **Things** (owner 2026-12-01, V46): a car, a camera, a bag… kind `thing`, said **Want / Have / Had** (Had covers
+- **Things** (owner 2026-12-01, V46; **built but hidden for now**: `THINGS_ENABLED` in `app/src/lib/features.ts` is off,
+  so the app hides Thing and doesn't announce `things`, and the server holds every Thing back): a car, a camera, a bag… kind `thing`, said **Want / Have / Had** (Had covers
   sold, given away, thrown out or stopped working; under the Things filter the sections are headed Have, Want, Had).
   Found on **Wikidata** (`wbsearchentities`, then each item's image, P18) with photos from **Wikimedia Commons**,
   or typed. Commons photos come under their own licences (often CC BY-SA), so each keeps its credit
@@ -234,7 +235,10 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   - `POST /v1/posts` takes `shelf: {itemId}` or `shelf: {kind, source, sourceId, title, byline, year}`, plus
     `state`; `PostView.shelf` = `{kind, state, title, byline, year, cover}` or null.
   - **Older apps** don't know `shelf`: apps that do send `X-Circlo-Features: shelf` (a fixed list of what the app
-    understands, the same for every copy of a version). Without it, a Shelf post's text starts with its line
+    understands, the same for every copy of a version), and `things` once they know Things. An app is never sent a
+    kind it doesn't know (`ShelfItems.understood`): such items are left out of Shelf lists and posts about them come
+    as text (an iPhone build from before Things crashed on one, 2026-12-01). The app also never fails on an unknown
+    kind (plain words, a book's look). Without it, a Shelf post's text starts with its line
     ("Reading: Project Hail Mary, Andy Weir"), so it's never an empty post. Notifications show the title when a post
     has no text.
   - In the data export (`shelf`, and `shelf` on each post); deleted with the account. Nothing is logged.

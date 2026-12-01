@@ -125,11 +125,16 @@ class ShelfIT extends IntegrationTest {
         return m;
     }
 
-    /** A call from an app that knows Shelf (it says so in X-Circlo-Features). */
-    @SuppressWarnings("unchecked")
+    /** A call from today's app, which knows Shelf and Things (it says so in X-Circlo-Features). */
     private ResponseEntity<Map<String, Object>> newApp(TestUser u, String method, String path, Object body) {
+        return appWith("shelf,things", u, method, path, body);
+    }
+
+    /** A call from an app that says it knows `features`. */
+    @SuppressWarnings("unchecked")
+    private ResponseEntity<Map<String, Object>> appWith(String features, TestUser u, String method, String path, Object body) {
         RestClient.RequestBodySpec spec = http().method(org.springframework.http.HttpMethod.valueOf(method)).uri(path)
-                .header("Authorization", "Bearer " + u.accessToken).header("X-Circlo-Features", "shelf");
+                .header("Authorization", "Bearer " + u.accessToken).header("X-Circlo-Features", features);
         if (body != null) {
             spec = spec.contentType(MediaType.APPLICATION_JSON).body(body);
         }
@@ -149,8 +154,9 @@ class ShelfIT extends IntegrationTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> shelf(TestUser viewer, TestUser owner) {
-        ResponseEntity<Map<String, Object>> r = viewer.call("GET", "/v1/users/" + owner.userId + "/shelf", null);
+    /** A Shelf as today's app (Shelf and Things) sees it. */
+    private List<Map<String, Object>> shelf(TestUser viewer, TestUser owner) {
+        ResponseEntity<Map<String, Object>> r = newApp(viewer, "GET", "/v1/users/" + owner.userId + "/shelf", null);
         assertThat(r.getStatusCode().value()).isEqualTo(200);
         return (List<Map<String, Object>>) r.getBody().get("items");
     }
@@ -238,6 +244,29 @@ class ShelfIT extends IntegrationTest {
 
         // A thing typed by name has no photo and no credit.
         assertThat(add(me, body("kind", "thing", "state", "want", "title", "A red bicycle"))).containsEntry("coverCredit", null);
+    }
+
+    @Test
+    void appsFromBeforeThingsAreNeverSentOne() {
+        // An iPhone build that knew Shelf but not Things crashed on a Thing (owner, 2026-12-01).
+        TestUser me = user("sh_older");
+        TestUser friend = user("sh_older_friend");
+        me.befriend(friend);
+        newApp(me, "POST", "/v1/shelf", body("kind", "book", "state", "now", "title", "Dune"));
+        newApp(me, "POST", "/v1/shelf", body("kind", "thing", "state", "now", "title", "Leica M6"));
+        String post = postAbout(me, "Love it", body("kind", "thing", "state", "now", "title", "Leica M6"), "everyone", List.of());
+
+        @SuppressWarnings("unchecked")
+        java.util.function.Function<ResponseEntity<Map<String, Object>>, List<Object>> titles =
+                r -> ((List<Map<String, Object>>) r.getBody().get("items")).stream().map(i -> i.get("title")).toList();
+        assertThat(titles.apply(appWith("shelf", me, "GET", "/v1/users/" + me.userId + "/shelf", null))).containsExactly("Dune");
+        assertThat(titles.apply(appWith("shelf", friend, "GET", "/v1/users/" + me.userId + "/shelf", null))).containsExactly("Dune");
+        assertThat(titles.apply(newApp(friend, "GET", "/v1/users/" + me.userId + "/shelf", null))).containsExactlyInAnyOrder("Dune", "Leica M6");
+
+        // The post comes as words, with no card the older app couldn't draw.
+        Map<String, Object> older = appWith("shelf", friend, "GET", "/v1/posts/" + post, null).getBody();
+        assertThat(older).containsEntry("shelf", null).containsEntry("text", "Have: Leica M6\n\nLove it");
+        assertThat(newApp(friend, "GET", "/v1/posts/" + post, null).getBody()).containsEntry("text", "Love it");
     }
 
     // ---------- my Shelf ----------

@@ -7,6 +7,7 @@
 import { api, API_URL, ok } from '@/api/client';
 import type { components } from '@/api/schema';
 import type { IconName } from '@/components/ui/icon';
+import { THINGS_ENABLED } from '@/lib/features';
 
 import type { StoredAccount } from './keystore';
 import { imageUri } from './reading';
@@ -69,7 +70,7 @@ export type ShelfPick = {
  * The kinds, in the owner's order (2026-11-30): `label` on the picker's chips and rows, `filter` on the Shelf's chips,
  * `a` and `plural` inside sentences ("Search for an album", "Search isn't available for TV series yet").
  */
-export const SHELF_KINDS: { kind: ShelfKind; label: string; filter: string; a: string; plural: string; icon: IconName; byline: string }[] = [
+export const ALL_SHELF_KINDS: { kind: ShelfKind; label: string; filter: string; a: string; plural: string; icon: IconName; byline: string }[] = [
   { kind: 'book', label: 'Book', filter: 'Books', a: 'a book', plural: 'books', icon: 'book-outline', byline: 'Author' },
   { kind: 'film', label: 'Film', filter: 'Films', a: 'a film', plural: 'films', icon: 'film-outline', byline: 'Director' },
   { kind: 'series', label: 'TV', filter: 'TV', a: 'a TV series', plural: 'TV series', icon: 'tv-outline', byline: 'Network or creator' },
@@ -80,8 +81,12 @@ export const SHELF_KINDS: { kind: ShelfKind; label: string; filter: string; a: s
   { kind: 'thing', label: 'Thing', filter: 'Things', a: 'a thing', plural: 'things', icon: 'cube-outline', byline: 'What it is' },
 ];
 
+/** The kinds people can pick and filter by: Thing only while THINGS_ENABLED (lib/features). */
+export const SHELF_KINDS = ALL_SHELF_KINDS.filter((k) => THINGS_ENABLED || k.kind !== 'thing');
+
+/** A kind's words and icon; one this app doesn't know shows as a book rather than failing. */
 export function kindInfo(kind: ShelfKind) {
-  return SHELF_KINDS.find((k) => k.kind === kind) ?? SHELF_KINDS[0];
+  return ALL_SHELF_KINDS.find((k) => k.kind === kind) ?? ALL_SHELF_KINDS[0];
 }
 
 const WORDS: Record<ShelfKind, [string, string, string]> = {
@@ -99,7 +104,8 @@ export const SHELF_STATES: ShelfState[] = ['want', 'now', 'finished'];
 
 /** "Reading", "Want to watch", "Played": a state, said the way the kind says it. Pure. */
 export function stateWords(kind: ShelfKind, state: ShelfState): string {
-  return WORDS[kind][SHELF_STATES.indexOf(state)];
+  // A kind or state this app doesn't know (a newer server) gets plain words instead of crashing the app.
+  return WORDS[kind]?.[SHELF_STATES.indexOf(state)] ?? ({ want: 'Want', now: 'Now', finished: 'Done' } as Record<string, string>)[state] ?? '';
 }
 
 /** The three states as chip choices for a kind. Pure. */

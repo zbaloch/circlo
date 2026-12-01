@@ -1,5 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 
+import { THINGS_ENABLED } from '@/lib/features';
+
 import type { paths } from './schema';
 
 /**
@@ -64,7 +66,7 @@ const auth: Middleware = {
  * What this app understands, on every call (a fixed list, the same for every copy of this version): the server keeps
  * older apps working by, for example, putting a Shelf post's line into its text for apps that don't say "shelf".
  */
-export const CLIENT_FEATURES = 'shelf';
+export const CLIENT_FEATURES = THINGS_ENABLED ? 'shelf,things' : 'shelf';
 
 const features: Middleware = {
   onRequest({ request }) {

@@ -3,6 +3,7 @@ package com.circlo.server.shelf;
 import com.circlo.server.posts.PostAccess;
 import com.circlo.server.reading.ReadingImages;
 import com.circlo.server.web.ApiException;
+import com.circlo.server.web.ClientFeatures;
 import com.circlo.server.web.Ids;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -92,6 +93,19 @@ public class ShelfItems {
             "game", List.of("Want to play", "Playing", "Played"),
             // Things (owner 2026-12-01): stuff I want, have, or had (sold, given away, thrown out, stopped working).
             "thing", List.of("Want", "Have", "Had"));
+
+    /**
+     * Whether the calling app can draw this kind: Shelf itself needs "shelf", Things "things" (X-Circlo-Features).
+     * Apps are never sent a kind they don't know (owner 2026-12-01: an iPhone build from before Things crashed on one).
+     */
+    public static boolean understood(String kind) {
+        return ClientFeatures.has("shelf") && (!"thing".equals(kind) || ClientFeatures.has("things"));
+    }
+
+    /** Leaves out of a Shelf list the kinds the calling app doesn't know (`i` is shelf_items). */
+    private static String knownKinds() {
+        return ClientFeatures.has("things") ? "" : " AND i.kind <> 'thing'";
+    }
 
     static String words(String kind, String state) {
         return WORDS.get(kind).get(switch (state) {
@@ -235,7 +249,7 @@ public class ShelfItems {
     public List<?> shelfOf(byte[] viewer, UUID owner) {
         byte[] ownerId = Ids.bytes(owner);
         if (java.util.Arrays.equals(viewer, ownerId)) {
-            return mine(viewer, "");
+            return mine(viewer, knownKinds());
         }
         Instant now = Instant.now();
         List<Object> args = new ArrayList<>(List.of(PostAccess.visibleArgs(viewer)));
@@ -247,7 +261,8 @@ public class ShelfItems {
                 + PostAccess.VISIBLE + """
                          ORDER BY p.created_at DESC LIMIT 1)
                   FROM shelf_items i
-                 WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + " ORDER BY i.updated_at DESC LIMIT 5000",
+                 WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + knownKinds()
+                + " ORDER BY i.updated_at DESC LIMIT 5000",
                 (rs, n) -> new TheirItem(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getObject(5, Integer.class),
                         cover(rs.getString(6), now), rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)), rs.getTimestamp(7).toInstant(),
                         rs.getString(8)),
