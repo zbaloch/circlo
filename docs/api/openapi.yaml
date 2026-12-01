@@ -1517,8 +1517,9 @@ paths:
   /v1/users/{userId}/shelf:
     get:
       summary: >-
-        A person's Shelf: all of mine (with itemId and onlyMe); a connection's, everything they didn't keep to
-        themselves, with their newest post about each that I may see (no itemId). A stranger's is empty.
+        A person's Shelf: all of mine (with onlyMe); a connection's, everything they didn't keep to themselves, with
+        their newest post about each that I may see, and each item's id and catalogue entry (to add it to mine with
+        copyOf). A stranger's is empty.
       parameters:
         - { name: userId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
       responses:
@@ -2198,6 +2199,9 @@ components:
         byline: { type: string }
         year: { type: integer, minimum: 1, maximum: 2100 }
         onlyMe: { type: boolean, description: "Keep it from my connections (default false)" }
+        copyOf:
+          $ref: "#/components/schemas/Id"
+          description: An item on a connection's Shelf to add to mine as it is (its cover too); 404 unless I may see it
     PostShelf:
       type: object
       required: [state]

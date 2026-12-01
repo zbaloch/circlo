@@ -256,6 +256,12 @@ export async function addToShelf(pick: ShelfPick, state: ShelfState, onlyMe = fa
   return entryFrom(ok(await api.POST('/v1/shelf', { body: { ...newItemBody(pick, state), onlyMe } })));
 }
 
+/** Adds something from a connection's Shelf to mine, as it is (its cover too), in `state`. */
+export async function copyToShelf(theirs: ShelfEntry, state: ShelfState, onlyMe = false): Promise<ShelfEntry> {
+  if (!theirs.itemId) throw new Error('no item');
+  return entryFrom(ok(await api.POST('/v1/shelf', { body: { kind: theirs.kind, state, copyOf: theirs.itemId, onlyMe } })));
+}
+
 /** Keeps my item from my connections (Only me), or shows it to them again. */
 export async function setShelfItemOnlyMe(itemId: string, onlyMe: boolean): Promise<ShelfEntry> {
   return entryFrom(ok(await api.PATCH('/v1/shelf/{itemId}', { params: { path: { itemId } }, body: { onlyMe } })));

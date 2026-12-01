@@ -48,7 +48,7 @@ public class ShelfItems {
     public record NewItem(@NotNull @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
             @Pattern(regexp = SOURCES) String source, @Pattern(regexp = "[A-Za-z0-9:_-]{1,100}") String sourceId,
             @Size(max = 4 * MAX_TITLE) String title, @Size(max = 4 * MAX_TITLE) String byline, @Min(1) @Max(2100) Integer year,
-            Boolean onlyMe) {}
+            Boolean onlyMe, UUID copyOf) {}
 
     /** What a new post is about: one of my items (`itemId`), or a new one as in {@link NewItem}, in `state`. */
     public record PostShelf(UUID itemId, @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
@@ -68,9 +68,12 @@ public class ShelfItems {
     public record MyItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
             Instant updatedAt, boolean onlyMe, String source, String sourceId, String coverCredit) {}
 
-    /** An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. */
-    public record TheirItem(String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
-            Instant updatedAt, String coverCredit) {}
+    /**
+     * An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. Its id and
+     * catalogue entry let me add it to my own Shelf (`NewItem.copyOf`) and tell whether I have it already.
+     */
+    public record TheirItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
+            Instant updatedAt, String coverCredit, String source, String sourceId) {}
 
     private final JdbcTemplate jdbc;
     private final ShelfCatalogs catalogs;
@@ -125,7 +128,26 @@ public class ShelfItems {
 
     /** Adds an item to my Shelf, or moves the one already there to `state`. Returns its id. */
     public UUID add(byte[] me, NewItem n) {
-        return Ids.uuid(upsert(me, n.kind(), n.state(), n.source(), n.sourceId(), n.title(), n.byline(), n.year(), n.onlyMe(), false));
+        if (n.copyOf() != null) {
+            ShelfCatalogs.Found c = copyable(me, n.copyOf());
+            return Ids.uuid(upsert(me, c.kind(), n.state(), c.source(), c.sourceId(), c.title(), c.byline(), c.year(), n.onlyMe(), false, c));
+        }
+        return Ids.uuid(upsert(me, n.kind(), n.state(), n.source(), n.sourceId(), n.title(), n.byline(), n.year(), n.onlyMe(), false, null));
+    }
+
+    /**
+     * An item on a connection's Shelf that I may add to mine (owner 2026-12-01): theirs, not Only me, of a kind my app
+     * knows. Copied as it is (title, byline, year, the catalogue's cover and its credit), so the catalogue isn't asked
+     * again. Anything else is 404, as if it didn't exist.
+     */
+    private ShelfCatalogs.Found copyable(byte[] me, UUID itemId) {
+        return jdbc.query("""
+                SELECT i.kind, i.source, i.source_id, i.title, i.byline, i.year_num, i.cover_url, i.cover_credit FROM shelf_items i
+                 WHERE i.id = ? AND i.only_me = FALSE AND (i.user_id = ? OR EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted'
+                   AND ((f.user_a = i.user_id AND f.user_b = ?) OR (f.user_b = i.user_id AND f.user_a = ?))))""" + knownKinds(),
+                (rs, n) -> new ShelfCatalogs.Found(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
+                        rs.getObject(6, Integer.class), rs.getString(7), rs.getString(8)),
+                Ids.bytes(itemId), me, me, me).stream().findFirst().orElseThrow(ApiException::notFound);
     }
 
     /**
@@ -133,7 +155,7 @@ public class ShelfItems {
      * already there keeps its own.
      */
     private byte[] upsert(byte[] me, String kind, String state, String source, String sourceId, String title, String byline, Integer year,
-            Boolean onlyMe, boolean onlyMeIfNew) {
+            Boolean onlyMe, boolean onlyMeIfNew, ShelfCatalogs.Found given) {
         String cover = null;
         String credit = null;
         boolean fromCatalog = false;
@@ -141,7 +163,8 @@ public class ShelfItems {
             if (!kind.equals(ShelfCatalogs.kindOf(source, sourceId))) {
                 throw ApiException.badRequest("invalid_source");
             }
-            Optional<ShelfCatalogs.Found> found = catalogs.remembered(source, sourceId);
+            // Copied from a connection's item, else what a search answered in the last day.
+            Optional<ShelfCatalogs.Found> found = given != null ? Optional.of(given) : catalogs.remembered(source, sourceId);
             if (found.isPresent()) {
                 fromCatalog = true;
                 title = found.get().title();
@@ -256,16 +279,16 @@ public class ShelfItems {
         args.addAll(List.of(ownerId, viewer, ownerId, ownerId));
         return jdbc.query("""
                 SELECT i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
-                       i.cover_credit,
+                       i.cover_credit, i.id, i.source, i.source_id,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id AND """
                 + PostAccess.VISIBLE + """
                          ORDER BY p.created_at DESC LIMIT 1)
                   FROM shelf_items i
                  WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + knownKinds()
                 + " ORDER BY i.updated_at DESC LIMIT 5000",
-                (rs, n) -> new TheirItem(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getObject(5, Integer.class),
-                        cover(rs.getString(6), now), rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)), rs.getTimestamp(7).toInstant(),
-                        rs.getString(8)),
+                (rs, n) -> new TheirItem(Ids.uuid(rs.getBytes(9)), rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getObject(5, Integer.class), cover(rs.getString(6), now), rs.getBytes(12) == null ? null : Ids.uuid(rs.getBytes(12)),
+                        rs.getTimestamp(7).toInstant(), rs.getString(8), rs.getString(10), rs.getString(11)),
                 args.toArray());
     }
 
@@ -287,7 +310,7 @@ public class ShelfItems {
             if (s.kind() == null) {
                 throw ApiException.badRequest("invalid_shelf");
             }
-            item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year(), null, onlyMePost);
+            item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year(), null, onlyMePost, null);
         }
         jdbc.update("""
                 INSERT INTO post_shelf (post_id, item_id, kind, state, title, byline, year_num, cover_url, cover_credit)

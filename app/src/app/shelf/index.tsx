@@ -8,11 +8,10 @@ import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { ChoiceChips, Sheet } from '@/components/sheet';
 import { ShelfPicker } from '@/components/shelf-picker';
-import { CoverCredit, ShelfFilterChips, ShelfGrid, ShelfPostCard } from '@/components/shelf-ui';
+import { CoverCredit, OnlyMeRow, ShelfFilterChips, ShelfGrid, ShelfPostCard } from '@/components/shelf-ui';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
-import { Toggle } from '@/components/ui/toggle';
 import { showAlert } from '@/lib/dialog';
 import { useSession } from '@/lib/session';
 import {
@@ -229,21 +228,6 @@ export default function ShelfScreen() {
         ) : null}
       </Sheet>
     </Screen>
-  );
-}
-
-/** Only me: kept from my connections. Off by default, so my connections see what's on my Shelf. */
-function OnlyMeRow({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <View className="flex-row items-center gap-3 py-2">
-      <View className="flex-1">
-        <Text className="text-base font-semibold text-ink dark:text-ink-dark">Only me</Text>
-        <Text className="text-sm text-muted dark:text-muted-dark">
-          {value ? 'Kept from your connections.' : 'Your connections see this on your Shelf.'}
-        </Text>
-      </View>
-      <Toggle accessibilityLabel="Only me" value={value} onValueChange={onChange} />
-    </View>
   );
 }
 

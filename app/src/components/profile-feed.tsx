@@ -8,6 +8,7 @@ import { PostCard } from "@/components/post-card";
 import { emptyFilterText, filterValue, PostFilterBar, postFilterOptions } from "@/components/post-filter-bar";
 import { ReplyCard } from "@/components/reply-card";
 import { ShelfFilterChips, ShelfGrid } from "@/components/shelf-ui";
+import { TheirShelfSheet } from "@/components/their-shelf-sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { loadAddressBook, type AddressBook } from "@/lib/addressbook";
@@ -79,6 +80,9 @@ export function ProfileFeed({
   const [repliesMore, setRepliesMore] = useState(true);
   // Shelf: all of mine on my own profile; on theirs, what their posts I can see are about.
   const [shelf, setShelf] = useState<ShelfEntry[] | null>(null);
+  // On someone else's Shelf: the item opened, and my own Shelf (to say whether I have it, and add it if not).
+  const [theirs, setTheirs] = useState<ShelfEntry | null>(null);
+  const [mine, setMine] = useState<ShelfEntry[]>([]);
   const [shelfFilter, setShelfFilter] = useState<ShelfFilter>("all");
   const now = useNow();
 
@@ -94,7 +98,8 @@ export function ProfileFeed({
 
   const loadShelf = useCallback(() => {
     fetchShelf(account, userId).then(setShelf, () => setShelf([]));
-  }, [account, userId]);
+    if (!own) fetchShelf(account, account.userId).then(setMine, () => {});
+  }, [account, userId, own, setMine]);
 
   const load = useCallback(() => {
     loadAddressBook(account).then(setBook, () => {});
@@ -294,7 +299,8 @@ export function ProfileFeed({
               own={own}
               empty="Nothing here yet."
               // A cover opens the newest post about it (with its conversation); on my own profile, my Shelf.
-              onPress={(e) => (e.postId ? () => router.push(`/post/${e.postId}`) : own ? () => router.push("/shelf") : undefined)}
+              // Mine: the post about it, else my Shelf. Someone else's: a sheet to see it and add it to mine.
+              onPress={(e) => (own ? () => router.push(e.postId ? `/post/${e.postId}` : "/shelf") : () => setTheirs(e))}
             />
           ) : item.reply ? (
             <ReplyCard item={item.reply} now={now} />
@@ -304,6 +310,15 @@ export function ProfileFeed({
         }
       />
       {actionsFor.sheet}
+      {own ? null : (
+        <TheirShelfSheet
+          entry={theirs}
+          owner={name}
+          mine={mine}
+          onClose={() => setTheirs(null)}
+          onAdded={(e) => setMine((m) => [e, ...m.filter((x) => x.itemId !== e.itemId)])}
+        />
+      )}
     </>
   );
 }

@@ -269,6 +269,43 @@ class ShelfIT extends IntegrationTest {
         assertThat(newApp(friend, "GET", "/v1/posts/" + post, null).getBody()).containsEntry("text", "Love it");
     }
 
+    @Test
+    void iCanAddSomethingFromAConnectionsShelfToMine() {
+        TestUser me = user("sh_copy");
+        TestUser friend = user("sh_copy_friend");
+        TestUser stranger = user("sh_copy_stranger");
+        me.befriend(friend);
+        search(me, "film", "hail mary");
+        add(me, body("kind", "film", "state", "finished", "source", "tmdb", "sourceId", "movie:687163", "title", "Project Hail Mary"));
+        add(me, body("kind", "book", "state", "now", "title", "Grandma's Recipes", "byline", "Grandma"));
+        Map<String, Object> secret = add(me, body("kind", "game", "state", "want", "title", "Secret", "onlyMe", true));
+
+        // What my friend sees of my film: enough to add it to theirs.
+        Map<String, Object> film = shelf(friend, me).stream().filter(i -> "film".equals(i.get("kind"))).findFirst().orElseThrow();
+        assertThat(film).containsEntry("source", "tmdb").containsEntry("sourceId", "movie:687163").containsKey("itemId");
+
+        // Their copy is theirs (as Want to), with my item's cover; the catalogue isn't asked again.
+        Map<String, Object> copied = add(friend, body("kind", "film", "state", "want", "copyOf", film.get("itemId")));
+        assertThat(copied).containsEntry("title", "Project Hail Mary").containsEntry("state", "want").containsEntry("source", "tmdb")
+                .containsEntry("sourceId", "movie:687163").containsEntry("onlyMe", false);
+        assertThat(copied.get("itemId")).isNotEqualTo(film.get("itemId"));
+        assertThat(coverAddress(copied.get("cover"))).isEqualTo("https://image.tmdb.org/t/p/w342/phm.jpg");
+        // Adding it again moves theirs rather than adding a second.
+        add(friend, body("kind", "film", "state", "now", "copyOf", film.get("itemId")));
+        assertThat(shelf(friend, friend)).hasSize(1);
+        assertThat(shelf(friend, friend).get(0)).containsEntry("state", "now");
+
+        // Something I typed copies too.
+        Map<String, Object> book = shelf(friend, me).stream().filter(i -> "book".equals(i.get("kind"))).findFirst().orElseThrow();
+        assertThat(add(friend, body("kind", "book", "state", "want", "copyOf", book.get("itemId"), "onlyMe", true)))
+                .containsEntry("title", "Grandma's Recipes").containsEntry("byline", "Grandma").containsEntry("onlyMe", true);
+
+        // Not what I keep to myself, and nothing for someone I'm not connected with.
+        assertThat(friend.status("POST", "/v1/shelf", body("kind", "game", "state", "want", "copyOf", secret.get("itemId")))).isEqualTo(404);
+        assertThat(stranger.status("POST", "/v1/shelf", body("kind", "film", "state", "want", "copyOf", film.get("itemId")))).isEqualTo(404);
+        assertThat(shelf(me, me)).hasSize(3);
+    }
+
     // ---------- my Shelf ----------
 
     @Test
@@ -386,8 +423,9 @@ class ShelfIT extends IntegrationTest {
         assertThat(game).containsEntry("onlyMe", false);
         add(me, body("kind", "film", "state", "now", "title", "Secret Film", "onlyMe", true));
         assertThat(shelf(family, me)).extracting(i -> i.get("title")).containsExactly("Elden Ring");
-        assertThat(shelf(family, me).get(0)).containsEntry("state", "want").containsEntry("postId", null).doesNotContainKey("itemId")
-                .doesNotContainKey("onlyMe").doesNotContainKey("sourceId");
+        // Connections get the item's id and catalogue entry (to add it to their own Shelf), never whether I keep things to myself.
+        assertThat(shelf(family, me).get(0)).containsEntry("state", "want").containsEntry("postId", null).containsKey("itemId")
+                .doesNotContainKey("onlyMe");
         assertThat(shelf(work, me)).extracting(i -> i.get("title")).containsExactly("Elden Ring");
         assertThat(shelf(stranger, me)).isEmpty();
 

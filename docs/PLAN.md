@@ -186,8 +186,11 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   songs; a tinted tile with the kind's icon when there's none), the title and byline · year in small type under it,
   and a lock on Only me items. Tapping one opens its sheet: the three states, **Only me**, **Post about it**,
   **See post** (when posted), **Remove from Shelf** (posts about it stay).
-- **The profile Shelf tab** (after Replies, on everyone's profile): the same kind chips and cover grid, read-only;
-  a cover opens the newest post about it the viewer may see. On a connection's profile, everything not Only me; on
+- **The profile Shelf tab** (after Replies, on everyone's profile): the same kind chips and cover grid. On someone
+  else's (owner 2026-12-01) a cover opens a sheet: what it is and their state, "See their post", and whether it's on
+  my Shelf ("On your Shelf · Reading") or **Add to my Shelf** (state chips, Only me), which copies their item, cover
+  and all (`POST /v1/shelf` with `copyOf`; only what I may see, else 404). On my own, a cover opens the newest post
+  about it. On a connection's profile, everything not Only me; on
   my own, my whole Shelf.
 - **Post card**: a Shelf post shows a card above any photos: cover, "Reading" (the state's words), title, byline ·
   year. The text is optional on a Shelf post (like a photo post).

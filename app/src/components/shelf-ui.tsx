@@ -4,6 +4,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { ChoiceChips } from '@/components/choice-chips';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { Toggle } from '@/components/ui/toggle';
 import { bylineLine, kindInfo, SHELF_FILTERS, shelfSections, stateWords, type ShelfCard, type ShelfEntry, type ShelfFilter } from '@/lib/shelf';
 import { usePalette } from '@/theme/use-palette';
 
@@ -181,6 +182,21 @@ export function ShelfGrid({ entries, filter, own, onPress, empty }: {
           </View>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** Only me: kept from my connections. Off by default, so my connections see what's on my Shelf. */
+export function OnlyMeRow({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <View className="flex-row items-center gap-3 py-2">
+      <View className="flex-1">
+        <Text className="text-base font-semibold text-ink dark:text-ink-dark">Only me</Text>
+        <Text className="text-sm text-muted dark:text-muted-dark">
+          {value ? 'Kept from your connections.' : 'Your connections see this on your Shelf.'}
+        </Text>
+      </View>
+      <Toggle accessibilityLabel="Only me" value={value} onValueChange={onChange} />
     </View>
   );
 }
