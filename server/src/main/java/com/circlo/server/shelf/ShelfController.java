@@ -69,7 +69,7 @@ public class ShelfController {
                 .toList());
     }
 
-    /** A person's Shelf: all of mine, or theirs as the posts I may see show it. A stranger's is empty. */
+    /** A person's Shelf: all of mine; a connection's, without what they keep to themselves. A stranger's is empty. */
     @GetMapping("/v1/users/{userId}/shelf")
     public Map<String, List<?>> shelf(@AuthenticationPrincipal Jwt jwt, @PathVariable("userId") UUID userId) {
         return Map.of("items", items.shelfOf(me(jwt), userId));
@@ -81,7 +81,7 @@ public class ShelfController {
         }
     }
 
-    /** Adds an item to my Shelf (only I see it), or moves the one already there. 201 either way. */
+    /** Adds an item to my Shelf (seen by my connections unless Only me), or moves the one already there. 201 either way. */
     @PostMapping("/v1/shelf")
     @Transactional
     public ResponseEntity<ShelfItems.MyItem> add(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ShelfItems.NewItem n) {
@@ -91,19 +91,23 @@ public class ShelfController {
         return ResponseEntity.status(HttpStatus.CREATED).body(items.mine(me, id));
     }
 
-    public record StateChange(@NotNull @Pattern(regexp = ShelfItems.STATES) String state) {}
+    /** A new state, and/or whether it's kept from my connections; at least one. */
+    public record ItemChange(@Pattern(regexp = ShelfItems.STATES) String state, Boolean onlyMe) {}
 
-    /** Moves my item to Want to, Now or Finished. Nobody is told. */
+    /** Moves my item to Want to, Now or Finished, or keeps it from my connections (Only me) or shows it again. */
     @PatchMapping("/v1/shelf/{itemId}")
     @Transactional
-    public ShelfItems.MyItem change(@AuthenticationPrincipal Jwt jwt, @PathVariable("itemId") UUID itemId, @Valid @RequestBody StateChange c) {
+    public ShelfItems.MyItem change(@AuthenticationPrincipal Jwt jwt, @PathVariable("itemId") UUID itemId, @Valid @RequestBody ItemChange c) {
+        if (c.state() == null && c.onlyMe() == null) {
+            throw ApiException.badRequest("nothing_to_change");
+        }
         byte[] me = me(jwt);
         writing(me);
-        items.changeState(me, itemId, c.state());
+        items.change(me, itemId, c.state(), c.onlyMe());
         return items.mine(me, itemId);
     }
 
-    /** Takes an item off my Shelf, and so off everyone's view of it. Posts about it stay. */
+    /** Takes an item off my Shelf. Posts about it stay. */
     @DeleteMapping("/v1/shelf/{itemId}")
     @Transactional
     public Map<String, String> remove(@AuthenticationPrincipal Jwt jwt, @PathVariable("itemId") UUID itemId) {

@@ -44,6 +44,7 @@ jest.mock('@/lib/shelf', () => ({
   searchShelf: jest.fn(),
   addToShelf: jest.fn(),
   moveShelfItem: jest.fn(),
+  setShelfItemOnlyMe: jest.fn(async () => ({})),
   removeShelfItem: jest.fn(async () => {}),
 }));
 
@@ -76,18 +77,21 @@ const pressHeaderAdd = async () => {
 };
 
 describe('my Shelf', () => {
-  it('shows Now, Want to and Finished, marks what only I see, and filters by kind', async () => {
+  it('shows covers under Now, Want to and Finished, marks what only I see, and filters by kind', async () => {
     shelfApi().fetchShelf.mockResolvedValue([
       entry('i1', 'Project Hail Mary', 'book', 'now', { byline: 'Andy Weir', year: 2021, postId: 'p1' }),
-      entry('i2', 'Elden Ring', 'game', 'want'),
+      entry('i2', 'Elden Ring', 'game', 'want', { onlyMe: true }),
       entry('i3', 'Arrival', 'film', 'finished'),
     ]);
     await render(<ShelfScreen />);
     expect(await screen.findByText('Now')).toBeTruthy();
     expect(screen.getByText('Want to')).toBeTruthy();
     expect(screen.getByText('Finished')).toBeTruthy();
-    expect(screen.getByText('Book · Andy Weir · 2021')).toBeTruthy(); // posted about: no "Only you"
-    expect(screen.getByText('Game · Only you')).toBeTruthy();
+    // Each a cover with its title and byline under it; a lock on what I keep to myself.
+    expect(screen.getByRole('button', { name: 'Project Hail Mary, Andy Weir · 2021, Reading' })).toBeTruthy();
+    expect(screen.getByText('Andy Weir · 2021')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Elden Ring, Want to play, only you' })).toBeTruthy();
+    expect(screen.getAllByTestId('shelf-only-me')).toHaveLength(1);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Games' }));
     expect(screen.queryByText('Project Hail Mary')).toBeNull();
@@ -103,6 +107,13 @@ describe('my Shelf', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Finished reading' }));
     expect(shelfApi().moveShelfItem).toHaveBeenCalledWith('i1', 'finished');
+    // Keep it to myself, and show it to my connections again.
+    expect(screen.getByText('Your connections see this on your Shelf.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('switch', { name: 'Only me' }));
+    expect(shelfApi().setShelfItemOnlyMe).toHaveBeenCalledWith('i1', true);
+    expect(screen.getByText('Kept from your connections.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('switch', { name: 'Only me' }));
+    expect(shelfApi().setShelfItemOnlyMe).toHaveBeenLastCalledWith('i1', false);
 
     await fireEvent.press(screen.getByRole('button', { name: 'See post' }));
     expect(mockPush).toHaveBeenCalledWith('/post/p1');
@@ -143,12 +154,14 @@ describe('my Shelf', () => {
     expect(shelfApi().searchShelf).toHaveBeenCalledWith('book', 'hail mary');
 
     await fireEvent.press(screen.getByRole('button', { name: 'Want to read' }));
+    await fireEvent.press(screen.getByRole('switch', { name: 'Only me' }));
     await act(async () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Add to Shelf' }));
     });
     expect(shelfApi().addToShelf).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'book', source: 'openlibrary', sourceId: 'OL1W', title: 'Project Hail Mary' }),
       'want',
+      true,
     );
     expect(mockToast).toHaveBeenCalledWith('Added to your Shelf');
     expect(await screen.findByText('Want to')).toBeTruthy();
@@ -170,7 +183,8 @@ describe('my Shelf', () => {
     await act(async () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Add and post' }));
     });
-    expect(shelfApi().addToShelf).toHaveBeenCalledWith({ kind: 'game', title: 'Hollow Knight', byline: 'Team Cherry', year: 2017 }, 'now');
+    // Seen by my connections unless I say otherwise.
+    expect(shelfApi().addToShelf).toHaveBeenCalledWith({ kind: 'game', title: 'Hollow Knight', byline: 'Team Cherry', year: 2017 }, 'now', false);
     const handed = mockPush.mock.calls[0][0] as { params: { shelf: string } };
     expect(JSON.parse(handed.params.shelf)).toEqual({ pick: expect.objectContaining({ itemId: 'g', title: 'Hollow Knight' }), state: 'now' });
   });

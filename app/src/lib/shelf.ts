@@ -1,8 +1,8 @@
 /**
- * Shelf (PLAN.md "Shelf", owner decisions 2026-11-30): the books, films, series, albums and games I want to get to,
- * am into now, or have finished. My Shelf is mine; other people see an item only through a post about it that they
- * may see, so the server builds their view of my Shelf from those posts. Catalogue search runs on the server, so the
- * catalogues never see who searches; covers come through Circlo's signed image links.
+ * Shelf (PLAN.md "Shelf", owner decisions 2026-11-30 and 12-01): the books, films, TV series, games, albums and songs
+ * I want to get to, am into now, or have finished. My connections see my Shelf, except what I mark Only me; a post
+ * about an item goes to its own audience. Catalogue search runs on the server, so the catalogues never see who
+ * searches; covers come through Circlo's signed image links.
  */
 import { api, API_URL, ok } from '@/api/client';
 import type { components } from '@/api/schema';
@@ -18,8 +18,11 @@ export type ShelfSource = components['schemas']['ShelfSource'];
 /** What a post is about, or an entry's look: `cover` is a full address (or null for the kind's tile). */
 export type ShelfCard = { kind: ShelfKind; state: ShelfState; title: string; byline: string | null; year: number | null; cover: string | null };
 
-/** An entry on someone's Shelf. `itemId` only on my own; `postId` is the newest post about it I may see. */
-export type ShelfEntry = ShelfCard & { itemId?: string; postId: string | null; updatedAtMs: number };
+/**
+ * An entry on someone's Shelf. `itemId` and `onlyMe` (kept from my connections) only on my own; `postId` is the newest
+ * post about it I may see.
+ */
+export type ShelfEntry = ShelfCard & { itemId?: string; onlyMe?: boolean; postId: string | null; updatedAtMs: number };
 
 /** A catalogue search result. */
 export type ShelfResult = { source: ShelfSource; sourceId: string; title: string; byline: string | null; year: number | null; cover: string | null };
@@ -120,7 +123,7 @@ export function cardFrom(row: CardRow, apiUrl = API_URL): ShelfCard {
 }
 
 function entryFrom(row: EntryRow): ShelfEntry {
-  return { ...cardFrom(row), itemId: row.itemId, postId: row.postId ?? null, updatedAtMs: Date.parse(row.updatedAt) };
+  return { ...cardFrom(row), itemId: row.itemId, onlyMe: row.onlyMe, postId: row.postId ?? null, updatedAtMs: Date.parse(row.updatedAt) };
 }
 
 /** What a post sends about its item: my item by id, or the picked entry (the server adds it to my Shelf). Pure. */
@@ -175,9 +178,14 @@ export async function fetchShelf(_account: StoredAccount, userId: string): Promi
   return ok(await api.GET('/v1/users/{userId}/shelf', { params: { path: { userId } } })).items.map(entryFrom);
 }
 
-/** Adds to my Shelf (only I see it), or moves the item already there. */
-export async function addToShelf(pick: ShelfPick, state: ShelfState): Promise<ShelfEntry> {
-  return entryFrom(ok(await api.POST('/v1/shelf', { body: newItemBody(pick, state) })));
+/** Adds to my Shelf (my connections see it unless `onlyMe`), or moves the item already there. */
+export async function addToShelf(pick: ShelfPick, state: ShelfState, onlyMe = false): Promise<ShelfEntry> {
+  return entryFrom(ok(await api.POST('/v1/shelf', { body: { ...newItemBody(pick, state), onlyMe } })));
+}
+
+/** Keeps my item from my connections (Only me), or shows it to them again. */
+export async function setShelfItemOnlyMe(itemId: string, onlyMe: boolean): Promise<ShelfEntry> {
+  return entryFrom(ok(await api.PATCH('/v1/shelf/{itemId}', { params: { path: { itemId } }, body: { onlyMe } })));
 }
 
 export async function moveShelfItem(itemId: string, state: ShelfState): Promise<ShelfEntry> {

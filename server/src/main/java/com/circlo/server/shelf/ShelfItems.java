@@ -24,11 +24,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * My Shelf (owner decisions 2026-11-30) and what posts say about it. My items are only ever returned to me. Other
- * people see an item only through a post about it that they may see ({@link PostAccess#VISIBLE}), with the state of
- * the newest such post; changing an item on my Shelf without posting tells nobody, and removing it takes it off
- * everyone's view of my Shelf while the posts stay. Covers are the catalogues' addresses, handed out only as signed
- * Circlo links ({@link ReadingImages}); the app never supplies an image address.
+ * My Shelf (owner decisions 2026-11-30) and what posts say about it. My connections (current friends) see my items,
+ * except those I mark Only me (owner decision 2026-12-01, replacing "only through posts"); anyone else sees none. A
+ * post about an item still goes to the post's audience as any post does, and links from the item for those who may
+ * see it ({@link PostAccess#VISIBLE}). Removing an item takes it off my Shelf; the posts stay. Covers are the
+ * catalogues' addresses, handed out only as signed Circlo links ({@link ReadingImages}); the app never supplies an
+ * image address.
  */
 @Component
 public class ShelfItems {
@@ -39,10 +40,14 @@ public class ShelfItems {
     static final int MAX_ITEMS = 5_000;
     static final int MAX_TITLE = 300;
 
-    /** An item to add (or move to `state`): a catalogue entry (`source`, `sourceId`) or a typed title. */
+    /**
+     * An item to add (or move to `state`): a catalogue entry (`source`, `sourceId`) or a typed title. `onlyMe`: kept
+     * from my connections (new items are seen by them unless this is true).
+     */
     public record NewItem(@NotNull @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
             @Pattern(regexp = SOURCES) String source, @Pattern(regexp = "[A-Za-z0-9:_-]{1,100}") String sourceId,
-            @Size(max = 4 * MAX_TITLE) String title, @Size(max = 4 * MAX_TITLE) String byline, @Min(1) @Max(2100) Integer year) {}
+            @Size(max = 4 * MAX_TITLE) String title, @Size(max = 4 * MAX_TITLE) String byline, @Min(1) @Max(2100) Integer year,
+            Boolean onlyMe) {}
 
     /** What a new post is about: one of my items (`itemId`), or a new one as in {@link NewItem}, in `state`. */
     public record PostShelf(UUID itemId, @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
@@ -52,11 +57,11 @@ public class ShelfItems {
     /** The card on a post. `cover` is a signed Circlo path, or null. */
     public record ShelfView(String kind, String state, String title, String byline, Integer year, String cover) {}
 
-    /** An item on my own Shelf; `postId` is my newest post about it, if any. */
+    /** An item on my own Shelf; `postId` is my newest post about it, if any; `onlyMe`: kept from my connections. */
     public record MyItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
-            Instant updatedAt) {}
+            Instant updatedAt, boolean onlyMe) {}
 
-    /** An item on someone else's Shelf, as the newest post about it that I may see says. */
+    /** An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. */
     public record TheirItem(String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
             Instant updatedAt) {}
 
@@ -98,10 +103,15 @@ public class ShelfItems {
 
     /** Adds an item to my Shelf, or moves the one already there to `state`. Returns its id. */
     public UUID add(byte[] me, NewItem n) {
-        return Ids.uuid(upsert(me, n.kind(), n.state(), n.source(), n.sourceId(), n.title(), n.byline(), n.year()));
+        return Ids.uuid(upsert(me, n.kind(), n.state(), n.source(), n.sourceId(), n.title(), n.byline(), n.year(), n.onlyMe(), false));
     }
 
-    private byte[] upsert(byte[] me, String kind, String state, String source, String sourceId, String title, String byline, Integer year) {
+    /**
+     * `onlyMe`: when given, set on the item (new or already there); when null, a new item gets `onlyMeIfNew` and one
+     * already there keeps its own.
+     */
+    private byte[] upsert(byte[] me, String kind, String state, String source, String sourceId, String title, String byline, Integer year,
+            Boolean onlyMe, boolean onlyMeIfNew) {
         String cover = null;
         boolean fromCatalog = false;
         if (source != null || sourceId != null) {
@@ -134,6 +144,9 @@ public class ShelfItems {
                 jdbc.update("UPDATE shelf_items SET title = ?, byline = ?, year_num = ?, cover_url = ? WHERE id = ?", t, b, year, cover, id);
             }
             jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ?", state, now, id);
+            if (onlyMe != null) {
+                jdbc.update("UPDATE shelf_items SET only_me = ? WHERE id = ?", onlyMe, id);
+            }
             return id;
         }
         Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM shelf_items WHERE user_id = ?", Integer.class, (Object) me);
@@ -142,8 +155,10 @@ public class ShelfItems {
         }
         byte[] id = Ids.bytes(Ids.newId());
         jdbc.update("""
-                INSERT INTO shelf_items (id, user_id, kind, state, title, byline, year_num, source, source_id, cover_url, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", id, me, kind, state, t, b, year, source, sourceId, cover, now, now);
+                INSERT INTO shelf_items (id, user_id, kind, state, title, byline, year_num, source, source_id, cover_url, only_me, created_at,
+                  updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", id, me, kind, state, t, b, year, source, sourceId, cover,
+                onlyMe != null ? onlyMe : onlyMeIfNew, now, now);
         return id;
     }
 
@@ -159,11 +174,20 @@ public class ShelfItems {
         return t.isEmpty() ? null : t;
     }
 
-    /** Moves my item to another state. Someone else's item is 404. */
-    public void changeState(byte[] me, UUID itemId, String state) {
-        if (jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ? AND user_id = ?", state, Timestamp.from(Instant.now()),
-                Ids.bytes(itemId), me) != 1) {
+    /**
+     * Moves my item to another state and/or keeps it from my connections (or shows it again). Only a new state counts
+     * as a change for the Shelf's order. Someone else's item is 404.
+     */
+    public void change(byte[] me, UUID itemId, String state, Boolean onlyMe) {
+        byte[] id = Ids.bytes(itemId);
+        if (jdbc.queryForList("SELECT 1 FROM shelf_items WHERE id = ? AND user_id = ? FOR UPDATE", id, me).isEmpty()) {
             throw ApiException.notFound();
+        }
+        if (state != null) {
+            jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ?", state, Timestamp.from(Instant.now()), id);
+        }
+        if (onlyMe != null) {
+            jdbc.update("UPDATE shelf_items SET only_me = ? WHERE id = ?", onlyMe, id);
         }
     }
 
@@ -186,16 +210,16 @@ public class ShelfItems {
         return jdbc.query("""
                 SELECT i.id, i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id
-                         ORDER BY p.created_at DESC LIMIT 1)
+                         ORDER BY p.created_at DESC LIMIT 1), i.only_me
                   FROM shelf_items i WHERE i.user_id = ? """ + filter + " ORDER BY i.updated_at DESC",
                 (rs, n) -> new MyItem(Ids.uuid(rs.getBytes(1)), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
                         rs.getObject(6, Integer.class), cover(rs.getString(7), now), rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)),
-                        rs.getTimestamp(8).toInstant()), all);
+                        rs.getTimestamp(8).toInstant(), rs.getBoolean(10)), all);
     }
 
     /**
-     * A person's Shelf as `viewer` may see it: all of it for its owner; for anyone else, one entry per item that has a
-     * post they may see (the newest such post), so circles decide, and a stranger sees nothing.
+     * A person's Shelf as `viewer` may see it: all of it for its owner; for their connections, every item not marked
+     * Only me, with the newest post about it the viewer may see (if any); for anyone else, nothing.
      */
     public List<?> shelfOf(byte[] viewer, UUID owner) {
         byte[] ownerId = Ids.bytes(owner);
@@ -203,26 +227,27 @@ public class ShelfItems {
             return mine(viewer, "");
         }
         Instant now = Instant.now();
-        Object[] args = new Object[5];
-        args[0] = ownerId;
-        System.arraycopy(PostAccess.visibleArgs(viewer), 0, args, 1, 4);
-        Map<UUID, TheirItem> newest = new LinkedHashMap<>();
-        jdbc.query("""
-                SELECT ps.item_id, ps.kind, ps.state, ps.title, ps.byline, ps.year_num, ps.cover_url, p.created_at, p.id
-                  FROM post_shelf ps JOIN posts p ON p.id = ps.post_id
-                 WHERE p.author_id = ? AND ps.item_id IS NOT NULL AND """ + PostAccess.VISIBLE + " ORDER BY p.created_at DESC LIMIT 2000",
-                rs -> {
-                    newest.putIfAbsent(Ids.uuid(rs.getBytes(1)), new TheirItem(rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
-                            (Integer) rs.getObject(6, Integer.class), cover(rs.getString(7), now), Ids.uuid(rs.getBytes(9)),
-                            rs.getTimestamp(8).toInstant()));
-                }, args);
-        return List.copyOf(newest.values());
+        List<Object> args = new ArrayList<>(List.of(PostAccess.visibleArgs(viewer)));
+        args.addAll(List.of(ownerId, viewer, ownerId, ownerId));
+        return jdbc.query("""
+                SELECT i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
+                       (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id AND """
+                + PostAccess.VISIBLE + """
+                         ORDER BY p.created_at DESC LIMIT 1)
+                  FROM shelf_items i
+                 WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + " ORDER BY i.updated_at DESC LIMIT 5000",
+                (rs, n) -> new TheirItem(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getObject(5, Integer.class),
+                        cover(rs.getString(6), now), rs.getBytes(8) == null ? null : Ids.uuid(rs.getBytes(8)), rs.getTimestamp(7).toInstant()),
+                args.toArray());
     }
 
     // ---------- posts ----------
 
-    /** Puts what a new post is about on my Shelf (or moves my item) and keeps it with the post as posted. */
-    public void attach(byte[] me, byte[] postId, PostShelf s) {
+    /**
+     * Puts what a new post is about on my Shelf (or moves my item) and keeps it with the post as posted. A new item from
+     * a post for Only me is Only me too (`onlyMePost`); an item already there keeps its own setting.
+     */
+    public void attach(byte[] me, byte[] postId, PostShelf s, boolean onlyMePost) {
         byte[] item;
         if (s.itemId() != null) {
             item = Ids.bytes(s.itemId());
@@ -234,7 +259,7 @@ public class ShelfItems {
             if (s.kind() == null) {
                 throw ApiException.badRequest("invalid_shelf");
             }
-            item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year());
+            item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year(), null, onlyMePost);
         }
         jdbc.update("""
                 INSERT INTO post_shelf (post_id, item_id, kind, state, title, byline, year_num, cover_url)
@@ -272,7 +297,7 @@ public class ShelfItems {
     public List<Map<String, Object>> export(byte[] me) {
         List<Map<String, Object>> out = new ArrayList<>();
         jdbc.query("""
-                SELECT kind, state, title, byline, year_num, source, source_id, created_at, updated_at FROM shelf_items
+                SELECT kind, state, title, byline, year_num, source, source_id, created_at, updated_at, only_me FROM shelf_items
                  WHERE user_id = ? ORDER BY created_at""", rs -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("kind", rs.getString(1));
@@ -284,6 +309,7 @@ public class ShelfItems {
             m.put("sourceId", rs.getString(7));
             m.put("addedAt", rs.getTimestamp(8).toInstant());
             m.put("updatedAt", rs.getTimestamp(9).toInstant());
+            m.put("onlyMe", rs.getBoolean(10));
             out.add(m);
         }, (Object) me);
         return out;

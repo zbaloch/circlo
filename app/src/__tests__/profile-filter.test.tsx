@@ -21,6 +21,8 @@ jest.mock('@/lib/posts', () => ({
   fetchAuthorPosts: (...a: unknown[]) => mockFetch(...a),
 }));
 jest.mock('@/lib/thread', () => ({ fetchUserReplies: async () => [] }));
+const mockShelf = jest.fn();
+jest.mock('@/lib/shelf', () => ({ ...jest.requireActual('@/lib/shelf'), fetchShelf: (...a: unknown[]) => mockShelf(...a) }));
 // Cards need Reanimated's native runtime; a stand-in shows the post's text.
 jest.mock('@/components/post-card', () => {
   const { Text } = jest.requireActual('react-native');
@@ -82,5 +84,31 @@ describe('filtering my profile by circle', () => {
     const [all, onlyMe] = postFilterOptions(null);
     expect(emptyFilterText(all, false)).toBeUndefined();
     expect(emptyFilterText(onlyMe, true)).toBe('No photos or videos just for you yet.');
+  });
+});
+
+describe('a profile’s Shelf tab', () => {
+  const item = (title: string, kind: string, state: string, postId: string | null = null) =>
+    ({ kind, state, title, byline: null, year: null, cover: null, postId, updatedAtMs: 0 });
+
+  it('shows someone’s Shelf as covers, with the same kind filters as my own', async () => {
+    mockFetch.mockResolvedValue({ posts: [], hasMore: false });
+    mockShelf.mockResolvedValue([item('Dune', 'book', 'now', 'p9'), item('Elden Ring', 'game', 'want'), item('Abbey Road', 'album', 'finished')]);
+    await render(<ProfileFeed account={account} userId="imran" name="Imran" />);
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Shelf' }));
+    expect(await screen.findByText('Dune')).toBeTruthy();
+    expect(mockShelf).toHaveBeenCalledWith(account, 'imran');
+    for (const chip of ['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs']) {
+      expect(screen.getByRole('button', { name: chip })).toBeTruthy();
+    }
+    await fireEvent.press(screen.getByRole('button', { name: 'Games' }));
+    expect(screen.queryByText('Dune')).toBeNull();
+    expect(screen.getByText('Elden Ring')).toBeTruthy();
+
+    // A cover with a post opens it (and its conversation); one without isn't a button.
+    await fireEvent.press(screen.getByRole('button', { name: 'All' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Dune, Reading' }));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/post/p9');
+    expect(screen.queryByRole('button', { name: 'Elden Ring, Want to play' })).toBeNull();
   });
 });
