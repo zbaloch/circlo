@@ -67,7 +67,7 @@ describe('Shelf sections', () => {
 
   it('filters by kind: All, Books, Films, TV, Games, Albums, Songs', () => {
     expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs']);
-    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV Series', 'Game', 'Album', 'Song']);
+    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song']);
     expect(shelfSections(all, 'series').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Slow Horses']);
     expect(shelfSections(all, 'book').map((s) => s.title)).toEqual(['Want to']);
     expect(shelfSections(all, 'song').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Something']);

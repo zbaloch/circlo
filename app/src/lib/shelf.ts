@@ -54,7 +54,7 @@ export type ShelfPick = {
 export const SHELF_KINDS: { kind: ShelfKind; label: string; filter: string; a: string; plural: string; icon: IconName; byline: string }[] = [
   { kind: 'book', label: 'Book', filter: 'Books', a: 'a book', plural: 'books', icon: 'book-outline', byline: 'Author' },
   { kind: 'film', label: 'Film', filter: 'Films', a: 'a film', plural: 'films', icon: 'film-outline', byline: 'Director' },
-  { kind: 'series', label: 'TV Series', filter: 'TV', a: 'a TV series', plural: 'TV series', icon: 'tv-outline', byline: 'Network or creator' },
+  { kind: 'series', label: 'TV', filter: 'TV', a: 'a TV series', plural: 'TV series', icon: 'tv-outline', byline: 'Network or creator' },
   { kind: 'game', label: 'Game', filter: 'Games', a: 'a game', plural: 'games', icon: 'game-controller-outline', byline: 'Studio' },
   { kind: 'album', label: 'Album', filter: 'Albums', a: 'an album', plural: 'albums', icon: 'disc-outline', byline: 'Artist' },
   { kind: 'song', label: 'Song', filter: 'Songs', a: 'a song', plural: 'songs', icon: 'musical-notes-outline', byline: 'Artist' },

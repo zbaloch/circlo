@@ -174,7 +174,7 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   tab a cover links each viewer to the newest post about it they may see, with its replies. Circle labels are never
   shown.
 - **The Shelf page** (`/shelf`, side menu after Profile, `library` icon): kind chips (All, Books, Films, TV, Games,
-  Albums, Songs; the picker's are Book, Film, TV Series, Game, Album, Song), then **Now**, **Want to**, **Finished** (newest change first), each a **grid of covers** three across (owner
+  Albums, Songs; the picker's are Book, Film, TV, Game, Album, Song), then **Now**, **Want to**, **Finished** (newest change first), each a **grid of covers** three across (owner
   2026-12-01: covers first, text second): the cover (posters for books, films, TV and games; square for albums and
   songs; a tinted tile with the kind's icon when there's none), the title and byline · year in small type under it,
   and a lock on Only me items. Tapping one opens its sheet: the three states, **Only me**, **Post about it**,
