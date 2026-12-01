@@ -149,8 +149,11 @@ export default function FriendScreen() {
         accessibilityRole="button"
         accessibilityLabel={`Circles: ${circlesText}. Change`}
         onPress={() => setOpen(true)}
-        className="flex-row items-center gap-1.5 rounded-full border border-border px-4 py-2 active:bg-surface-raised dark:border-border-dark dark:active:bg-surface-raised-dark">
-        <Text className="text-[15px] font-bold text-ink dark:text-ink-dark">{circlesText}</Text>
+        className="max-w-full flex-row items-center gap-1.5 rounded-full border border-border px-4 py-2 active:bg-surface-raised dark:border-border-dark dark:active:bg-surface-raised-dark">
+        {/* A long list of circles shortens with "…" rather than spilling over the photo (the full list is in the label). */}
+        <Text numberOfLines={1} className="shrink text-[15px] font-bold text-ink dark:text-ink-dark">
+          {circlesText}
+        </Text>
         {busy ? <Spinner /> : <Icon name="chevron-down" size={16} color={palette.ink} />}
       </Pressable>
     ) : null;
