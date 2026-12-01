@@ -47,7 +47,8 @@ const config: ExpoConfig = {
     // web app (app.hellocirclo.com, as in Circlo's emails) opens the same screen in the app when it's installed
     // (public/.well-known; owner decision 2026-11-08).
     associatedDomains: ['applinks:www.hellocirclo.com', 'applinks:app.hellocirclo.com'],
-    // Export compliance: Circlo uses only standard HTTPS (TLS) from the operating system, which is exempt.
+    // Export compliance: only standard, published encryption (HTTPS/TLS, and calls' DTLS-SRTP through WebRTC), which
+    // is exempt.
     config: { usesNonExemptEncryption: false },
   },
   android: {
@@ -59,6 +60,9 @@ const config: ExpoConfig = {
       monochromeImage: './assets/images/adaptive-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
+    // The WebRTC plugin asks for "display over other apps"; Circlo's incoming-call screen is drawn inside the app, so it
+    // isn't needed, and Google Play reviews apps that hold it.
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
     ...(googleServicesFile ? { googleServicesFile } : {}),
     // Invite links open the app (www.hellocirclo.com serves the matching assetlinks.json), and so do links to the web app.
     intentFilters: [
