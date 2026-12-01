@@ -121,6 +121,9 @@ describe('Shelf and the server', () => {
     expect(postShelfBody({ kind: 'book', title: 'Project Hail Mary', source: 'openlibrary', sourceId: 'OL1W', byline: 'Andy Weir', year: 2021 }, 'now'))
       .toEqual({ kind: 'book', state: 'now', title: 'Project Hail Mary', source: 'openlibrary', sourceId: 'OL1W', byline: 'Andy Weir', year: 2021 });
     expect(postShelfBody({ kind: 'game', title: 'Typed', byline: null, year: null }, 'want')).toEqual({ kind: 'game', state: 'want', title: 'Typed' });
+    // With my own photo, once uploaded.
+    expect(postShelfBody({ kind: 'game', title: 'Typed' }, 'want', 'k'.repeat(64))).toEqual({ kind: 'game', state: 'want', title: 'Typed', photoKey: 'k'.repeat(64) });
+    expect(postShelfBody({ kind: 'book', title: 'Dune', itemId: 'i1' }, 'now', 'k'.repeat(64))).toEqual({ itemId: 'i1', state: 'now', photoKey: 'k'.repeat(64) });
     expect(pickFromEntry(entry('Dune', 'book', 'want', { itemId: 'i1', byline: 'Frank Herbert' }))).toEqual({
       kind: 'book',
       title: 'Dune',

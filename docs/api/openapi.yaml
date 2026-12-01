@@ -1504,6 +1504,8 @@ paths:
               properties:
                 state: { $ref: "#/components/schemas/ShelfState" }
                 onlyMe: { type: boolean }
+                photoKey: { type: string, pattern: "^[0-9a-f]{64}$", description: "My own photo (an upload of mine from the last day); only for an item without a catalogue cover, else has_cover (400)" }
+                removePhoto: { type: boolean, description: "Take my own photo off (posts about it keep theirs)" }
       responses:
         "200": { description: The item, content: { application/json: { schema: { $ref: "#/components/schemas/MyShelfItem" } } } }
         "404": { $ref: "#/components/responses/Error" }
@@ -2185,6 +2187,7 @@ components:
         postId: { type: [string, "null"], format: uuid, description: The newest post about it (that I may see) }
         updatedAt: { type: string, format: date-time }
         onlyMe: { type: boolean, description: "Mine only: kept from my connections" }
+        ownPhoto: { type: boolean, description: "Mine only: the cover is my own photo (I can change or remove it)" }
         source: { type: [string, "null"], description: "Mine only: the catalogue it came from (null when typed)" }
         sourceId: { type: [string, "null"], description: "Mine only: its catalogue id" }
     NewShelfItem:
@@ -2202,6 +2205,7 @@ components:
         copyOf:
           $ref: "#/components/schemas/Id"
           description: An item on a connection's Shelf to add to mine as it is (its cover too); 404 unless I may see it
+        photoKey: { type: string, pattern: "^[0-9a-f]{64}$", description: "My own photo for something without a catalogue cover" }
     PostShelf:
       type: object
       required: [state]
@@ -2215,6 +2219,7 @@ components:
         title: { type: string }
         byline: { type: string }
         year: { type: integer, minimum: 1, maximum: 2100 }
+        photoKey: { type: string, pattern: "^[0-9a-f]{64}$", description: "My own photo for something without a catalogue cover" }
     Reply:
       type: object
       required: [replyId, authorId, author, text, createdAt, likeCount, likedByMe]

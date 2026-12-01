@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
@@ -20,6 +21,8 @@ import {
   type ShelfResult,
   type ShelfState,
 } from '@/lib/shelf';
+import type { PickedMedia } from '@/lib/media';
+import { pickPhoto } from '@/lib/pick-photo';
 import { usePalette } from '@/theme/use-palette';
 
 /** How long typing pauses before Circlo searches. */
@@ -57,7 +60,7 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
   }
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Found | null>(null);
-  const [typing, setTyping] = useState<{ title: string; byline: string; year: string } | null>(null);
+  const [typing, setTyping] = useState<{ title: string; byline: string; year: string; photo: PickedMedia | null } | null>(null);
   const latest = useRef(0);
 
   // Each opening starts afresh.
@@ -139,6 +142,30 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
             onChangeText={(y) => setTyping({ ...typing, year: y.replace(/\D/g, '') })}
             className="rounded-xl border border-border px-3 py-2.5 text-base text-ink dark:border-border-dark dark:text-ink-dark"
           />
+          {/* Optional: my own photo of it (owner 2026-12-01). */}
+          {typing.photo ? (
+            <View className="flex-row items-center gap-3">
+              <Image source={{ uri: typing.photo.uri }} contentFit="cover" className="h-20 w-20 rounded-lg" accessibilityIgnoresInvertColors />
+              <Pressable accessibilityRole="button" onPress={() => setTyping({ ...typing, photo: null })} className="py-2 active:opacity-60">
+                <Text className="text-base font-semibold text-danger dark:text-danger-dark">Remove photo</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                pickPhoto().then(
+                  (photo) => {
+                    if (photo) setTyping((t) => (t ? { ...t, photo } : t));
+                  },
+                  () => {},
+                )
+              }
+              className="flex-row items-center gap-2 py-1 active:opacity-60">
+              <Icon name="image-outline" size={20} color={palette.primary} />
+              <Text className="text-base font-semibold text-primary dark:text-primary-dark">Add a photo (optional)</Text>
+            </Pressable>
+          )}
           <View className="flex-row gap-3">
             <View className="flex-1">
               <Button label="Back" variant="outline" onPress={() => setTyping(null)} />
@@ -147,7 +174,15 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
               <Button
                 label="Use this"
                 disabled={!typing.title.trim() || !yearOk}
-                onPress={() => choose({ kind, title: typing.title.trim(), byline: typing.byline.trim() || null, year: typing.year.trim() ? year : null })}
+                onPress={() =>
+                  choose({
+                    kind,
+                    title: typing.title.trim(),
+                    byline: typing.byline.trim() || null,
+                    year: typing.year.trim() ? year : null,
+                    ...(typing.photo ? { photo: typing.photo } : {}),
+                  })
+                }
               />
             </View>
           </View>
@@ -197,7 +232,7 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
             {fresh ? (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setTyping({ title: q, byline: '', year: '' })}
+                onPress={() => setTyping({ title: q, byline: '', year: '', photo: null })}
                 className="flex-row items-center gap-2 py-2 active:opacity-60">
                 <Icon name="add" size={18} color={palette.primary} />
                 <Text className="text-base font-semibold text-primary dark:text-primary-dark">

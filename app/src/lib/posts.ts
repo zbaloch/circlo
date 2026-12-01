@@ -8,7 +8,7 @@ import type { components } from '@/api/schema';
 import { loadAddressBook, type AddressBook, type Audience } from './addressbook';
 import { apiAudience, fromApiAudience, validAudience } from './circles';
 import type { StoredAccount } from './keystore';
-import { discardPicked, discardPrepared, prepare, upload, type Attachment, type PickedMedia, type PreparedItem } from './media';
+import { discardPicked, discardPrepared, prepare, upload, uploadAvatar, type Attachment, type PickedMedia, type PreparedItem } from './media';
 import { cardFrom, postShelfBody, type ShelfCard, type ShelfPick, type ShelfState } from './shelf';
 
 export const MAX_POST_CHARS = 1500;
@@ -79,7 +79,9 @@ export async function publishPost(account: StoredAccount, draft: Draft, onProgre
   try {
     for (const m of draft.media) prepared.push(await prepare(m));
     const media = await upload(prepared, (f) => onProgress?.(f * 0.95));
-    const shelf = draft.shelf ? postShelfBody(draft.shelf.pick, draft.shelf.state) : undefined;
+    // My own photo for what it's about (something without a cover) goes up first, metadata removed.
+    const shelfPhoto = draft.shelf?.pick.photo ? await uploadAvatar(draft.shelf.pick.photo) : undefined;
+    const shelf = draft.shelf ? postShelfBody(draft.shelf.pick, draft.shelf.state, shelfPhoto) : undefined;
     const row = ok(await api.POST('/v1/posts', { body: { text: draft.text.trim(), audience: apiAudience(draft.audience), media, shelf } }));
     onProgress?.(1);
     discardPicked(draft.media); // kept until success so a failed upload can be retried

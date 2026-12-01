@@ -192,6 +192,12 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   and all (`POST /v1/shelf` with `copyOf`; only what I may see, else 404). On my own, a cover opens the newest post
   about it. On a connection's profile, everything not Only me; on
   my own, my whole Shelf.
+- **My own photo** (owner 2026-12-01, V47): something without a catalogue cover (added by name, or a Wikidata thing
+  without an image) can have a photo of mine: "Add a photo (optional)" when adding by name, and Add a photo / Change
+  photo / Remove photo in the item's sheet. Uploaded like a profile photo (1024 px JPEG, metadata removed), kept in
+  the private bucket (`shelf_items.photo_key`, copied to `post_shelf` so a post keeps the photo it was posted with)
+  and shown through signed links to whoever may see the item. The sweeper keeps a file while any item or post uses
+  it. Copying a connection's item brings their photo along.
 - **Post card**: a Shelf post shows a card above any photos: cover, "Reading" (the state's words), title, byline ·
   year. The text is optional on a Shelf post (like a photo post).
 - **Catalogue search**, run by Circlo's server so the catalogues never see who searches (a generic user agent,

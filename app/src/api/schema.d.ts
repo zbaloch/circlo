@@ -3851,6 +3851,10 @@ export interface paths {
                     "application/json": {
                         state?: components["schemas"]["ShelfState"];
                         onlyMe?: boolean;
+                        /** @description My own photo (an upload of mine from the last day); only for an item without a catalogue cover, else has_cover (400) */
+                        photoKey?: string;
+                        /** @description Take my own photo off (posts about it keep theirs) */
+                        removePhoto?: boolean;
                     };
                 };
             };
@@ -5114,6 +5118,8 @@ export interface components {
             updatedAt: string;
             /** @description Mine only: kept from my connections */
             onlyMe?: boolean;
+            /** @description Mine only: the cover is my own photo (I can change or remove it) */
+            ownPhoto?: boolean;
             /** @description Mine only: the catalogue it came from (null when typed) */
             source?: string | null;
             /** @description Mine only: its catalogue id */
@@ -5132,6 +5138,8 @@ export interface components {
             onlyMe?: boolean;
             /** @description An item on a connection's Shelf to add to mine as it is (its cover too); 404 unless I may see it */
             copyOf?: components["schemas"]["Id"];
+            /** @description My own photo for something without a catalogue cover */
+            photoKey?: string;
         };
         /** @description One of my items (itemId), or a new one as in NewShelfItem */
         PostShelf: {
@@ -5143,6 +5151,8 @@ export interface components {
             title?: string;
             byline?: string;
             year?: number;
+            /** @description My own photo for something without a catalogue cover */
+            photoKey?: string;
         };
         Reply: {
             replyId: components["schemas"]["Id"];

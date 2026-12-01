@@ -45,10 +45,14 @@ jest.mock('@/lib/shelf', () => ({
   addToShelf: jest.fn(),
   moveShelfItem: jest.fn(),
   setShelfItemOnlyMe: jest.fn(async () => ({})),
+  setShelfItemPhoto: jest.fn(),
   removeShelfItem: jest.fn(async () => {}),
 }));
 
 const shelfApi = () => jest.requireMock('@/lib/shelf') as Record<string, jest.Mock>;
+const mockPhoto = { uri: 'file:///picked/watch.jpg', type: 'image', width: 800, height: 600 };
+const mockPickPhoto = jest.fn(async () => mockPhoto);
+jest.mock('@/lib/pick-photo', () => ({ pickPhoto: () => mockPickPhoto() }));
 
 const entry = (itemId: string, title: string, kind: ShelfEntry['kind'], state: ShelfEntry['state'], extra: Partial<ShelfEntry> = {}): ShelfEntry => ({
   itemId,
@@ -187,6 +191,53 @@ describe('my Shelf', () => {
     expect(shelfApi().addToShelf).toHaveBeenCalledWith({ kind: 'game', title: 'Hollow Knight', byline: 'Team Cherry', year: 2017 }, 'now', false);
     const handed = mockPush.mock.calls[0][0] as { params: { shelf: string } };
     expect(JSON.parse(handed.params.shelf)).toEqual({ pick: expect.objectContaining({ itemId: 'g', title: 'Hollow Knight' }), state: 'now' });
+  });
+});
+
+describe('my own photo', () => {
+  it('can be added to something added by name', async () => {
+    shelfApi().fetchShelf.mockResolvedValue([]);
+    shelfApi().searchShelf.mockResolvedValue({ searchable: true, results: [] });
+    shelfApi().addToShelf.mockImplementation(async (pick: { title: string; kind: 'book' }, state: 'now') => entry('w', pick.title, pick.kind, state));
+    await render(<ShelfScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add something' }));
+    await fireEvent.changeText(screen.getByLabelText('Search for a book'), 'Grandma’s recipes');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add “Grandma’s recipes” by name' }, { timeout: 3000 }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a photo (optional)' }));
+    expect(await screen.findByRole('button', { name: 'Remove photo' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Use this' }));
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: 'Add to Shelf' }));
+    });
+    expect(shelfApi().addToShelf).toHaveBeenCalledWith(expect.objectContaining({ title: 'Grandma’s recipes', photo: mockPhoto }), 'now', false);
+  });
+
+  it('is added, changed or removed from the item’s sheet, only where there’s no catalogue cover', async () => {
+    const typed = entry('t1', 'Grandad’s watch', 'book', 'now');
+    const mine = entry('t2', 'Old camera', 'book', 'now', { cover: 'http://bucket/photo.jpg', ownPhoto: true });
+    const catalogued = entry('c1', 'Dune', 'book', 'want', { cover: 'http://api.test/v1/reading/image?u=x' });
+    shelfApi().fetchShelf.mockResolvedValue([typed, mine, catalogued]);
+    shelfApi().setShelfItemPhoto.mockImplementation(async (id: string, p: unknown) => ({ ...typed, itemId: id, ownPhoto: !!p, cover: p ? 'http://bucket/new.jpg' : null }));
+    await render(<ShelfScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: /^Grandad’s watch/ }));
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: 'Add a photo' }));
+    });
+    expect(shelfApi().setShelfItemPhoto).toHaveBeenCalledWith('t1', mockPhoto);
+    expect(screen.getByRole('button', { name: 'Change photo' })).toBeTruthy();
+    await fireEvent.press(screen.getAllByLabelText('Close')[0]);
+
+    await fireEvent.press(screen.getByRole('button', { name: /^Old camera/ }));
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: 'Remove photo' }));
+    });
+    expect(shelfApi().setShelfItemPhoto).toHaveBeenLastCalledWith('t2', null);
+    await fireEvent.press(screen.getAllByLabelText('Close')[0]);
+
+    await fireEvent.press(screen.getByRole('button', { name: /^Dune/ }));
+    expect(screen.queryByRole('button', { name: 'Add a photo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change photo' })).toBeNull();
   });
 });
 
