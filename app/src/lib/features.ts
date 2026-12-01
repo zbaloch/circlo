@@ -17,3 +17,10 @@ export const LIKES_ENABLED = false;
  * 1.0 has no chat, so sending people there from the web app would be a step down. Turn on once 1.1 is live.
  */
 export const APP_BANNER_ENABLED = false;
+
+/**
+ * Things on the Shelf (want, have, had), built but hidden for now (owner decision 2026-12-01, temporary). Off: the
+ * picker and the Shelf's filters leave Thing out, and the app doesn't tell the server it understands Things (no
+ * "things" in X-Circlo-Features), so the server holds back every Thing, ones already added too. Turn on to show them.
+ */
+export const THINGS_ENABLED = false;

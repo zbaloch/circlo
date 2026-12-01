@@ -5,6 +5,7 @@ import com.circlo.server.posts.PostAccess;
 import com.circlo.server.storage.MediaUrlSigner;
 import com.circlo.server.reading.ReadingImages;
 import com.circlo.server.web.ApiException;
+import com.circlo.server.web.ClientFeatures;
 import com.circlo.server.web.Ids;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -49,7 +50,7 @@ public class ShelfItems {
     public record NewItem(@NotNull @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
             @Pattern(regexp = SOURCES) String source, @Pattern(regexp = "[A-Za-z0-9:_-]{1,100}") String sourceId,
             @Size(max = 4 * MAX_TITLE) String title, @Size(max = 4 * MAX_TITLE) String byline, @Min(1) @Max(2100) Integer year,
-            Boolean onlyMe, @Pattern(regexp = "[0-9a-f]{64}") String photoKey) {}
+            Boolean onlyMe, UUID copyOf, @Pattern(regexp = "[0-9a-f]{64}") String photoKey) {}
 
     /** What a new post is about: one of my items (`itemId`), or a new one as in {@link NewItem}, in `state`. */
     public record PostShelf(UUID itemId, @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
@@ -70,9 +71,12 @@ public class ShelfItems {
     public record MyItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
             Instant updatedAt, boolean onlyMe, String source, String sourceId, String coverCredit, boolean ownPhoto) {}
 
-    /** An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. */
-    public record TheirItem(String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
-            Instant updatedAt, String coverCredit) {}
+    /**
+     * An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. Its id and
+     * catalogue entry let me add it to my own Shelf (`NewItem.copyOf`) and tell whether I have it already.
+     */
+    public record TheirItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
+            Instant updatedAt, String coverCredit, String source, String sourceId) {}
 
     private final JdbcTemplate jdbc;
     private final ShelfCatalogs catalogs;
@@ -100,6 +104,19 @@ public class ShelfItems {
             // Things (owner 2026-12-01): stuff I want, have, or had (sold, given away, thrown out, stopped working).
             "thing", List.of("Want", "Have", "Had"));
 
+    /**
+     * Whether the calling app can draw this kind: Shelf itself needs "shelf", Things "things" (X-Circlo-Features).
+     * Apps are never sent a kind they don't know (owner 2026-12-01: an iPhone build from before Things crashed on one).
+     */
+    public static boolean understood(String kind) {
+        return ClientFeatures.has("shelf") && (!"thing".equals(kind) || ClientFeatures.has("things"));
+    }
+
+    /** Leaves out of a Shelf list the kinds the calling app doesn't know (`i` is shelf_items). */
+    private static String knownKinds() {
+        return ClientFeatures.has("things") ? "" : " AND i.kind <> 'thing'";
+    }
+
     static String words(String kind, String state) {
         return WORDS.get(kind).get(switch (state) {
             case "want" -> 0;
@@ -118,11 +135,39 @@ public class ShelfItems {
 
     /** Adds an item to my Shelf, or moves the one already there to `state`. Returns its id. */
     public UUID add(byte[] me, NewItem n) {
-        byte[] id = upsert(me, n.kind(), n.state(), n.source(), n.sourceId(), n.title(), n.byline(), n.year(), n.onlyMe(), false);
+        if (n.copyOf() != null) {
+            Copied c = copyable(me, n.copyOf());
+            ShelfCatalogs.Found f = c.found();
+            byte[] id = upsert(me, f.kind(), n.state(), f.source(), f.sourceId(), f.title(), f.byline(), f.year(), n.onlyMe(), false, f);
+            // Their own photo comes with it (the file stays while any item or post uses it), unless mine has one.
+            if (c.photoKey() != null) {
+                jdbc.update("UPDATE shelf_items SET photo_key = ? WHERE id = ? AND photo_key IS NULL AND cover_url IS NULL", c.photoKey(), id);
+            }
+            return Ids.uuid(id);
+        }
+        byte[] id = upsert(me, n.kind(), n.state(), n.source(), n.sourceId(), n.title(), n.byline(), n.year(), n.onlyMe(), false, null);
         if (n.photoKey() != null) {
             setPhoto(me, id, n.photoKey());
         }
         return Ids.uuid(id);
+    }
+
+    /** A connection's item to copy: as the catalogue described it, and their own photo of it, if any. */
+    private record Copied(ShelfCatalogs.Found found, String photoKey) {}
+
+    /**
+     * An item on a connection's Shelf that I may add to mine (owner 2026-12-01): theirs, not Only me, of a kind my app
+     * knows. Copied as it is (title, byline, year, the catalogue's cover and its credit, or their own photo), so the
+     * catalogue isn't asked again. Anything else is 404, as if it didn't exist.
+     */
+    private Copied copyable(byte[] me, UUID itemId) {
+        return jdbc.query("""
+                SELECT i.kind, i.source, i.source_id, i.title, i.byline, i.year_num, i.cover_url, i.cover_credit, i.photo_key FROM shelf_items i
+                 WHERE i.id = ? AND i.only_me = FALSE AND (i.user_id = ? OR EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted'
+                   AND ((f.user_a = i.user_id AND f.user_b = ?) OR (f.user_b = i.user_id AND f.user_a = ?))))""" + knownKinds(),
+                (rs, n) -> new Copied(new ShelfCatalogs.Found(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getObject(6, Integer.class), rs.getString(7), rs.getString(8)), rs.getString(9)),
+                Ids.bytes(itemId), me, me, me).stream().findFirst().orElseThrow(ApiException::notFound);
     }
 
     /**
@@ -130,7 +175,7 @@ public class ShelfItems {
      * already there keeps its own.
      */
     private byte[] upsert(byte[] me, String kind, String state, String source, String sourceId, String title, String byline, Integer year,
-            Boolean onlyMe, boolean onlyMeIfNew) {
+            Boolean onlyMe, boolean onlyMeIfNew, ShelfCatalogs.Found given) {
         String cover = null;
         String credit = null;
         boolean fromCatalog = false;
@@ -138,7 +183,8 @@ public class ShelfItems {
             if (!kind.equals(ShelfCatalogs.kindOf(source, sourceId))) {
                 throw ApiException.badRequest("invalid_source");
             }
-            Optional<ShelfCatalogs.Found> found = catalogs.remembered(source, sourceId);
+            // Copied from a connection's item, else what a search answered in the last day.
+            Optional<ShelfCatalogs.Found> found = given != null ? Optional.of(given) : catalogs.remembered(source, sourceId);
             if (found.isPresent()) {
                 fromCatalog = true;
                 title = found.get().title();
@@ -270,22 +316,24 @@ public class ShelfItems {
     public List<?> shelfOf(byte[] viewer, UUID owner) {
         byte[] ownerId = Ids.bytes(owner);
         if (java.util.Arrays.equals(viewer, ownerId)) {
-            return mine(viewer, "");
+            return mine(viewer, knownKinds());
         }
         Instant now = Instant.now();
         List<Object> args = new ArrayList<>(List.of(PostAccess.visibleArgs(viewer)));
         args.addAll(List.of(ownerId, viewer, ownerId, ownerId));
         return jdbc.query("""
                 SELECT i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
-                       i.cover_credit, i.photo_key,
+                       i.cover_credit, i.photo_key, i.id, i.source, i.source_id,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id AND """
                 + PostAccess.VISIBLE + """
                          ORDER BY p.created_at DESC LIMIT 1)
                   FROM shelf_items i
-                 WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + " ORDER BY i.updated_at DESC LIMIT 5000",
-                (rs, n) -> new TheirItem(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getObject(5, Integer.class),
-                        cover(rs.getString(9), rs.getString(6), now), rs.getBytes(10) == null ? null : Ids.uuid(rs.getBytes(10)),
-                        rs.getTimestamp(7).toInstant(), rs.getString(8)),
+                 WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + knownKinds()
+                + " ORDER BY i.updated_at DESC LIMIT 5000",
+                (rs, n) -> new TheirItem(Ids.uuid(rs.getBytes(10)), rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getObject(5, Integer.class), cover(rs.getString(9), rs.getString(6), now),
+                        rs.getBytes(13) == null ? null : Ids.uuid(rs.getBytes(13)), rs.getTimestamp(7).toInstant(), rs.getString(8),
+                        rs.getString(11), rs.getString(12)),
                 args.toArray());
     }
 
@@ -310,7 +358,7 @@ public class ShelfItems {
             if (s.kind() == null) {
                 throw ApiException.badRequest("invalid_shelf");
             }
-            item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year(), null, onlyMePost);
+            item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year(), null, onlyMePost, null);
             if (s.photoKey() != null) {
                 setPhoto(me, item, s.photoKey());
             }

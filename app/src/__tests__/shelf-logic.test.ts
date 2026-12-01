@@ -6,6 +6,7 @@ import {
   parseComposeShelf,
   pickFromEntry,
   postShelfBody,
+  ALL_SHELF_KINDS,
   SHELF_FILTERS,
   SHELF_KINDS,
   shelfSections,
@@ -67,8 +68,10 @@ describe('Shelf sections', () => {
   });
 
   it('filters by kind: All, Books, Films, TV, Games, Albums, Songs', () => {
-    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs', 'Things']);
-    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song', 'Thing']);
+    // Things are built but hidden for now (THINGS_ENABLED is off).
+    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs']);
+    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song']);
+    expect(ALL_SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song', 'Thing']);
     expect(shelfSections(all, 'series').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Slow Horses']);
     expect(shelfSections(all, 'book').map((s) => s.title)).toEqual(['Want to']);
     expect(shelfSections(all, 'song').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Something']);
@@ -76,7 +79,12 @@ describe('Shelf sections', () => {
   });
 
   it('says each kind properly inside a sentence', () => {
-    expect(SHELF_KINDS.map((k) => k.a)).toEqual(['a book', 'a film', 'a TV series', 'a game', 'an album', 'a song', 'a thing']);
+    expect(ALL_SHELF_KINDS.map((k) => k.a)).toEqual(['a book', 'a film', 'a TV series', 'a game', 'an album', 'a song', 'a thing']);
+  });
+
+  it('never fails on a kind this app doesn’t know (a newer server)', () => {
+    expect(stateWords('telescope' as never, 'now')).toBe('Now');
+    expect(stateWords('telescope' as never, 'finished')).toBe('Done');
   });
 });
 
