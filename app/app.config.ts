@@ -139,6 +139,10 @@ const config: ExpoConfig = {
             '-keep class * extends androidx.room.RoomDatabase { <init>(); }',
             '-keep class androidx.work.impl.WorkDatabase_Impl { *; }',
             '-keep class androidx.work.impl.** extends androidx.room.RoomDatabase { *; }',
+            // Calls (react-native-webrtc): its native code reaches these classes through JNI, and R8 stopped the
+            // release build on one it couldn't find (org.webrtc.Dav1dDecoder$Natives). Keep WebRTC as it is.
+            '-keep class org.webrtc.** { *; }',
+            '-dontwarn org.webrtc.**',
           ].join('\n'),
         },
       },
