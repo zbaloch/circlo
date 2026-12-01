@@ -19,13 +19,16 @@ export function audienceLine(book: AddressBook, audience: Audience): string {
 export function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" className="flex-1 bg-black/40" onPress={onClose} />
-      <View className="max-h-[80%] rounded-t-3xl bg-surface pb-6 dark:bg-surface-dark">
-        <View className="items-center py-3">
-          <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+      {/* The whole window dims (on a wide screen too); the panel sits in the app's column. */}
+      <View className="flex-1 bg-black/40">
+        <Pressable accessibilityLabel="Close" className="flex-1" onPress={onClose} />
+        <View className="max-h-[80%] rounded-t-3xl bg-surface web:w-full web:max-w-[600px] web:self-center pb-6 dark:bg-surface-dark">
+          <View className="items-center py-3">
+            <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+          </View>
+          <Text className="px-5 pb-2 text-xl font-bold text-ink dark:text-ink-dark">{title}</Text>
+          {children}
         </View>
-        <Text className="px-5 pb-2 text-xl font-bold text-ink dark:text-ink-dark">{title}</Text>
-        {children}
       </View>
     </Modal>
   );

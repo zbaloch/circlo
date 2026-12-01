@@ -20,14 +20,17 @@ export function Sheet({ visible, title, onClose, children, tall = false }: {
 }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" className="flex-1 bg-black/40" onPress={onClose} />
-      <View className={`${tall ? 'h-[85%]' : 'max-h-[75%]'} rounded-t-3xl bg-surface pb-8 pt-3 dark:bg-surface-dark`}>
-        <View className="items-center pb-2">
-          <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+      {/* The whole window dims (on a wide screen too); the panel sits in the app's column. */}
+      <View className="flex-1 bg-black/40">
+        <Pressable accessibilityLabel="Close" className="flex-1" onPress={onClose} />
+        <View className={`${tall ? 'h-[85%]' : 'max-h-[75%]'} rounded-t-3xl bg-surface web:w-full web:max-w-[600px] web:self-center pb-8 pt-3 dark:bg-surface-dark`}>
+          <View className="items-center pb-2">
+            <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+          </View>
+          <Text className="px-5 pb-2 text-base font-bold text-ink dark:text-ink-dark">{title}</Text>
+          {children}
+          <KeyboardSpacer />
         </View>
-        <Text className="px-5 pb-2 text-base font-bold text-ink dark:text-ink-dark">{title}</Text>
-        {children}
-        <KeyboardSpacer />
       </View>
     </Modal>
   );

@@ -380,65 +380,68 @@ export function ChatScreen() {
       <KeyboardSpacer />
 
       <Modal visible={members} transparent animationType="slide" onRequestClose={() => (dialogOpen() ? dismissDialog() : setMembers(false))}>
-        <Pressable accessibilityLabel="Close" className="flex-1 bg-black/40" onPress={() => setMembers(false)} />
-        <View className="max-h-[70%] gap-1 rounded-t-3xl bg-surface pb-8 pt-4 dark:bg-surface-dark">
-          <Text className="px-5 pb-2 text-xl font-bold text-ink dark:text-ink-dark">People</Text>
-          {[account.userId, ...conv.members].map((u) => (
-            <View key={u} className="flex-row items-center gap-3 px-5 py-2">
-              <Avatar size="sm" id={u} name={memberName(conv, u, account, me?.name)} uri={u === account.userId ? me?.avatarUrl : conv.people[u]?.avatarUrl} />
-              <Text className="flex-1 text-base text-ink dark:text-ink-dark">{u === account.userId ? 'You' : memberName(conv, u, account)}</Text>
-              {u !== account.userId && conv.active ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() =>
-                    showAlert('Remove from chat?', 'They won’t be able to read anything sent after this.', [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Remove', style: 'destructive', onPress: () => removePerson(account, conv.groupId, u).catch((e) => showAlert('Couldn’t remove', String(e))) },
-                    ])
-                  }>
-                  <Text className="font-semibold text-danger dark:text-danger-dark">Remove</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ))}
-          {conv.active ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setMembers(false);
-                router.push({ pathname: '/new-message', params: { group: conv.groupId, exclude: conv.members.join(',') } });
-              }}
-              className="mx-5 mt-3 items-center rounded-full border border-primary py-3 dark:border-primary-dark">
-              <Text className="font-bold text-primary dark:text-primary-dark">Add people</Text>
-            </Pressable>
-          ) : null}
-          {conv.active ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                showAlert('Leave this chat?', 'You won’t see new messages, and it disappears from your inbox.', [
-                  { text: 'Cancel', style: 'cancel' },
-                  {
-                    text: 'Leave',
-                    style: 'destructive',
-                    onPress: () =>
-                      removePerson(account, conv.groupId, account.userId).then(
-                        () => {
-                          setMembers(false);
-                          router.back();
-                        },
-                        () => showAlert('Couldn’t leave', 'Check your connection and try again.'),
-                      ),
-                  },
-                ])
-              }
-              className="mx-5 mt-2 items-center py-3">
-              <Text className="font-bold text-danger dark:text-danger-dark">Leave chat</Text>
-            </Pressable>
-          ) : null}
+        {/* The whole window dims (on a wide screen too); the panel sits in the app's column. */}
+        <View className="flex-1 bg-black/40">
+          <Pressable accessibilityLabel="Close" className="flex-1" onPress={() => setMembers(false)} />
+          <View className="max-h-[70%] gap-1 rounded-t-3xl bg-surface web:w-full web:max-w-[600px] web:self-center pb-8 pt-4 dark:bg-surface-dark">
+            <Text className="px-5 pb-2 text-xl font-bold text-ink dark:text-ink-dark">People</Text>
+            {[account.userId, ...conv.members].map((u) => (
+              <View key={u} className="flex-row items-center gap-3 px-5 py-2">
+                <Avatar size="sm" id={u} name={memberName(conv, u, account, me?.name)} uri={u === account.userId ? me?.avatarUrl : conv.people[u]?.avatarUrl} />
+                <Text className="flex-1 text-base text-ink dark:text-ink-dark">{u === account.userId ? 'You' : memberName(conv, u, account)}</Text>
+                {u !== account.userId && conv.active ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      showAlert('Remove from chat?', 'They won’t be able to read anything sent after this.', [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Remove', style: 'destructive', onPress: () => removePerson(account, conv.groupId, u).catch((e) => showAlert('Couldn’t remove', String(e))) },
+                      ])
+                    }>
+                    <Text className="font-semibold text-danger dark:text-danger-dark">Remove</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}
+            {conv.active ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setMembers(false);
+                  router.push({ pathname: '/new-message', params: { group: conv.groupId, exclude: conv.members.join(',') } });
+                }}
+                className="mx-5 mt-3 items-center rounded-full border border-primary py-3 dark:border-primary-dark">
+                <Text className="font-bold text-primary dark:text-primary-dark">Add people</Text>
+              </Pressable>
+            ) : null}
+            {conv.active ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  showAlert('Leave this chat?', 'You won’t see new messages, and it disappears from your inbox.', [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Leave',
+                      style: 'destructive',
+                      onPress: () =>
+                        removePerson(account, conv.groupId, account.userId).then(
+                          () => {
+                            setMembers(false);
+                            router.back();
+                          },
+                          () => showAlert('Couldn’t leave', 'Check your connection and try again.'),
+                        ),
+                    },
+                  ])
+                }
+                className="mx-5 mt-2 items-center py-3">
+                <Text className="font-bold text-danger dark:text-danger-dark">Leave chat</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {/* Dialogs opened from this sheet show inside it, not as a second Modal. */}
+          <DialogHost inline />
         </View>
-        {/* Dialogs opened from this sheet show inside it, not as a second Modal. */}
-        <DialogHost inline />
       </Modal>
     </SafeAreaView>
   );

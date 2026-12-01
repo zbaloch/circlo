@@ -239,53 +239,56 @@ function FriendSheet({ visible, name, book, contact, busy, onClose, onToggle, on
   return (
     // The back button closes a dialog first (it's drawn inside this sheet), then the sheet.
     <Modal visible={visible} transparent animationType="slide" onRequestClose={() => (dialogOpen() ? dismissDialog() : onClose())}>
-      <Pressable accessibilityLabel="Close" className="flex-1 bg-black/40" onPress={onClose} />
-      <View className="max-h-[85%] rounded-t-3xl bg-surface pb-6 dark:bg-surface-dark">
-        <View className="items-center py-3">
-          <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+      {/* The whole window dims (on a wide screen too); the panel sits in the app's column. */}
+      <View className="flex-1 bg-black/40">
+        <Pressable accessibilityLabel="Close" className="flex-1" onPress={onClose} />
+        <View className="max-h-[85%] rounded-t-3xl bg-surface web:w-full web:max-w-[600px] web:self-center pb-6 dark:bg-surface-dark">
+          <View className="items-center py-3">
+            <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+          </View>
+          <View className="flex-row items-center gap-2 px-5 pb-1">
+            <Text className="flex-1 text-xl font-bold text-ink dark:text-ink-dark">{name}</Text>
+            {busy ? <Spinner /> : null}
+          </View>
+          <View className="flex-row items-center gap-1.5 px-5 pb-2">
+            <Icon name="lock-closed" size={12} color={palette.muted} />
+            <Text className="text-sm text-muted dark:text-muted-dark">Only you see this. {name} is never told.</Text>
+          </View>
+          <ScrollView>
+            <Text className="px-5 pb-1 pt-2 text-sm font-bold uppercase text-muted dark:text-muted-dark">Circles</Text>
+            <Text className="px-5 pb-1 text-sm text-muted dark:text-muted-dark">
+              {name} is in Everyone, like everyone you’re connected with, and also sees posts to the circles you put them in.
+            </Text>
+            <EveryoneRow book={book} />
+            {circleDefs(book).map((c) => {
+              const on = circlesOf(book, contact).includes(c.id);
+              return (
+                <Pressable
+                  key={c.id}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  disabled={busy}
+                  onPress={() => onToggle(c.id, !on)}
+                  className="flex-row items-center gap-3 px-5 py-2.5 active:bg-surface-raised dark:active:bg-surface-raised-dark">
+                  <CircleBadge book={book} id={c.id} small />
+                  <View className="flex-1">
+                    <Text className="text-base text-ink dark:text-ink-dark">{c.name}</Text>
+                    <Text className="text-sm text-muted dark:text-muted-dark">{memberLine(book, c.id)}</Text>
+                  </View>
+                  <Icon name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? palette.primary : palette.muted} />
+                </Pressable>
+              );
+            })}
+            <View className="mx-5 my-2 h-px bg-border dark:bg-border-dark" />
+            {row('eye-outline', `See what ${name} can see`, onPreview)}
+            {row('person-remove-outline', `Remove ${name}`, onRemove, true)}
+            {row('flag-outline', `Report ${name}`, onReport, true)}
+            {row('ban-outline', `Block ${name}`, onBlock, true)}
+          </ScrollView>
         </View>
-        <View className="flex-row items-center gap-2 px-5 pb-1">
-          <Text className="flex-1 text-xl font-bold text-ink dark:text-ink-dark">{name}</Text>
-          {busy ? <Spinner /> : null}
-        </View>
-        <View className="flex-row items-center gap-1.5 px-5 pb-2">
-          <Icon name="lock-closed" size={12} color={palette.muted} />
-          <Text className="text-sm text-muted dark:text-muted-dark">Only you see this. {name} is never told.</Text>
-        </View>
-        <ScrollView>
-          <Text className="px-5 pb-1 pt-2 text-sm font-bold uppercase text-muted dark:text-muted-dark">Circles</Text>
-          <Text className="px-5 pb-1 text-sm text-muted dark:text-muted-dark">
-            {name} is in Everyone, like everyone you’re connected with, and also sees posts to the circles you put them in.
-          </Text>
-          <EveryoneRow book={book} />
-          {circleDefs(book).map((c) => {
-            const on = circlesOf(book, contact).includes(c.id);
-            return (
-              <Pressable
-                key={c.id}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                disabled={busy}
-                onPress={() => onToggle(c.id, !on)}
-                className="flex-row items-center gap-3 px-5 py-2.5 active:bg-surface-raised dark:active:bg-surface-raised-dark">
-                <CircleBadge book={book} id={c.id} small />
-                <View className="flex-1">
-                  <Text className="text-base text-ink dark:text-ink-dark">{c.name}</Text>
-                  <Text className="text-sm text-muted dark:text-muted-dark">{memberLine(book, c.id)}</Text>
-                </View>
-                <Icon name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? palette.primary : palette.muted} />
-              </Pressable>
-            );
-          })}
-          <View className="mx-5 my-2 h-px bg-border dark:bg-border-dark" />
-          {row('eye-outline', `See what ${name} can see`, onPreview)}
-          {row('person-remove-outline', `Remove ${name}`, onRemove, true)}
-          {row('flag-outline', `Report ${name}`, onReport, true)}
-          {row('ban-outline', `Block ${name}`, onBlock, true)}
-        </ScrollView>
+        {/* Dialogs opened from the sheet (circle changes, remove, block) show here, over it, not as a second Modal. */}
+        <DialogHost inline />
       </View>
-      {/* Dialogs opened from the sheet (circle changes, remove, block) show here, over it, not as a second Modal. */}
-      <DialogHost inline />
     </Modal>
   );
 }
