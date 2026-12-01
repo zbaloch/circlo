@@ -23,6 +23,7 @@ import {
 } from '@/lib/shelf';
 import type { PickedMedia } from '@/lib/media';
 import { pickPhoto } from '@/lib/pick-photo';
+import { PasteImageButton, PasteListener } from '@/components/paste-image';
 import { usePalette } from '@/theme/use-palette';
 
 /** How long typing pauses before Circlo searches. */
@@ -151,20 +152,28 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
               </Pressable>
             </View>
           ) : (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                pickPhoto().then(
-                  (photo) => {
-                    if (photo) setTyping((t) => (t ? { ...t, photo } : t));
-                  },
-                  () => {},
-                )
-              }
-              className="flex-row items-center gap-2 py-1 active:opacity-60">
-              <Icon name="image-outline" size={20} color={palette.primary} />
-              <Text className="text-base font-semibold text-primary dark:text-primary-dark">Add a photo (optional)</Text>
-            </Pressable>
+            // From the library, or pasted (a Paste button while the clipboard holds an image; Ctrl/Cmd+V on the web).
+            <View className="flex-row items-center gap-3">
+              <PasteListener onImages={(m) => m[0] && setTyping((t) => (t ? { ...t, photo: m[0] } : t))} />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  pickPhoto().then(
+                    (photo) => {
+                      if (photo) setTyping((t) => (t ? { ...t, photo } : t));
+                    },
+                    () => {},
+                  )
+                }
+                className="flex-row items-center gap-2 py-1 active:opacity-60">
+                <Icon name="image-outline" size={20} color={palette.primary} />
+                <Text className="text-base font-semibold text-primary dark:text-primary-dark">Add a photo (optional)</Text>
+              </Pressable>
+              <PasteImageButton
+                onImages={(m) => m[0] && setTyping((t) => (t ? { ...t, photo: m[0] } : t))}
+                className="h-9 w-9 items-center justify-center"
+              />
+            </View>
           )}
           <View className="flex-row gap-3">
             <View className="flex-1">

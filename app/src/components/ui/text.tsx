@@ -47,5 +47,8 @@ export function TextInput({ className, ref, system, ...props }: ComponentPropsWi
     [ref],
   );
   // No browser focus outline on the web (phones draw none); fields that need a focus cue style their own border.
-  return <RNTextInput ref={setRef} className={fontClass(`web:outline-none ${className ?? ''}`, system)} {...props} />;
+  // One-line fields on iPhone get no line height: a taller line than the font's (text-base is 24px) shifts the text
+  // inside the field, which cut off the bottoms of g, y, p (owner 2026-12-01). 0 means "not set" there.
+  const oneLine = props.multiline ? '' : 'ios:leading-[0px]';
+  return <RNTextInput ref={setRef} className={fontClass(`web:outline-none ${className ?? ''} ${oneLine}`, system)} {...props} />;
 }

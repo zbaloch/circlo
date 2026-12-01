@@ -36,6 +36,8 @@ import {
   type ShelfState,
 } from '@/lib/shelf';
 import { pickPhoto } from '@/lib/pick-photo';
+import type { PickedMedia } from '@/lib/media';
+import { PasteImageButton, PasteListener } from '@/components/paste-image';
 import { showToast } from '@/lib/toast';
 import { usePalette } from '@/theme/use-palette';
 
@@ -124,9 +126,9 @@ export default function ShelfScreen() {
   };
 
   // Add, change (`pick`) or take off (not `pick`) my own photo of an item without a catalogue cover.
-  const photo = async (e: ShelfEntry, pick: boolean) => {
+  const photo = async (e: ShelfEntry, pick: boolean, pasted?: PickedMedia) => {
     if (!e.itemId) return;
-    const chosen = pick ? await pickPhoto().catch(() => null) : null;
+    const chosen = pasted ?? (pick ? await pickPhoto().catch(() => null) : null);
     if (pick && !chosen) return;
     try {
       const updated = await setShelfItemPhoto(e.itemId, chosen);
@@ -252,7 +254,14 @@ export default function ShelfScreen() {
             ) : null}
             {/* My own photo, for something without a catalogue cover. */}
             {!open.cover || open.ownPhoto ? (
-              <SheetRow icon="image-outline" label={open.ownPhoto ? 'Change photo' : 'Add a photo'} onPress={() => photo(open, true)} />
+              // From the library, or pasted (a Paste button while the clipboard holds an image; Ctrl/Cmd+V on the web).
+              <View className="flex-row items-center">
+                <PasteListener onImages={(m) => m[0] && void photo(open, true, m[0])} />
+                <View className="flex-1">
+                  <SheetRow icon="image-outline" label={open.ownPhoto ? 'Change photo' : 'Add a photo'} onPress={() => photo(open, true)} />
+                </View>
+                <PasteImageButton onImages={(m) => m[0] && void photo(open, true, m[0])} className="h-9 w-9 items-center justify-center" />
+              </View>
             ) : null}
             {open.ownPhoto ? <SheetRow icon="close" label="Remove photo" onPress={() => photo(open, false)} /> : null}
             <SheetRow icon="trash-outline" label="Remove from Shelf" danger onPress={() => remove(open)} />
