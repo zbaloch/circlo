@@ -18,6 +18,7 @@ import { showAlert } from '@/lib/dialog';
 import { acceptRequest, declineRequest, getInviteLink, INVITE_HOST, InviteError, joinInvite, justJoined, previewInvite, resetInviteLink, type Connection } from '@/lib/friends';
 import { takePendingInvite } from '@/lib/pending-invite';
 import { displayName, markRequestsSeen, useConnections } from '@/lib/use-connections';
+import { PeopleYouMayKnowList } from '@/components/people-you-may-know';
 import { usePalette } from '@/theme/use-palette';
 import { Text } from '@/components/ui/text';
 
@@ -272,6 +273,9 @@ export function PeopleHub({ only }: { only?: 'invite' | 'join' } = {}) {
           ))}
         </View>
       ) : null}
+
+      {/* People in my friends' circles I'm not connected with yet (always here; Home's card can be closed). */}
+      <PeopleYouMayKnowList />
 
       <View className="gap-2">
         {friends.length === 0 ? (

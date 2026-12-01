@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import { PeopleYouMayKnow } from '@/components/people-you-may-know';
+import { PeopleYouMayKnow, PeopleYouMayKnowList } from '@/components/people-you-may-know';
 import { dismissedMayKnow, dismissMayKnow, showMayKnow, type MayKnowGroup } from '@/lib/circle-mates';
 
 jest.setTimeout(20_000);
@@ -78,5 +78,26 @@ describe('People you may know on Home', () => {
     await render(<PeopleYouMayKnow userId="me" />);
     expect(await screen.findByText(/And more through 2 other friends/)).toBeTruthy();
     expect(screen.queryByLabelText('You may know Mate d through Friend d')).toBeNull();
+  });
+});
+
+describe('People you may know on the People tab', () => {
+  beforeEach(() => mockPush.mockReset());
+
+  it('lists every friend’s line, with no close button, even after Home’s card was closed', async () => {
+    mockStore.set('circlo.may-know-dismissed.me', JSON.stringify(['c', 'i', 'u', 'x', 'y']));
+    mockGroups = ['Ali', 'Bilal', 'Cara', 'Dev'].map((n, i) => ({ owner: person(`o${i}`, n), people: [person(`p${i}`, `Mate ${n}`)] }));
+    await render(<PeopleYouMayKnowList />);
+    expect(await screen.findByText('People you may know')).toBeTruthy();
+    expect(screen.getAllByRole('link')).toHaveLength(4);
+    expect(screen.queryByLabelText('Close People you may know')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('You may know Mate Dev through Dev'));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/mates/[id]', params: { id: 'o3' } });
+  });
+
+  it('shows nothing while nobody is listed', async () => {
+    mockGroups = [];
+    await render(<PeopleYouMayKnowList />);
+    await waitFor(() => expect(screen.queryByText('People you may know')).toBeNull());
   });
 });

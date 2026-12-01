@@ -53,34 +53,63 @@ export function PeopleYouMayKnow({ userId }: { userId: string }) {
           <Icon name="close" size={20} color={palette.muted} />
         </Pressable>
       </View>
-      {shown.map((g) => {
-        const names = matesLine(g.people.map((p) => p.name));
-        return (
-          <Pressable
-            key={g.owner.userId}
-            accessibilityRole="link"
-            accessibilityLabel={`You may know ${names} through ${g.owner.name}`}
-            onPress={() => router.push({ pathname: '/mates/[id]', params: { id: g.owner.userId } })}
-            className="flex-row items-center gap-3 active:opacity-60">
-            <View className="flex-row">
-              {g.people.slice(0, 3).map((p, i) => (
-                <View key={p.userId} className={`rounded-full border-2 border-surface dark:border-surface-dark ${i > 0 ? '-ml-3' : ''}`}>
-                  <Avatar size="md" id={p.userId} name={p.name} uri={p.avatarUrl} />
-                </View>
-              ))}
-            </View>
-            <Text numberOfLines={2} className="flex-1 text-sm text-muted dark:text-muted-dark">
-              You may know <Text className="text-sm font-semibold text-ink dark:text-ink-dark">{names}</Text> through {g.owner.name}
-            </Text>
-            <Icon name="chevron-forward" size={18} color={palette.muted} />
-          </Pressable>
-        );
-      })}
+      {shown.map((g) => (
+        <MayKnowRow key={g.owner.userId} group={g} />
+      ))}
       {more > 0 ? (
         <Text className="text-sm text-muted dark:text-muted-dark">
           And more through {more} other {more === 1 ? 'friend' : 'friends'}: see their profiles.
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/** One friend's line: up to three photos, "You may know Sara, Imran and 1 other through Bilal", opening that list. */
+function MayKnowRow({ group: g }: { group: MayKnowGroup }) {
+  const palette = usePalette();
+  const names = matesLine(g.people.map((p) => p.name));
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`You may know ${names} through ${g.owner.name}`}
+      onPress={() => router.push({ pathname: '/mates/[id]', params: { id: g.owner.userId } })}
+      className="flex-row items-center gap-3 active:opacity-60">
+      <View className="flex-row">
+        {g.people.slice(0, 3).map((p, i) => (
+          <View key={p.userId} className={`rounded-full border-2 border-surface dark:border-surface-dark ${i > 0 ? '-ml-3' : ''}`}>
+            <Avatar size="md" id={p.userId} name={p.name} uri={p.avatarUrl} />
+          </View>
+        ))}
+      </View>
+      <Text numberOfLines={2} className="flex-1 text-sm text-muted dark:text-muted-dark">
+        You may know <Text className="text-sm font-semibold text-ink dark:text-ink-dark">{names}</Text> through {g.owner.name}
+      </Text>
+      <Icon name="chevron-forward" size={18} color={palette.muted} />
+    </Pressable>
+  );
+}
+
+/**
+ * People you may know on the People tab (owner 2026-12-01: "how can I see this when I close it?"): always there while
+ * anyone is listed, every friend's line, no close button. Closing Home's card doesn't touch it.
+ */
+export function PeopleYouMayKnowList() {
+  const [groups, setGroups] = useState<MayKnowGroup[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      loadPeopleYouMayKnow().then(setGroups, () => setGroups([]));
+    }, []),
+  );
+  if (groups.length === 0) return null;
+  return (
+    <View className="gap-3">
+      <Text accessibilityRole="header" className="text-lg font-bold text-ink dark:text-ink-dark">
+        People you may know
+      </Text>
+      {groups.map((g) => (
+        <MayKnowRow key={g.owner.userId} group={g} />
+      ))}
     </View>
   );
 }
