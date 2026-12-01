@@ -4,8 +4,10 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { ChoiceChips } from '@/components/choice-chips';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { Toggle } from '@/components/ui/toggle';
+import type { AddressBook } from '@/lib/addressbook';
+import { audienceSize, circleDefs } from '@/lib/circles';
 import {
+  audienceOf,
   bylineLine,
   kindInfo,
   SHELF_FILTERS,
@@ -13,6 +15,7 @@ import {
   stateChoices,
   stateFilters,
   stateWords,
+  type ShelfAudience,
   type ShelfCard,
   type ShelfEntry,
   type ShelfFilter,
@@ -141,12 +144,15 @@ export function StateChips({ kind, selected, onSelect }: { kind: ShelfKind; sele
 /** One entry in the grid: its cover first, then the title and byline in small type (a lock on mine kept to myself). */
 export function ShelfTile({ entry, own, onPress }: { entry: ShelfEntry; own?: boolean; onPress?: () => void }) {
   const line = bylineLine(entry);
-  const onlyMe = !!(own && entry.onlyMe);
+  // On my own Shelf: a lock on what I keep to myself, people on what one circle sees.
+  const seen = own ? audienceOf(entry).kind : 'everyone';
+  const said = seen === 'onlyMe' ? ', only you' : seen === 'circle' ? ', one circle' : '';
   return (
     <CoverTile
       card={entry}
-      label={`${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}${onlyMe ? ', only you' : ''}`}
-      onlyMe={onlyMe}
+      label={`${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}${said}`}
+      onlyMe={seen === 'onlyMe'}
+      circle={seen === 'circle'}
       onPress={onPress}
     />
   );
@@ -156,10 +162,12 @@ export function ShelfTile({ entry, own, onPress }: { entry: ShelfEntry; own?: bo
  * The one cover tile, a third of the row: the cover large, then the title and byline · year in small type. Used by
  * Shelf grids and by the picker's search results (owner 2026-12-01: small covers were too hard to see).
  */
-export function CoverTile({ card, label, onlyMe, badge, onPress }: {
+export function CoverTile({ card, label, onlyMe, circle, badge, onPress }: {
   card: Pick<ShelfCard, 'kind' | 'cover' | 'title' | 'byline' | 'year'>;
   label: string;
   onlyMe?: boolean;
+  /** Mine, shown to one circle. */
+  circle?: boolean;
   /** A short line across the bottom of the cover ("On your Shelf · Reading"). */
   badge?: string;
   onPress?: () => void;
@@ -181,9 +189,11 @@ export function CoverTile({ card, label, onlyMe, badge, onPress }: {
             </Text>
           </View>
         ) : null}
-        {onlyMe ? (
-          <View testID="shelf-only-me" className="absolute right-1.5 top-1.5 h-6 w-6 items-center justify-center rounded-full bg-black/60">
-            <Icon name="lock-closed" size={12} color="#FFFFFF" />
+        {onlyMe || circle ? (
+          <View
+            testID={onlyMe ? 'shelf-only-me' : 'shelf-circle'}
+            className="absolute right-1.5 top-1.5 h-6 w-6 items-center justify-center rounded-full bg-black/60">
+            <Icon name={onlyMe ? 'lock-closed' : 'people-outline'} size={12} color="#FFFFFF" />
           </View>
         ) : null}
       </View>
@@ -231,17 +241,40 @@ export function ShelfGrid({ entries, filter, state = 'all', own, onPress, empty 
   );
 }
 
-/** Only me: kept from my connections. Off by default, so my connections see what's on my Shelf. */
-export function OnlyMeRow({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+
+/** "All your connections · 12 people", "Only people in Family · 4 people", "Only you". Pure. */
+export function shelfAudienceLine(book: AddressBook | null, audience: ShelfAudience): string {
+  if (audience.kind === 'onlyMe') return 'Only you. Kept from your connections.';
+  if (audience.kind === 'everyone') return `All your connections${book ? ` · ${people(audienceSize(book, { kind: 'everyone' }))}` : ''}`;
+  const circle = book ? circleDefs(book).find((c) => c.id === audience.circle) : undefined;
+  return `Only people in ${circle?.name ?? 'this circle'}${book ? ` · ${people(audienceSize(book, { kind: 'circles', ids: [audience.circle ?? 0] }))}` : ''}`;
+}
+
+/**
+ * Who sees an item on my Shelf (owner 2026-12-01): Everyone (my connections, the default), one of my circles, or Only
+ * me, like a post's audience but one circle at most. Circle names are mine only.
+ */
+export function ShelfAudienceRow({ book, value, onChange }: { book: AddressBook | null; value: ShelfAudience; onChange: (a: ShelfAudience) => void }) {
+  const circles = book ? circleDefs(book) : [];
+  const options = [
+    { value: 'everyone', label: 'Everyone' },
+    ...circles.map((c) => ({ value: `c${c.id}`, label: c.name })),
+    { value: 'onlyMe', label: 'Only me' },
+  ];
+  const selected = value.kind === 'circle' ? `c${value.circle}` : value.kind;
   return (
-    <View className="flex-row items-center gap-3 py-2">
-      <View className="flex-1">
-        <Text className="text-base font-semibold text-ink dark:text-ink-dark">Only me</Text>
-        <Text className="text-sm text-muted dark:text-muted-dark">
-          {value ? 'Kept from your connections.' : 'Your connections see this on your Shelf.'}
-        </Text>
+    <View className="gap-2 py-2">
+      <View>
+        <Text className="text-base font-semibold text-ink dark:text-ink-dark">Who sees it</Text>
+        <Text className="text-sm text-muted dark:text-muted-dark">{shelfAudienceLine(book, value)}</Text>
       </View>
-      <Toggle accessibilityLabel="Only me" value={value} onValueChange={onChange} />
+      <ChoiceChips
+        label="Who sees it"
+        options={options}
+        selected={selected}
+        onSelect={(v) => onChange(v === 'everyone' || v === 'onlyMe' ? { kind: v } : { kind: 'circle', circle: Number(v.slice(1)) })}
+      />
     </View>
   );
 }

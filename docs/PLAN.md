@@ -175,13 +175,17 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   sheet and the item's sheet (the cover grid has no room for it). Square covers. Only me as for every kind.
 - **Two ways in** (owner 2026-11-30):
   1. **From my Shelf** (side menu): Add → pick a kind, search or type a title → Want to / Now / Finished →
-     **Add to Shelf** (with an **Only me** switch, off by default) or **Add and post** (opens the composer with it
+     **Add to Shelf** (with **Who sees it**: Everyone by default, one of my circles, or Only me) or **Add and post** (opens the composer with it
      attached).
   2. **Through a post**: the composer's Shelf button attaches an item (searched or typed) with its state. Posting
      adds it to my Shelf, or moves the item already there to that state.
 - **Who sees what** (owner decision 2026-12-01, replacing "only through posts"): **all my connections see my
-  Shelf**, except items I mark **Only me** (V45 `shelf_items.only_me`; an item first added by a post for Only me
-  starts Only me). Strangers see nothing. A post about an item still goes to the post's own audience; on my Shelf
+  Shelf**, except items I mark **Only me** (V45 `shelf_items.only_me`). **One circle** (owner 2026-12-01, V50
+  `shelf_items.circle_id`): an item can instead be shown to the people in one of my circles, as the circle is now
+  (moving someone in or out changes what they see); deleting the circle makes its items Only me. Chips on the add and
+  item sheets: Everyone, each circle by name, Only me, with "Only people in Family · 4 people". An item first added by
+  a post gets the post's audience: Only me, Everyone, its one circle, or Only me for a post to several circles (never
+  shown more widely than the post). Apps from before send `onlyMe` alone (it clears the circle). Strangers see nothing. A post about an item still goes to the post's own audience; on my Shelf
   tab a cover links each viewer to the newest post about it they may see, with its replies. Circle labels are never
   shown.
 - **The Shelf page** (`/shelf`, side menu after Profile, `library` icon): kind chips (All, Books, Films, TV, Games,

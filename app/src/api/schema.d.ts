@@ -3864,7 +3864,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Move my item to another state, and/or keep it from my connections (onlyMe) or show it again. At least one. Error nothing_to_change (400) */
+        /** Move my item to another state, and/or change who sees it (audience; older apps onlyMe), or its photo. At least one. Error nothing_to_change (400) */
         patch: {
             parameters: {
                 query?: never;
@@ -3878,7 +3878,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         state?: components["schemas"]["ShelfState"];
+                        /** @description Older apps: true is audience onlyMe, false is everyone */
                         onlyMe?: boolean;
+                        audience?: components["schemas"]["ShelfAudience"];
                         /** @description My own photo (an upload of mine from the last day); only for an item without a catalogue cover, else has_cover (400) */
                         photoKey?: string;
                         /** @description Take my own photo off (posts about it keep theirs) */
@@ -5153,14 +5155,21 @@ export interface components {
             postId?: string | null;
             /** Format: date-time */
             updatedAt: string;
-            /** @description Mine only: kept from my connections */
+            /** @description Mine only: kept from my connections (audience onlyMe) */
             onlyMe?: boolean;
+            audience?: components["schemas"]["ShelfAudience"];
             /** @description Mine only: the cover is my own photo (I can change or remove it) */
             ownPhoto?: boolean;
             /** @description Mine only: the catalogue it came from (null when typed) */
             source?: string | null;
             /** @description Mine only: its catalogue id */
             sourceId?: string | null;
+        };
+        /** @description Who sees an item on my Shelf (owner 2026-12-01): everyone (my connections), circle (the people in one of my circles, as it is now; `circle` its id, else invalid_audience) or onlyMe. Returned only to me. Deleting the circle makes its items onlyMe. A new item from a post gets the post's audience (several circles: onlyMe). */
+        ShelfAudience: {
+            /** @enum {string} */
+            kind: "everyone" | "circle" | "onlyMe";
+            circle?: number | null;
         };
         NewShelfItem: {
             kind: components["schemas"]["ShelfKind"];
@@ -5171,8 +5180,9 @@ export interface components {
             title?: string;
             byline?: string;
             year?: number;
-            /** @description Keep it from my connections (default false) */
+            /** @description Older apps: keep it from my connections (default false); audience wins */
             onlyMe?: boolean;
+            audience?: components["schemas"]["ShelfAudience"];
             /** @description An item on a connection's Shelf to add to mine as it is (its cover too); 404 unless I may see it */
             copyOf?: components["schemas"]["Id"];
             /** @description My own photo for something without a catalogue cover */

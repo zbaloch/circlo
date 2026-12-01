@@ -93,19 +93,20 @@ public class ShelfController {
 
     /** A new state, whether it's kept from my connections, a new photo of my own, or none; at least one. */
     public record ItemChange(@Pattern(regexp = ShelfItems.STATES) String state, Boolean onlyMe,
-            @jakarta.validation.constraints.Pattern(regexp = "[0-9a-f]{64}") String photoKey, Boolean removePhoto) {}
+            @jakarta.validation.constraints.Pattern(regexp = "[0-9a-f]{64}") String photoKey, Boolean removePhoto,
+            @Valid ShelfItems.ItemAudience audience) {}
 
     /** Moves my item to Want to, Now or Finished, or keeps it from my connections (Only me) or shows it again. */
     @PatchMapping("/v1/shelf/{itemId}")
     @Transactional
     public ShelfItems.MyItem change(@AuthenticationPrincipal Jwt jwt, @PathVariable("itemId") UUID itemId, @Valid @RequestBody ItemChange c) {
         boolean removePhoto = Boolean.TRUE.equals(c.removePhoto());
-        if (c.state() == null && c.onlyMe() == null && c.photoKey() == null && !removePhoto) {
+        if (c.state() == null && c.onlyMe() == null && c.audience() == null && c.photoKey() == null && !removePhoto) {
             throw ApiException.badRequest("nothing_to_change");
         }
         byte[] me = me(jwt);
         writing(me);
-        items.change(me, itemId, c.state(), c.onlyMe(), c.photoKey(), removePhoto);
+        items.change(me, itemId, c.state(), items.visibility(me, c.audience(), c.onlyMe()), c.photoKey(), removePhoto);
         return items.mine(me, itemId);
     }
 
