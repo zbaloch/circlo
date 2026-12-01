@@ -22,6 +22,8 @@ Add an `A` record `turn.example.com → 203.0.113.10`, and an `AAAA` record too 
 sudo apt update
 sudo apt install coturn
 turnserver --version
+# It starts with an empty config; keep it stopped until step 4 (ufw still blocks its ports meanwhile).
+sudo systemctl stop coturn
 ```
 
 Ubuntu 24.04's package is **coturn 4.6.1**. Pick one of two options:
@@ -60,11 +62,30 @@ that line if the file exists. Ubuntu 24.04's unit doesn't need it, and the line 
 
 ## 3. Certificate (TURN over TLS on 5349)
 
-nginx already answers on port 80, so let certbot use it:
+coturn has to be installed first (step 2): the hook below uses its `turnserver` group.
+
+Let's Encrypt checks the name over plain HTTP on port 80, which nginx owns. Give nginx a small site for the `turn.`
+name that only answers those checks. Create `/etc/nginx/sites-available/turn.example.com`:
+
+```nginx
+# Only for Let's Encrypt's checks for turn.example.com; coturn serves the name itself on 3478 and 5349.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name turn.example.com;
+    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }
+    location / { return 404; }
+}
+```
 
 ```sh
-sudo certbot certonly --nginx -d turn.example.com
+sudo mkdir -p /var/www/letsencrypt
+sudo ln -s /etc/nginx/sites-available/turn.example.com /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot certonly --webroot -w /var/www/letsencrypt -d turn.example.com
 ```
+
+Renewals use the same webroot by themselves (`systemctl list-timers | grep certbot` shows the timer).
 
 coturn runs as the `turnserver` user, which can't read `/etc/letsencrypt/live/…`. Instead of loosening permissions
 there, a deploy hook copies the certificate where coturn can read it and restarts coturn after each renewal. Create
