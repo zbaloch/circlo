@@ -22,7 +22,15 @@ export type ShelfCard = { kind: ShelfKind; state: ShelfState; title: string; byl
  * An entry on someone's Shelf. `itemId` and `onlyMe` (kept from my connections) only on my own; `postId` is the newest
  * post about it I may see.
  */
-export type ShelfEntry = ShelfCard & { itemId?: string; onlyMe?: boolean; postId: string | null; updatedAtMs: number };
+export type ShelfEntry = ShelfCard & {
+  itemId?: string;
+  onlyMe?: boolean;
+  /** Mine only: the catalogue entry it came from (none when typed), to tell what's already on my Shelf. */
+  source?: ShelfSource;
+  sourceId?: string;
+  postId: string | null;
+  updatedAtMs: number;
+};
 
 /** A catalogue search result. */
 export type ShelfResult = { source: ShelfSource; sourceId: string; title: string; byline: string | null; year: number | null; cover: string | null };
@@ -123,7 +131,15 @@ export function cardFrom(row: CardRow, apiUrl = API_URL): ShelfCard {
 }
 
 function entryFrom(row: EntryRow): ShelfEntry {
-  return { ...cardFrom(row), itemId: row.itemId, onlyMe: row.onlyMe, postId: row.postId ?? null, updatedAtMs: Date.parse(row.updatedAt) };
+  return {
+    ...cardFrom(row),
+    itemId: row.itemId,
+    onlyMe: row.onlyMe,
+    source: (row.source as ShelfSource | null | undefined) ?? undefined,
+    sourceId: row.sourceId ?? undefined,
+    postId: row.postId ?? null,
+    updatedAtMs: Date.parse(row.updatedAt),
+  };
 }
 
 /** What a post sends about its item: my item by id, or the picked entry (the server adds it to my Shelf). Pure. */
@@ -141,6 +157,20 @@ function newItemBody(pick: ShelfPick, state: ShelfState): components['schemas'][
     ...(pick.byline ? { byline: pick.byline } : {}),
     ...(pick.year ? { year: pick.year } : {}),
   };
+}
+
+/**
+ * What's already on my Shelf for a search result or a typed title: the same catalogue entry, or a typed one of the same
+ * kind and title (as the server matches them, so adding it again would only move it). Pure.
+ */
+export function findOnShelf(
+  mine: ShelfEntry[],
+  kind: ShelfKind,
+  wanted: { source?: ShelfSource | null; sourceId?: string | null; title: string },
+): ShelfEntry | undefined {
+  if (wanted.source && wanted.sourceId) return mine.find((e) => e.source === wanted.source && e.sourceId === wanted.sourceId);
+  const title = wanted.title.trim().replace(/\s+/g, ' ').toLowerCase();
+  return mine.find((e) => !e.source && e.kind === kind && e.title.toLowerCase() === title);
 }
 
 /** A pick from an entry on my Shelf (to post about it). Pure. */

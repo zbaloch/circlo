@@ -206,7 +206,8 @@ class ShelfIT extends IntegrationTest {
 
         Map<String, Object> book = add(me, body("kind", "book", "state", "want", "source", "openlibrary", "sourceId", "OL21745884W",
                 "title", "ignored when Circlo found it"));
-        assertThat(book).containsEntry("title", "Project Hail Mary").containsEntry("byline", "Andy Weir").containsEntry("state", "want");
+        assertThat(book).containsEntry("title", "Project Hail Mary").containsEntry("byline", "Andy Weir").containsEntry("state", "want")
+                .containsEntry("source", "openlibrary").containsEntry("sourceId", "OL21745884W");
         assertThat(coverAddress(book.get("cover"))).endsWith("11200092-M.jpg");
         Map<String, Object> typed = add(me, body("kind", "film", "state", "finished", "title", "  A Film Nobody Lists ", "year", 1999));
         assertThat(typed).containsEntry("title", "A Film Nobody Lists").containsEntry("year", 1999).containsEntry("cover", null);
@@ -314,7 +315,7 @@ class ShelfIT extends IntegrationTest {
         add(me, body("kind", "film", "state", "now", "title", "Secret Film", "onlyMe", true));
         assertThat(shelf(family, me)).extracting(i -> i.get("title")).containsExactly("Elden Ring");
         assertThat(shelf(family, me).get(0)).containsEntry("state", "want").containsEntry("postId", null).doesNotContainKey("itemId")
-                .doesNotContainKey("onlyMe");
+                .doesNotContainKey("onlyMe").doesNotContainKey("sourceId");
         assertThat(shelf(work, me)).extracting(i -> i.get("title")).containsExactly("Elden Ring");
         assertThat(shelf(stranger, me)).isEmpty();
 

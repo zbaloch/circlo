@@ -1,6 +1,7 @@
 import {
   bylineLine,
   cardFrom,
+  findOnShelf,
   coverUri,
   parseComposeShelf,
   pickFromEntry,
@@ -75,6 +76,20 @@ describe('Shelf sections', () => {
 
   it('says each kind properly inside a sentence', () => {
     expect(SHELF_KINDS.map((k) => k.a)).toEqual(['a book', 'a film', 'a TV series', 'a game', 'an album', 'a song']);
+  });
+});
+
+describe('what’s already on my Shelf', () => {
+  const mine = [
+    entry('Project Hail Mary', 'book', 'now', { itemId: 'i1', source: 'openlibrary', sourceId: 'OL1W' }),
+    entry('Our Kitchen Song', 'song', 'want', { itemId: 'i2' }),
+  ];
+  it('matches the same catalogue entry, or a typed title of the same kind, as the server does', () => {
+    expect(findOnShelf(mine, 'book', { source: 'openlibrary', sourceId: 'OL1W', title: 'Anything' })?.itemId).toBe('i1');
+    expect(findOnShelf(mine, 'book', { source: 'openlibrary', sourceId: 'OL2W', title: 'Project Hail Mary' })).toBeUndefined();
+    expect(findOnShelf(mine, 'song', { title: '  our  kitchen song ' })?.itemId).toBe('i2');
+    expect(findOnShelf(mine, 'album', { title: 'Our Kitchen Song' })).toBeUndefined();
+    expect(findOnShelf(mine, 'book', { title: 'Project Hail Mary' })).toBeUndefined(); // typed vs catalogue: different items
   });
 });
 

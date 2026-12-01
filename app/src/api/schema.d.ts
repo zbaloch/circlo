@@ -5110,6 +5110,10 @@ export interface components {
             updatedAt: string;
             /** @description Mine only: kept from my connections */
             onlyMe?: boolean;
+            /** @description Mine only: the catalogue it came from (null when typed) */
+            source?: string | null;
+            /** @description Mine only: its catalogue id */
+            sourceId?: string | null;
         };
         NewShelfItem: {
             kind: components["schemas"]["ShelfKind"];

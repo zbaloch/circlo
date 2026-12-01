@@ -219,6 +219,44 @@ describe('Add opens on the right kind', () => {
   });
 });
 
+describe('something already on my Shelf', () => {
+  it('is marked in search, and opens instead of being added again (also when typed by name)', async () => {
+    const book = entry('i1', 'Project Hail Mary', 'book', 'now', { byline: 'Andy Weir', source: 'openlibrary', sourceId: 'OL1W' });
+    const song = entry('i2', 'Our Kitchen Song', 'song', 'want');
+    shelfApi().fetchShelf.mockResolvedValue([book, song]);
+    shelfApi().searchShelf.mockResolvedValue({
+      searchable: true,
+      results: [
+        { source: 'openlibrary', sourceId: 'OL1W', title: 'Project Hail Mary', byline: 'Andy Weir', year: 2021, cover: null },
+        { source: 'openlibrary', sourceId: 'OL9W', title: 'Hail Mary Pass', byline: null, year: null, cover: null },
+      ],
+    });
+    await render(<ShelfScreen />);
+    await screen.findByText('Project Hail Mary');
+    await fireEvent.press(screen.getByRole('button', { name: 'Books' }));
+    await pressHeaderAdd();
+    await fireEvent.changeText(screen.getByLabelText('Search for a book'), 'hail mary');
+    const have = await screen.findByRole('button', { name: 'Project Hail Mary, Andy Weir · 2021, On your Shelf · Reading' }, { timeout: 3000 });
+    expect(screen.getAllByTestId('cover-badge')).toHaveLength(1); // only the one I have
+    await fireEvent.press(have);
+    // Its sheet opens (states, Only me…); nothing is added.
+    expect(screen.getByRole('switch', { name: 'Only me' })).toBeTruthy();
+    expect(shelfApi().addToShelf).not.toHaveBeenCalled();
+
+    // By name: a typed title I already have opens that one too.
+    await fireEvent.press(screen.getAllByLabelText('Close')[0]);
+    shelfApi().searchShelf.mockResolvedValue({ searchable: true, results: [] });
+    await fireEvent.press(screen.getByRole('button', { name: 'All' }));
+    await pressHeaderAdd();
+    await fireEvent.press(screen.getByRole('button', { name: 'Song' }));
+    await fireEvent.changeText(screen.getByLabelText('Search for a song'), 'our kitchen song');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add “our kitchen song” by name' }, { timeout: 3000 }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Use this' }));
+    expect(screen.getByRole('switch', { name: 'Only me' })).toBeTruthy();
+    expect(shelfApi().addToShelf).not.toHaveBeenCalled();
+  });
+});
+
 describe('searching', () => {
   it('keeps the last results (faded) while the next search loads, and never shows another kind’s', async () => {
     shelfApi().fetchShelf.mockResolvedValue([]);

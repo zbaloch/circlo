@@ -6,7 +6,20 @@ import { ChoiceChips, Sheet } from '@/components/sheet';
 import { CoverTile } from '@/components/shelf-ui';
 import { Icon } from '@/components/ui/icon';
 import { Text, TextInput } from '@/components/ui/text';
-import { bylineLine, kindInfo, searchShelf, SHELF_KINDS, type ShelfKind, type ShelfPick, type ShelfResult } from '@/lib/shelf';
+import {
+  bylineLine,
+  findOnShelf,
+  kindInfo,
+  pickFromEntry,
+  searchShelf,
+  SHELF_KINDS,
+  stateWords,
+  type ShelfEntry,
+  type ShelfKind,
+  type ShelfPick,
+  type ShelfResult,
+  type ShelfState,
+} from '@/lib/shelf';
 import { usePalette } from '@/theme/use-palette';
 
 /** How long typing pauses before Circlo searches. */
@@ -22,12 +35,17 @@ type Found = { kind: ShelfKind; query: string; searchable: boolean; results: She
  * height with the kinds and the search field pinned at its top, only the results scroll, and the last results stay
  * (faded) until the next ones arrive, with a small spinner inside the field instead of a block that changes height.
  */
-export function ShelfPicker({ visible, onClose, onPick, initialKind }: {
+export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], onExisting }: {
   visible: boolean;
   onClose: () => void;
-  onPick: (pick: ShelfPick) => void;
+  /** Something to add, or (from my Shelf, with its `itemId`) something already there, in its current state. */
+  onPick: (pick: ShelfPick, state?: ShelfState) => void;
   /** The kind it opens on (the Shelf's tab, or what was added last). Without it, the kind used last time. */
   initialKind?: ShelfKind;
+  /** My Shelf, so what's already there is marked ("On your Shelf · Reading") and not added again. */
+  mine?: ShelfEntry[];
+  /** What tapping something already on my Shelf does (the Shelf page opens it); otherwise it's picked as it is. */
+  onExisting?: (entry: ShelfEntry) => void;
 }) {
   const palette = usePalette();
   const [kind, setKind] = useState<ShelfKind>(initialKind ?? 'book');
@@ -53,8 +71,12 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind }: {
     onClose();
   };
   const choose = (pick: ShelfPick) => {
+    // Already on my Shelf: open it (or pick it as it is) instead of adding it again (owner 2026-12-01).
+    const have = findOnShelf(mine, pick.kind, pick);
     reset();
-    onPick(pick);
+    if (!have) onPick(pick);
+    else if (onExisting) onExisting(have);
+    else onPick(pickFromEntry(have), have.state);
   };
 
   const q = query.trim();
@@ -166,12 +188,7 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind }: {
             {/* Results as large covers, three across, like a Shelf (the same tile). */}
             <View className={`-mx-1.5 flex-row flex-wrap items-start ${loading ? 'opacity-50' : ''}`}>
               {(shown?.results ?? []).map((r) => (
-                <CoverTile
-                  key={`${r.source}:${r.sourceId}`}
-                  card={{ ...r, kind }}
-                  label={`${r.title}${bylineLine(r) ? `, ${bylineLine(r)}` : ''}`}
-                  onPress={() => pickResult(r)}
-                />
+                <ResultTile key={`${r.source}:${r.sourceId}`} result={r} kind={kind} have={findOnShelf(mine, kind, r)} onPress={() => pickResult(r)} />
               ))}
             </View>
             {/* Adding by name follows every finished search, below its results, since what they're after may not be
@@ -191,5 +208,19 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind }: {
         </>
       )}
     </Sheet>
+  );
+}
+
+/** A search result as a cover; one already on my Shelf says so on the cover, with its state. */
+function ResultTile({ result, kind, have, onPress }: { result: ShelfResult; kind: ShelfKind; have?: ShelfEntry; onPress: () => void }) {
+  const line = bylineLine(result);
+  const on = have ? `On your Shelf · ${stateWords(have.kind, have.state)}` : undefined;
+  return (
+    <CoverTile
+      card={{ ...result, kind }}
+      label={`${result.title}${line ? `, ${line}` : ''}${on ? `, ${on}` : ''}`}
+      badge={on}
+      onPress={onPress}
+    />
   );
 }

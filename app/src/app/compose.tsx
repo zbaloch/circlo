@@ -26,7 +26,7 @@ import { useMe } from '@/lib/me';
 import { enqueuePost } from '@/lib/outbox';
 import { MAX_POST_CHARS, validateDraft } from '@/lib/posts';
 import { useSession } from '@/lib/session';
-import { parseComposeShelf, stateChoices, type ComposeShelf } from '@/lib/shelf';
+import { fetchShelf, parseComposeShelf, stateChoices, type ComposeShelf, type ShelfEntry } from '@/lib/shelf';
 import { usePalette } from '@/theme/use-palette';
 import { Text, TextInput } from '@/components/ui/text';
 import { textDirection, usesSystemFont } from '@/lib/script';
@@ -63,6 +63,7 @@ export default function ComposeScreen() {
   // What the post is about (Shelf): picked here, or handed over by the Shelf page's "Post about it".
   const [shelf, setShelf] = useState<ComposeShelf | null>(null);
   const [pickingShelf, setPickingShelf] = useState(false);
+  const [mine, setMine] = useState<ShelfEntry[]>([]);
   const { shelf: shelfParam } = useLocalSearchParams<{ shelf?: string }>();
   // A new hand-over takes effect as the screen renders with it (no effect needed).
   const [handedParam, setHandedParam] = useState<string | undefined>();
@@ -208,7 +209,11 @@ export default function ComposeScreen() {
         accessibilityRole="button"
         accessibilityLabel="Add from your Shelf"
         disabled={!!shelf}
-        onPress={() => setPickingShelf(true)}
+        onPress={() => {
+          setPickingShelf(true);
+          // What's already on my Shelf, so the picker marks it and a post about it uses the item that's there.
+          if (account) fetchShelf(account, account.userId).then(setMine, () => {});
+        }}
         className={shelf ? 'opacity-40' : ''}>
         <Icon name="library" size={24} color={palette.primary} />
       </Pressable>
@@ -325,9 +330,10 @@ export default function ComposeScreen() {
       <ShelfPicker
         visible={pickingShelf}
         onClose={() => setPickingShelf(false)}
-        onPick={(pick) => {
+        mine={mine}
+        onPick={(pick, state) => {
           setPickingShelf(false);
-          setShelf({ pick, state: 'now' });
+          setShelf({ pick, state: state ?? 'now' });
         }}
       />
     </SafeAreaView>

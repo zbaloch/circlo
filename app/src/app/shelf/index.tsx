@@ -165,6 +165,11 @@ export default function ShelfScreen() {
       <ShelfPicker
         visible={picking}
         initialKind={addKind}
+        mine={entries ?? []}
+        onExisting={(e) => {
+          setPicking(false);
+          setOpen(e);
+        }}
         onClose={() => setPicking(false)}
         onPick={(pick) => {
           setPicking(false);

@@ -57,9 +57,12 @@ public class ShelfItems {
     /** The card on a post. `cover` is a signed Circlo path, or null. */
     public record ShelfView(String kind, String state, String title, String byline, Integer year, String cover) {}
 
-    /** An item on my own Shelf; `postId` is my newest post about it, if any; `onlyMe`: kept from my connections. */
+    /**
+     * An item on my own Shelf; `postId` is my newest post about it, if any; `onlyMe`: kept from my connections;
+     * `source`/`sourceId`: the catalogue entry it came from (null when typed), so the app can tell what's already there.
+     */
     public record MyItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
-            Instant updatedAt, boolean onlyMe) {}
+            Instant updatedAt, boolean onlyMe, String source, String sourceId) {}
 
     /** An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. */
     public record TheirItem(String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
@@ -210,11 +213,11 @@ public class ShelfItems {
         return jdbc.query("""
                 SELECT i.id, i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id
-                         ORDER BY p.created_at DESC LIMIT 1), i.only_me
+                         ORDER BY p.created_at DESC LIMIT 1), i.only_me, i.source, i.source_id
                   FROM shelf_items i WHERE i.user_id = ? """ + filter + " ORDER BY i.updated_at DESC",
                 (rs, n) -> new MyItem(Ids.uuid(rs.getBytes(1)), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
                         rs.getObject(6, Integer.class), cover(rs.getString(7), now), rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)),
-                        rs.getTimestamp(8).toInstant(), rs.getBoolean(10)), all);
+                        rs.getTimestamp(8).toInstant(), rs.getBoolean(10), rs.getString(11), rs.getString(12)), all);
     }
 
     /**

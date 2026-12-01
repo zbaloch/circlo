@@ -101,10 +101,12 @@ export function ShelfTile({ entry, own, onPress }: { entry: ShelfEntry; own?: bo
  * The one cover tile, a third of the row: the cover large, then the title and byline · year in small type. Used by
  * Shelf grids and by the picker's search results (owner 2026-12-01: small covers were too hard to see).
  */
-export function CoverTile({ card, label, onlyMe, onPress }: {
+export function CoverTile({ card, label, onlyMe, badge, onPress }: {
   card: Pick<ShelfCard, 'kind' | 'cover' | 'title' | 'byline' | 'year'>;
   label: string;
   onlyMe?: boolean;
+  /** A short line across the bottom of the cover ("On your Shelf · Reading"). */
+  badge?: string;
   onPress?: () => void;
 }) {
   const line = bylineLine(card);
@@ -117,6 +119,13 @@ export function CoverTile({ card, label, onlyMe, onPress }: {
       className="w-1/3 p-1.5 active:opacity-70">
       <View>
         <ShelfCover card={card} size="fill" />
+        {badge ? (
+          <View testID="cover-badge" className="absolute bottom-1.5 left-1.5 right-1.5 rounded-md bg-black/70 px-1.5 py-0.5">
+            <Text numberOfLines={2} className="text-[11px] font-semibold leading-[13px] text-white">
+              {badge}
+            </Text>
+          </View>
+        ) : null}
         {onlyMe ? (
           <View testID="shelf-only-me" className="absolute right-1.5 top-1.5 h-6 w-6 items-center justify-center rounded-full bg-black/60">
             <Icon name="lock-closed" size={12} color="#FFFFFF" />
