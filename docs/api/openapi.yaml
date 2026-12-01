@@ -2148,7 +2148,7 @@ components:
             - { $ref: "#/components/schemas/ShelfCard" }
             - { type: "null" }
     ShelfKind: { type: string, enum: [book, film, series, album, song, game, thing] }
-    ShelfState: { type: string, enum: [want, now, finished] }
+    ShelfState: { type: string, enum: [want, now, finished, dropped] }
     ShelfSource: { type: string, enum: [openlibrary, tmdb, musicbrainz, igdb, wikidata] }
     ShelfCard:
       type: object

@@ -114,7 +114,7 @@ describe('a profile’s Shelf tab', () => {
     expect(screen.getByText('Elden Ring')).toBeTruthy();
 
     // A cover opens a sheet: their post, and adding it to my own Shelf.
-    await fireEvent.press(screen.getByRole('button', { name: 'All' }));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'All' })[0]);
     await fireEvent.press(screen.getByRole('button', { name: 'Dune, Reading' }));
     await fireEvent.press(screen.getByRole('button', { name: 'See Imran’s post' }));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/post/p9');
@@ -137,11 +137,11 @@ describe('adding from someone else’s Shelf', () => {
     await fireEvent.press(await screen.findByRole('tab', { name: 'Shelf' }));
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Dune, Reading' }));
-    expect(screen.getByText('On your Shelf · Finished reading')).toBeTruthy();
+    expect(screen.getByText('On your Shelf · Read')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add to my Shelf' })).toBeNull();
     await fireEvent.press(screen.getAllByLabelText('Close')[0]);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Elden Ring, Want to play' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Elden Ring, Backlog' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Playing' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Add to my Shelf' }));
     expect(mockCopy).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'id-Elden Ring' }), 'now', false);

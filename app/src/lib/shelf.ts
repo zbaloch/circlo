@@ -94,28 +94,46 @@ export function kindInfo(kind: ShelfKind) {
   return ALL_SHELF_KINDS.find((k) => k.kind === kind) ?? ALL_SHELF_KINDS[0];
 }
 
-const WORDS: Record<ShelfKind, [string, string, string]> = {
-  book: ['Want to read', 'Reading', 'Finished reading'],
-  film: ['Want to watch', 'Watching', 'Watched'],
-  series: ['Want to watch', 'Watching', 'Watched'],
-  album: ['Want to listen to', 'Listening to', 'Listened to'],
-  song: ['Want to listen to', 'Listening to', 'Listened to'],
-  // The third covers sold, given away, thrown out or stopped working.
-  thing: ['Want', 'Have', 'Had'],
-  game: ['Want to play', 'Playing', 'Played'],
+/**
+ * Each kind's states, in the owner's words (2026-12-01): a kind has only the states named here. Songs are just heard
+ * (finished); things have no Dropped (Had covers sold, given away, thrown out or stopped working).
+ */
+const WORDS: Record<ShelfKind, Partial<Record<ShelfState, string>>> = {
+  book: { want: 'Want to read', now: 'Reading', finished: 'Read', dropped: 'Dropped' },
+  film: { want: 'Watchlist', now: 'Watching', finished: 'Watched', dropped: 'Dropped' },
+  series: { want: 'Watchlist', now: 'Watching', finished: 'Watched', dropped: 'Dropped' },
+  game: { want: 'Backlog', now: 'Playing', finished: 'Played', dropped: 'Dropped' },
+  album: { want: 'Want to listen', now: 'Listening', finished: 'Listened', dropped: 'Dropped' },
+  song: { finished: 'Listened to' },
+  thing: { want: 'Want', now: 'Have', finished: 'Had' },
 };
 
-export const SHELF_STATES: ShelfState[] = ['want', 'now', 'finished'];
+/** Every state, in the order they're offered: want, now, finished, dropped. */
+export const SHELF_STATES: ShelfState[] = ['want', 'now', 'finished', 'dropped'];
 
-/** "Reading", "Want to watch", "Played": a state, said the way the kind says it. Pure. */
-export function stateWords(kind: ShelfKind, state: ShelfState): string {
-  // A kind or state this app doesn't know (a newer server) gets plain words instead of crashing the app.
-  return WORDS[kind]?.[SHELF_STATES.indexOf(state)] ?? ({ want: 'Want', now: 'Now', finished: 'Done' } as Record<string, string>)[state] ?? '';
+/** The states a kind has, in order (one for songs). Pure. */
+export function statesFor(kind: ShelfKind): ShelfState[] {
+  const words = WORDS[kind] ?? WORDS.book;
+  return SHELF_STATES.filter((s) => words[s]);
 }
 
-/** The three states as chip choices for a kind. Pure. */
+/** `preferred` if the kind has it, else its first state (a song is always heard). Pure. */
+export function defaultState(kind: ShelfKind, preferred: ShelfState): ShelfState {
+  const states = statesFor(kind);
+  return states.includes(preferred) ? preferred : states[0];
+}
+
+/** "Reading", "Watchlist", "Played": a state, said the way the kind says it. Pure. */
+export function stateWords(kind: ShelfKind, state: ShelfState): string {
+  // A song posted about before songs were just heard still reads "Listened to".
+  if (kind === 'song') return WORDS.song.finished ?? '';
+  // A kind or state this app doesn't know (a newer server) gets plain words instead of crashing the app.
+  return WORDS[kind]?.[state] ?? ({ want: 'Want', now: 'Now', finished: 'Done', dropped: 'Dropped' } as Record<string, string>)[state] ?? '';
+}
+
+/** A kind's states as chip choices (just one for songs, so there's nothing to choose). Pure. */
 export function stateChoices(kind: ShelfKind): { value: ShelfState; label: string }[] {
-  return SHELF_STATES.map((s) => ({ value: s, label: stateWords(kind, s) }));
+  return statesFor(kind).map((s) => ({ value: s, label: stateWords(kind, s) }));
 }
 
 /** "Andy Weir · 2021". Pure. */
@@ -136,24 +154,35 @@ function inFilter(kind: ShelfKind, filter: ShelfFilter): boolean {
   return filter === 'all' || kind === filter;
 }
 
+/** All of a kind's states, or one. */
+export type ShelfStateFilter = 'all' | ShelfState;
+
+/**
+ * The second row of chips once a kind is picked (owner 2026-12-01): All, Want to read, Reading, Read, Dropped. None
+ * for All, or for a kind with one state (songs). Pure.
+ */
+export function stateFilters(filter: ShelfFilter): { value: ShelfStateFilter; label: string }[] {
+  if (filter === 'all') return [];
+  const choices = stateChoices(filter);
+  return choices.length > 1 ? [{ value: 'all', label: 'All' }, ...choices] : [];
+}
+
 export type ShelfSection = { state: ShelfState; title: string; entries: ShelfEntry[] };
 
 const SECTION_ORDER: { state: ShelfState; title: string }[] = [
   { state: 'now', title: 'Now' },
   { state: 'want', title: 'Want to' },
   { state: 'finished', title: 'Finished' },
+  { state: 'dropped', title: 'Dropped' },
 ];
 
-/** Things are headed the way they're said: Have, Want, Had. */
-const THING_TITLES: Record<ShelfState, string> = { now: 'Have', want: 'Want', finished: 'Had' };
-
 /**
- * Now, Want to, Finished (Have, Want, Had for Things; empty ones left out), each keeping the server's order (newest
- * change first). Pure.
+ * Now, Want to, Finished, Dropped (in a kind's own words once one is picked: Reading, Want to read, Read, Dropped;
+ * empty ones left out), each keeping the server's order (newest change first); only `state` when one is picked. Pure.
  */
-export function shelfSections(entries: ShelfEntry[], filter: ShelfFilter = 'all'): ShelfSection[] {
-  const shown = entries.filter((e) => inFilter(e.kind, filter));
-  return SECTION_ORDER.map((s) => ({ ...s, title: filter === 'thing' ? THING_TITLES[s.state] : s.title, entries: shown.filter((e) => e.state === s.state) }))
+export function shelfSections(entries: ShelfEntry[], filter: ShelfFilter = 'all', state: ShelfStateFilter = 'all'): ShelfSection[] {
+  const shown = entries.filter((e) => inFilter(e.kind, filter) && (state === 'all' || e.state === state));
+  return SECTION_ORDER.map((s) => ({ ...s, title: filter === 'all' ? s.title : stateWords(filter, s.state), entries: shown.filter((e) => e.state === s.state) }))
     .filter((s) => s.entries.length > 0);
 }
 

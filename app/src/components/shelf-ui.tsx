@@ -5,7 +5,21 @@ import { ChoiceChips } from '@/components/choice-chips';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { Toggle } from '@/components/ui/toggle';
-import { bylineLine, kindInfo, SHELF_FILTERS, shelfSections, stateWords, type ShelfCard, type ShelfEntry, type ShelfFilter } from '@/lib/shelf';
+import {
+  bylineLine,
+  kindInfo,
+  SHELF_FILTERS,
+  shelfSections,
+  stateChoices,
+  stateFilters,
+  stateWords,
+  type ShelfCard,
+  type ShelfEntry,
+  type ShelfFilter,
+  type ShelfKind,
+  type ShelfState,
+  type ShelfStateFilter,
+} from '@/lib/shelf';
 import { usePalette } from '@/theme/use-palette';
 
 const SIZES = { sm: 'h-14 w-10 rounded-md', md: 'h-20 w-14 rounded-lg' };
@@ -85,13 +99,43 @@ export function ShelfHeading({ title }: { title: string }) {
   );
 }
 
-/** All, Books, Films, TV, Games, Albums, Songs: a row of chips that scrolls sideways when narrow. */
-export function ShelfFilterChips({ value, onChange }: { value: ShelfFilter; onChange: (f: ShelfFilter) => void }) {
+/**
+ * All, Books, Films, TV, Games, Albums, Songs: a row of chips that scrolls sideways when narrow. Once a kind is picked,
+ * a second row picks its state (All, Want to read, Reading, Read, Dropped); picking another kind starts on All.
+ */
+export function ShelfFilterChips({ value, onChange, state, onStateChange }: {
+  value: ShelfFilter;
+  onChange: (f: ShelfFilter) => void;
+  state: ShelfStateFilter;
+  onStateChange: (s: ShelfStateFilter) => void;
+}) {
+  const states = stateFilters(value);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-4 pt-3">
-      <ChoiceChips label="Show" options={SHELF_FILTERS} selected={value} onSelect={onChange} />
-    </ScrollView>
+    <>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-4 pt-3">
+        <ChoiceChips
+          label="Show"
+          options={SHELF_FILTERS}
+          selected={value}
+          onSelect={(f) => {
+            onChange(f);
+            onStateChange('all');
+          }}
+        />
+      </ScrollView>
+      {states.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-4 pt-2">
+          <ChoiceChips label="State" options={states} selected={state} onSelect={onStateChange} />
+        </ScrollView>
+      ) : null}
+    </>
   );
+}
+
+/** Choosing an item's state: its kind's words. Nothing for songs (they're just heard). */
+export function StateChips({ kind, selected, onSelect }: { kind: ShelfKind; selected: ShelfState; onSelect: (s: ShelfState) => void }) {
+  const choices = stateChoices(kind);
+  return choices.length > 1 ? <ChoiceChips label="State" options={choices} selected={selected} onSelect={onSelect} /> : null;
 }
 
 /** One entry in the grid: its cover first, then the title and byline in small type (a lock on mine kept to myself). */
@@ -156,17 +200,18 @@ export function CoverTile({ card, label, onlyMe, badge, onPress }: {
 }
 
 /**
- * A Shelf as covers: Now, Want to, Finished, each a grid three across, for the chosen kind. `onPress` returns what a
+ * A Shelf as covers: Now, Want to, Finished, Dropped, each a grid three across, for the chosen kind. `onPress` returns what a
  * tap does for an entry (nothing when it returns undefined).
  */
-export function ShelfGrid({ entries, filter, own, onPress, empty }: {
+export function ShelfGrid({ entries, filter, state = 'all', own, onPress, empty }: {
   entries: ShelfEntry[];
   filter: ShelfFilter;
+  state?: ShelfStateFilter;
   own?: boolean;
   onPress?: (e: ShelfEntry) => (() => void) | undefined;
   empty: string;
 }) {
-  const sections = shelfSections(entries, filter);
+  const sections = shelfSections(entries, filter, state);
   if (sections.length === 0) {
     return <Text className="px-6 py-10 text-center text-muted dark:text-muted-dark">{empty}</Text>;
   }

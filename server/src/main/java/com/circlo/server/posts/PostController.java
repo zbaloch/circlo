@@ -232,7 +232,7 @@ public class PostController {
             // An app that doesn't know this kind (before Shelf, or before Things) gets the line in the text instead of a
             // card it can't draw (an app given a kind it didn't know crashed: 2026-12-01), so the post is never empty.
             ShelfItems.ShelfView about = shelves.get(r.id());
-            boolean card = about != null && ShelfItems.understood(about.kind());
+            boolean card = about != null && ShelfItems.understood(about.kind(), about.state());
             String text = about != null && !card ? ShelfItems.withLine(r.body(), about) : r.body();
             return new PostView(r.id(), r.author(), authors.get(r.author()), text, r.createdAt(), media.getOrDefault(r.id(), List.of()),
                     replies.getOrDefault(r.id(), 0), likes.getOrDefault(r.id(), 0), liked.contains(r.id()), audience, card ? about : null);

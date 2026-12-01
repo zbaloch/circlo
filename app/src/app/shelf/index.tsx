@@ -6,9 +6,9 @@ import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/form';
 import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
-import { ChoiceChips, Sheet } from '@/components/sheet';
+import { Sheet } from '@/components/sheet';
 import { ShelfPicker } from '@/components/shelf-picker';
-import { CoverCredit, OnlyMeRow, ShelfFilterChips, ShelfGrid, ShelfPostCard } from '@/components/shelf-ui';
+import { CoverCredit, OnlyMeRow, ShelfFilterChips, ShelfGrid, ShelfPostCard, StateChips } from '@/components/shelf-ui';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
@@ -23,9 +23,10 @@ import {
   removeShelfItem,
   setShelfItemOnlyMe,
   setShelfItemPhoto,
-  stateChoices,
+  defaultState,
   type ShelfEntry,
   type ShelfFilter,
+  type ShelfStateFilter,
   type ShelfKind,
   type ShelfPick,
   type ShelfState,
@@ -51,6 +52,7 @@ export default function ShelfScreen() {
   const palette = usePalette();
   const [entries, setEntries] = useState<ShelfEntry[] | null>(null);
   const [filter, setFilter] = useState<ShelfFilter>('all');
+  const [stateFilter, setStateFilter] = useState<ShelfStateFilter>('all');
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState<{ pick: ShelfPick; state: ShelfState; onlyMe: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -173,8 +175,8 @@ export default function ShelfScreen() {
         />
       ) : (
         <ScrollView contentContainerClassName="pb-10">
-          <ShelfFilterChips value={filter} onChange={setFilter} />
-          <ShelfGrid entries={entries} filter={filter} own empty="Nothing here yet." onPress={(e) => () => setOpen(e)} />
+          <ShelfFilterChips value={filter} onChange={setFilter} state={stateFilter} onStateChange={setStateFilter} />
+          <ShelfGrid entries={entries} filter={filter} state={stateFilter} own empty="Nothing here yet." onPress={(e) => () => setOpen(e)} />
         </ScrollView>
       )}
 
@@ -189,7 +191,7 @@ export default function ShelfScreen() {
         onClose={() => setPicking(false)}
         onPick={(pick) => {
           setPicking(false);
-          setAdding({ pick, state: 'now', onlyMe: false });
+          setAdding({ pick, state: defaultState(pick.kind, 'now'), onlyMe: false });
         }}
       />
 
@@ -197,7 +199,7 @@ export default function ShelfScreen() {
         {adding ? (
           <View className="gap-4 px-5 pb-2">
             <ShelfPostCard card={pickCard(adding.pick, adding.state)} />
-            <ChoiceChips label="State" options={stateChoices(adding.pick.kind)} selected={adding.state} onSelect={(state) => setAdding({ ...adding, state })} />
+            <StateChips kind={adding.pick.kind} selected={adding.state} onSelect={(state) => setAdding({ ...adding, state })} />
             <OnlyMeRow value={adding.onlyMe} onChange={(onlyMe) => setAdding({ ...adding, onlyMe })} />
             <View className="flex-row gap-3">
               <View className="flex-1">
@@ -214,7 +216,7 @@ export default function ShelfScreen() {
       <Sheet visible={!!open} title={open?.title ?? ''} onClose={() => setOpen(null)}>
         {open ? (
           <View className="gap-1 px-5 pb-2">
-            <ChoiceChips label="State" options={stateChoices(open.kind)} selected={open.state} onSelect={(state) => move(open, state)} />
+            <StateChips kind={open.kind} selected={open.state} onSelect={(state) => move(open, state)} />
             {open.coverCredit ? (
               <View className="pt-2">
                 <CoverCredit credit={open.coverCredit} />

@@ -15,7 +15,7 @@ import { loadAddressBook, type AddressBook } from "@/lib/addressbook";
 import { openViewer, photoAttachment, putPosts, useFeed } from "@/lib/feed-store";
 import type { StoredAccount } from "@/lib/keystore";
 import { fetchAuthorPosts, type FeedPost } from "@/lib/posts";
-import { fetchShelf, type ShelfEntry, type ShelfFilter } from "@/lib/shelf";
+import { fetchShelf, type ShelfEntry, type ShelfFilter, type ShelfStateFilter } from "@/lib/shelf";
 import { fetchUserReplies, type UserReply } from "@/lib/thread";
 import { useNow } from "@/lib/use-now";
 import { postsForTab, profileTabs, type ProfileTab } from "@/lib/view-logic";
@@ -84,6 +84,7 @@ export function ProfileFeed({
   const [theirs, setTheirs] = useState<ShelfEntry | null>(null);
   const [mine, setMine] = useState<ShelfEntry[]>([]);
   const [shelfFilter, setShelfFilter] = useState<ShelfFilter>("all");
+  const [shelfState, setShelfState] = useState<ShelfStateFilter>("all");
   const now = useNow();
 
   const loadReplies = useCallback(() => {
@@ -265,7 +266,7 @@ export function ProfileFeed({
                 }}
               />
             ) : null}
-            {tab === "shelf" && shelf?.length ? <ShelfFilterChips value={shelfFilter} onChange={setShelfFilter} /> : null}
+            {tab === "shelf" && shelf?.length ? <ShelfFilterChips value={shelfFilter} onChange={setShelfFilter} state={shelfState} onStateChange={setShelfState} /> : null}
             {waiting ? <Spinner className="py-8" /> : null}
           </View>
         }
@@ -296,6 +297,7 @@ export function ProfileFeed({
             <ShelfGrid
               entries={shelf ?? []}
               filter={shelfFilter}
+              state={shelfState}
               own={own}
               empty="Nothing here yet."
               // A cover opens the newest post about it (with its conversation); on my own profile, my Shelf.

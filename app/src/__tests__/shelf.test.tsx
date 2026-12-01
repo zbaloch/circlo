@@ -94,12 +94,23 @@ describe('my Shelf', () => {
     // Each a cover with its title and byline under it; a lock on what I keep to myself.
     expect(screen.getByRole('button', { name: 'Project Hail Mary, Andy Weir · 2021, Reading' })).toBeTruthy();
     expect(screen.getByText('Andy Weir · 2021')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Elden Ring, Want to play, only you' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Elden Ring, Backlog, only you' })).toBeTruthy();
     expect(screen.getAllByTestId('shelf-only-me')).toHaveLength(1);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Games' }));
     expect(screen.queryByText('Project Hail Mary')).toBeNull();
     expect(screen.getByText('Elden Ring')).toBeTruthy();
+
+    // A kind's own states, as a second row (owner 2026-12-01).
+    await fireEvent.press(screen.getByRole('button', { name: 'Playing' }));
+    expect(screen.queryByText('Elden Ring')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Dropped' }));
+    expect(screen.queryByText('Elden Ring')).toBeNull();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'All' })[1]);
+    expect(screen.getByText('Elden Ring')).toBeTruthy();
+    // Songs are just heard: no second row.
+    await fireEvent.press(screen.getByRole('button', { name: 'Songs' }));
+    expect(screen.queryByRole('button', { name: 'Dropped' })).toBeNull();
   });
 
   it('opens an entry to move it, see its post, post about it, or remove it', async () => {
@@ -109,7 +120,7 @@ describe('my Shelf', () => {
     await render(<ShelfScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: /^Project Hail Mary/ }));
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Finished reading' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Read' }));
     expect(shelfApi().moveShelfItem).toHaveBeenCalledWith('i1', 'finished');
     // Keep it to myself, and show it to my connections again.
     expect(screen.getByText('Your connections see this on your Shelf.')).toBeTruthy();
@@ -297,7 +308,7 @@ describe('something already on my Shelf', () => {
     // By name: a typed title I already have opens that one too.
     await fireEvent.press(screen.getAllByLabelText('Close')[0]);
     shelfApi().searchShelf.mockResolvedValue({ searchable: true, results: [] });
-    await fireEvent.press(screen.getByRole('button', { name: 'All' }));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'All' })[0]);
     await pressHeaderAdd();
     await fireEvent.press(screen.getByRole('button', { name: 'Song' }));
     await fireEvent.changeText(screen.getByLabelText('Search for a song'), 'our kitchen song');
