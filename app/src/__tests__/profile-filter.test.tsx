@@ -144,7 +144,7 @@ describe('adding from someone else’s Shelf', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Elden Ring, Backlog' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Playing' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Add to my Shelf' }));
-    expect(mockCopy).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'id-Elden Ring' }), 'now', false);
+    expect(mockCopy).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'id-Elden Ring' }), 'now', { kind: 'everyone' });
     expect(await screen.findByText('On your Shelf · Playing')).toBeTruthy();
   });
 });

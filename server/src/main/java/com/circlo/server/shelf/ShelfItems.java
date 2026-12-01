@@ -50,7 +50,60 @@ public class ShelfItems {
     public record NewItem(@NotNull @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
             @Pattern(regexp = SOURCES) String source, @Pattern(regexp = "[A-Za-z0-9:_-]{1,100}") String sourceId,
             @Size(max = 4 * MAX_TITLE) String title, @Size(max = 4 * MAX_TITLE) String byline, @Min(1) @Max(2100) Integer year,
-            Boolean onlyMe, UUID copyOf, @Pattern(regexp = "[0-9a-f]{64}") String photoKey) {}
+            Boolean onlyMe, UUID copyOf, @Pattern(regexp = "[0-9a-f]{64}") String photoKey, @jakarta.validation.Valid ItemAudience audience) {}
+
+    /**
+     * Who sees an item, as the app sends and gets it (owner 2026-12-01): `everyone` (my connections), `circle` (the
+     * people in one of my circles, `circle` its id, as the circle is now) or `onlyMe`. Only ever returned to me.
+     * Apps from before this send `onlyMe` alone.
+     */
+    public record ItemAudience(@NotNull @Pattern(regexp = "everyone|circle|onlyMe") String kind, Integer circle) {}
+
+    /** Who sees an item, as stored: `only_me`, else `circle_id` (null: all my connections). */
+    public record Visibility(boolean onlyMe, Integer circle) {
+        public static final Visibility EVERYONE = new Visibility(false, null);
+        public static final Visibility ONLY_ME = new Visibility(true, null);
+
+        ItemAudience view() {
+            return onlyMe ? new ItemAudience("onlyMe", null) : circle != null ? new ItemAudience("circle", circle) : new ItemAudience("everyone", null);
+        }
+    }
+
+    /**
+     * A new item's visibility from the post it came with: Only me or Everyone as the post; a post to one circle puts it
+     * in that circle; a post to several (an item has at most one) keeps it to me, so it's never seen more widely.
+     */
+    public static Visibility forPost(String kind, List<Integer> circles) {
+        return switch (kind) {
+            case "only_me" -> Visibility.ONLY_ME;
+            case "everyone" -> Visibility.EVERYONE;
+            default -> circles.size() == 1 ? new Visibility(false, circles.get(0)) : Visibility.ONLY_ME;
+        };
+    }
+
+    /**
+     * What a request asks for: its `audience` (a circle must be one of mine, else 400 invalid_audience), else an older
+     * app's `onlyMe`, else nothing (null).
+     */
+    public Visibility visibility(byte[] me, ItemAudience a, Boolean onlyMe) {
+        if (a != null) {
+            return switch (a.kind()) {
+                case "onlyMe" -> Visibility.ONLY_ME;
+                case "everyone" -> Visibility.EVERYONE;
+                default -> {
+                    if (a.circle() == null || jdbc.queryForList("SELECT 1 FROM circles WHERE owner_id = ? AND id = ?", me, a.circle()).isEmpty()) {
+                        throw ApiException.badRequest("invalid_audience");
+                    }
+                    yield new Visibility(false, a.circle());
+                }
+            };
+        }
+        return onlyMe == null ? null : onlyMe ? Visibility.ONLY_ME : Visibility.EVERYONE;
+    }
+
+    /** True for items `i` a viewer may see by circle: in none, or in one the viewer is in now. Bind the viewer. */
+    private static final String IN_CIRCLE = " AND (i.circle_id IS NULL OR EXISTS (SELECT 1 FROM circle_members cm"
+            + " WHERE cm.owner_id = i.user_id AND cm.circle_id = i.circle_id AND cm.member_id = ?))";
 
     /** What a new post is about: one of my items (`itemId`), or a new one as in {@link NewItem}, in `state`. */
     public record PostShelf(UUID itemId, @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
@@ -69,7 +122,7 @@ public class ShelfItems {
      * `source`/`sourceId`: the catalogue entry it came from (null when typed), so the app can tell what's already there.
      */
     public record MyItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
-            Instant updatedAt, boolean onlyMe, String source, String sourceId, String coverCredit, boolean ownPhoto) {}
+            Instant updatedAt, boolean onlyMe, String source, String sourceId, String coverCredit, boolean ownPhoto, ItemAudience audience) {}
 
     /**
      * An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. Its id and
@@ -156,14 +209,16 @@ public class ShelfItems {
         if (n.copyOf() != null) {
             Copied c = copyable(me, n.copyOf());
             ShelfCatalogs.Found f = c.found();
-            byte[] id = upsert(me, f.kind(), n.state(), f.source(), f.sourceId(), f.title(), f.byline(), f.year(), n.onlyMe(), false, f);
+            byte[] id = upsert(me, f.kind(), n.state(), f.source(), f.sourceId(), f.title(), f.byline(), f.year(),
+                    visibility(me, n.audience(), n.onlyMe()), Visibility.EVERYONE, f);
             // Their own photo comes with it (the file stays while any item or post uses it), unless mine has one.
             if (c.photoKey() != null) {
                 jdbc.update("UPDATE shelf_items SET photo_key = ? WHERE id = ? AND photo_key IS NULL AND cover_url IS NULL", c.photoKey(), id);
             }
             return Ids.uuid(id);
         }
-        byte[] id = upsert(me, n.kind(), n.state(), n.source(), n.sourceId(), n.title(), n.byline(), n.year(), n.onlyMe(), false, null);
+        byte[] id = upsert(me, n.kind(), n.state(), n.source(), n.sourceId(), n.title(), n.byline(), n.year(),
+                visibility(me, n.audience(), n.onlyMe()), Visibility.EVERYONE, null);
         if (n.photoKey() != null) {
             setPhoto(me, id, n.photoKey());
         }
@@ -182,18 +237,18 @@ public class ShelfItems {
         return jdbc.query("""
                 SELECT i.kind, i.source, i.source_id, i.title, i.byline, i.year_num, i.cover_url, i.cover_credit, i.photo_key FROM shelf_items i
                  WHERE i.id = ? AND i.only_me = FALSE AND (i.user_id = ? OR EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted'
-                   AND ((f.user_a = i.user_id AND f.user_b = ?) OR (f.user_b = i.user_id AND f.user_a = ?))))""" + knownKinds(),
+                   AND ((f.user_a = i.user_id AND f.user_b = ?) OR (f.user_b = i.user_id AND f.user_a = ?))))""" + IN_CIRCLE + knownKinds(),
                 (rs, n) -> new Copied(new ShelfCatalogs.Found(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         rs.getString(5), rs.getObject(6, Integer.class), rs.getString(7), rs.getString(8)), rs.getString(9)),
-                Ids.bytes(itemId), me, me, me).stream().findFirst().orElseThrow(ApiException::notFound);
+                Ids.bytes(itemId), me, me, me, me).stream().findFirst().orElseThrow(ApiException::notFound);
     }
 
     /**
-     * `onlyMe`: when given, set on the item (new or already there); when null, a new item gets `onlyMeIfNew` and one
+     * `seen`: when given, set on the item (new or already there); when null, a new item gets `ifNew` and one
      * already there keeps its own.
      */
     private byte[] upsert(byte[] me, String kind, String state, String source, String sourceId, String title, String byline, Integer year,
-            Boolean onlyMe, boolean onlyMeIfNew, ShelfCatalogs.Found given) {
+            Visibility seen, Visibility ifNew, ShelfCatalogs.Found given) {
         String cover = null;
         String credit = null;
         boolean fromCatalog = false;
@@ -231,8 +286,8 @@ public class ShelfItems {
                         cover, credit, id);
             }
             jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ?", state, now, id);
-            if (onlyMe != null) {
-                jdbc.update("UPDATE shelf_items SET only_me = ? WHERE id = ?", onlyMe, id);
+            if (seen != null) {
+                jdbc.update("UPDATE shelf_items SET only_me = ?, circle_id = ? WHERE id = ?", seen.onlyMe(), seen.circle(), id);
             }
             return id;
         }
@@ -243,9 +298,9 @@ public class ShelfItems {
         byte[] id = Ids.bytes(Ids.newId());
         jdbc.update("""
                 INSERT INTO shelf_items (id, user_id, kind, state, title, byline, year_num, source, source_id, cover_url, cover_credit, only_me,
-                  created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", id, me, kind, state, t, b, year, source, sourceId, cover, credit,
-                onlyMe != null ? onlyMe : onlyMeIfNew, now, now);
+                  circle_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", id, me, kind, state, t, b, year, source, sourceId, cover, credit,
+                (seen != null ? seen : ifNew).onlyMe(), (seen != null ? seen : ifNew).circle(), now, now);
         return id;
     }
 
@@ -265,7 +320,7 @@ public class ShelfItems {
      * Moves my item to another state and/or keeps it from my connections (or shows it again). Only a new state counts
      * as a change for the Shelf's order. Someone else's item is 404.
      */
-    public void change(byte[] me, UUID itemId, String state, Boolean onlyMe, String photoKey, boolean removePhoto) {
+    public void change(byte[] me, UUID itemId, String state, Visibility seen, String photoKey, boolean removePhoto) {
         byte[] id = Ids.bytes(itemId);
         List<String> kind = jdbc.query("SELECT kind FROM shelf_items WHERE id = ? AND user_id = ? FOR UPDATE", (rs, i) -> rs.getString(1), id, me);
         if (kind.isEmpty()) {
@@ -280,8 +335,8 @@ public class ShelfItems {
         if (state != null) {
             jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ?", stateFor(kind.get(0), state), Timestamp.from(Instant.now()), id);
         }
-        if (onlyMe != null) {
-            jdbc.update("UPDATE shelf_items SET only_me = ? WHERE id = ?", onlyMe, id);
+        if (seen != null) {
+            jdbc.update("UPDATE shelf_items SET only_me = ?, circle_id = ? WHERE id = ?", seen.onlyMe(), seen.circle(), id);
         }
     }
 
@@ -321,12 +376,13 @@ public class ShelfItems {
         return jdbc.query("""
                 SELECT i.id, i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id
-                         ORDER BY p.created_at DESC LIMIT 1), i.only_me, i.source, i.source_id, i.cover_credit, i.photo_key
+                         ORDER BY p.created_at DESC LIMIT 1), i.only_me, i.source, i.source_id, i.cover_credit, i.photo_key, i.circle_id
                   FROM shelf_items i WHERE i.user_id = ? """ + filter + " ORDER BY i.updated_at DESC",
                 (rs, n) -> new MyItem(Ids.uuid(rs.getBytes(1)), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
                         rs.getObject(6, Integer.class), cover(rs.getString(14), rs.getString(7), now),
                         rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)), rs.getTimestamp(8).toInstant(), rs.getBoolean(10),
-                        rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14) != null), all);
+                        rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14) != null,
+                        new Visibility(rs.getBoolean(10), rs.getObject(15, Integer.class)).view()), all);
     }
 
     /**
@@ -340,7 +396,7 @@ public class ShelfItems {
         }
         Instant now = Instant.now();
         List<Object> args = new ArrayList<>(List.of(PostAccess.visibleArgs(viewer)));
-        args.addAll(List.of(ownerId, viewer, ownerId, ownerId));
+        args.addAll(List.of(ownerId, viewer, ownerId, ownerId, viewer));
         return jdbc.query("""
                 SELECT i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
                        i.cover_credit, i.photo_key, i.id, i.source, i.source_id,
@@ -348,7 +404,7 @@ public class ShelfItems {
                 + PostAccess.VISIBLE + """
                          ORDER BY p.created_at DESC LIMIT 1)
                   FROM shelf_items i
-                 WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + knownKinds()
+                 WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + IN_CIRCLE + knownKinds()
                 + " ORDER BY i.updated_at DESC LIMIT 5000",
                 (rs, n) -> new TheirItem(Ids.uuid(rs.getBytes(10)), rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         rs.getObject(5, Integer.class), cover(rs.getString(9), rs.getString(6), now),
@@ -361,9 +417,9 @@ public class ShelfItems {
 
     /**
      * Puts what a new post is about on my Shelf (or moves my item) and keeps it with the post as posted. A new item from
-     * a post for Only me is Only me too (`onlyMePost`); an item already there keeps its own setting.
+     * a post gets the post's audience as far as an item can have it ({@link #forPost}); an item already there keeps its own.
      */
-    public void attach(byte[] me, byte[] postId, PostShelf s, boolean onlyMePost) {
+    public void attach(byte[] me, byte[] postId, PostShelf s, Visibility ifNew) {
         byte[] item;
         if (s.itemId() != null) {
             item = Ids.bytes(s.itemId());
@@ -381,7 +437,7 @@ public class ShelfItems {
             if (s.kind() == null) {
                 throw ApiException.badRequest("invalid_shelf");
             }
-            item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year(), null, onlyMePost, null);
+            item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year(), null, ifNew, null);
             if (s.photoKey() != null) {
                 setPhoto(me, item, s.photoKey());
             }
@@ -428,8 +484,9 @@ public class ShelfItems {
     public List<Map<String, Object>> export(byte[] me) {
         List<Map<String, Object>> out = new ArrayList<>();
         jdbc.query("""
-                SELECT kind, state, title, byline, year_num, source, source_id, created_at, updated_at, only_me, photo_key FROM shelf_items
-                 WHERE user_id = ? ORDER BY created_at""", rs -> {
+                SELECT i.kind, i.state, i.title, i.byline, i.year_num, i.source, i.source_id, i.created_at, i.updated_at, i.only_me, i.photo_key,
+                       c.name FROM shelf_items i LEFT JOIN circles c ON c.owner_id = i.user_id AND c.id = i.circle_id
+                 WHERE i.user_id = ? ORDER BY i.created_at""", rs -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("kind", rs.getString(1));
             m.put("state", rs.getString(2));
@@ -441,6 +498,7 @@ public class ShelfItems {
             m.put("addedAt", rs.getTimestamp(8).toInstant());
             m.put("updatedAt", rs.getTimestamp(9).toInstant());
             m.put("onlyMe", rs.getBoolean(10));
+            m.put("circle", rs.getString(12));
             m.put("photo", rs.getString(11) == null ? null : signer.url(rs.getString(11)));
             out.add(m);
         }, (Object) me);

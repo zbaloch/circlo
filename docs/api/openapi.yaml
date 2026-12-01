@@ -1651,7 +1651,7 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
   /v1/shelf/{itemId}:
     patch:
-      summary: Move my item to another state, and/or keep it from my connections (onlyMe) or show it again. At least one. Error nothing_to_change (400)
+      summary: Move my item to another state, and/or change who sees it (audience; older apps onlyMe), or its photo. At least one. Error nothing_to_change (400)
       parameters:
         - { name: itemId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
       requestBody:
@@ -1662,7 +1662,8 @@ paths:
               type: object
               properties:
                 state: { $ref: "#/components/schemas/ShelfState" }
-                onlyMe: { type: boolean }
+                onlyMe: { type: boolean, description: "Older apps: true is audience onlyMe, false is everyone" }
+                audience: { $ref: "#/components/schemas/ShelfAudience" }
                 photoKey: { type: string, pattern: "^[0-9a-f]{64}$", description: "My own photo (an upload of mine from the last day); only for an item without a catalogue cover, else has_cover (400)" }
                 removePhoto: { type: boolean, description: "Take my own photo off (posts about it keep theirs)" }
       responses:
@@ -2361,10 +2362,21 @@ components:
         coverCredit: { type: [string, "null"] }
         postId: { type: [string, "null"], format: uuid, description: The newest post about it (that I may see) }
         updatedAt: { type: string, format: date-time }
-        onlyMe: { type: boolean, description: "Mine only: kept from my connections" }
+        onlyMe: { type: boolean, description: "Mine only: kept from my connections (audience onlyMe)" }
+        audience: { $ref: "#/components/schemas/ShelfAudience" }
         ownPhoto: { type: boolean, description: "Mine only: the cover is my own photo (I can change or remove it)" }
         source: { type: [string, "null"], description: "Mine only: the catalogue it came from (null when typed)" }
         sourceId: { type: [string, "null"], description: "Mine only: its catalogue id" }
+    ShelfAudience:
+      type: object
+      description: >-
+        Who sees an item on my Shelf (owner 2026-12-01): everyone (my connections), circle (the people in one of my
+        circles, as it is now; `circle` its id, else invalid_audience) or onlyMe. Returned only to me. Deleting the
+        circle makes its items onlyMe. A new item from a post gets the post's audience (several circles: onlyMe).
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [everyone, circle, onlyMe] }
+        circle: { type: [integer, "null"] }
     NewShelfItem:
       type: object
       required: [kind, state]
@@ -2376,7 +2388,8 @@ components:
         title: { type: string, description: "Up to 300 characters; needed unless the server found the entry" }
         byline: { type: string }
         year: { type: integer, minimum: 1, maximum: 2100 }
-        onlyMe: { type: boolean, description: "Keep it from my connections (default false)" }
+        onlyMe: { type: boolean, description: "Older apps: keep it from my connections (default false); audience wins" }
+        audience: { $ref: "#/components/schemas/ShelfAudience" }
         copyOf:
           $ref: "#/components/schemas/Id"
           description: An item on a connection's Shelf to add to mine as it is (its cover too); 404 unless I may see it
