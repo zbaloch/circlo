@@ -43,6 +43,12 @@ jobs:
       EXPO_PUBLIC_API_URL: ${{ secrets.CIRCLO_API_URL }}
       CIRCLO_PIN_SHA256: ${{ secrets.CIRCLO_PIN_SHA256 }}
       CIRCLO_ALLOW_UNPINNED: ${{ vars.CIRCLO_ALLOW_UNPINNED }}
+      # The native builds (CMake, through the Android Gradle plugin) compile through ccache (see the cache steps).
+      CCACHE_DIR: /home/runner/.cache/ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: content
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
@@ -54,6 +60,21 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Faster builds (owner 2026-12-01: Android took ~30 min, all of it in Gradle): Gradle's downloads and build cache,
+      # and the C/C++ compiler cache (ccache) for the native code React Native and its libraries compile for four
+      # architectures, kept between runs. Only first-party actions and Ubuntu's ccache: this job holds the signing keys.
+      # Nothing secret is cached: signing uses -P properties, and Gradle's configuration cache (which would keep them)
+      # stays off. Caches are written only from main.
+      - uses: gradle/actions/setup-gradle@v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install ccache
+        run: sudo apt-get install -y --no-install-recommends ccache
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-android-${{ github.run_id }}
+          restore-keys: ccache-android-
       - name: Install app dependencies
         working-directory: app
         run: npm ci
@@ -83,7 +104,8 @@ jobs:
         run: |
           keystore="$RUNNER_TEMP/upload.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          ./gradlew --no-daemon bundleRelease assembleRelease \
+          ./gradlew --no-daemon --build-cache "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            bundleRelease assembleRelease \
             -Pandroid.injected.signing.store.file="$keystore" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
