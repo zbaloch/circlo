@@ -10,6 +10,7 @@ import type { IconName } from '@/components/ui/icon';
 import { THINGS_ENABLED } from '@/lib/features';
 
 import type { StoredAccount } from './keystore';
+import { uploadAvatar, type PickedMedia } from './media';
 import { imageUri } from './reading';
 
 export type ShelfKind = components['schemas']['ShelfKind'];
@@ -35,6 +36,8 @@ export type ShelfCard = {
 export type ShelfEntry = ShelfCard & {
   itemId?: string;
   onlyMe?: boolean;
+  /** Mine only: the cover is my own photo (so I can change or remove it). */
+  ownPhoto?: boolean;
   /** Mine only: the catalogue entry it came from (none when typed), to tell what's already on my Shelf. */
   source?: ShelfSource;
   sourceId?: string;
@@ -64,6 +67,8 @@ export type ShelfPick = {
   year?: number | null;
   cover?: string | null;
   coverCredit?: string | null;
+  /** My own photo picked for it (something without a cover), uploaded when it's added or posted. */
+  photo?: PickedMedia | null;
 };
 
 /**
@@ -178,6 +183,7 @@ function entryFrom(row: EntryRow): ShelfEntry {
     ...cardFrom(row),
     itemId: row.itemId,
     onlyMe: row.onlyMe,
+    ownPhoto: row.ownPhoto,
     source: (row.source as ShelfSource | null | undefined) ?? undefined,
     sourceId: row.sourceId ?? undefined,
     postId: row.postId ?? null,
@@ -185,10 +191,27 @@ function entryFrom(row: EntryRow): ShelfEntry {
   };
 }
 
-/** What a post sends about its item: my item by id, or the picked entry (the server adds it to my Shelf). Pure. */
-export function postShelfBody(pick: ShelfPick, state: ShelfState): components['schemas']['PostShelf'] {
-  if (pick.itemId) return { itemId: pick.itemId, state };
-  return newItemBody(pick, state);
+/**
+ * What a post sends about its item: my item by id, or the picked entry (the server adds it to my Shelf), with my own
+ * photo once it's uploaded (`photoKey`). Pure.
+ */
+export function postShelfBody(pick: ShelfPick, state: ShelfState, photoKey?: string): components['schemas']['PostShelf'] {
+  const photo = photoKey ? { photoKey } : {};
+  if (pick.itemId) return { itemId: pick.itemId, state, ...photo };
+  return { ...newItemBody(pick, state), ...photo };
+}
+
+/** The look of something picked: its cover, or my own photo picked for it (shown from the phone before it's uploaded). */
+export function pickCard(pick: ShelfPick, state: ShelfState): ShelfCard {
+  return {
+    kind: pick.kind,
+    state,
+    title: pick.title,
+    byline: pick.byline ?? null,
+    year: pick.year ?? null,
+    cover: pick.photo?.uri ?? pick.cover ?? null,
+    coverCredit: pick.photo ? null : (pick.coverCredit ?? null),
+  };
 }
 
 function newItemBody(pick: ShelfPick, state: ShelfState): components['schemas']['NewShelfItem'] {
@@ -253,7 +276,14 @@ export async function fetchShelf(_account: StoredAccount, userId: string): Promi
 
 /** Adds to my Shelf (my connections see it unless `onlyMe`), or moves the item already there. */
 export async function addToShelf(pick: ShelfPick, state: ShelfState, onlyMe = false): Promise<ShelfEntry> {
-  return entryFrom(ok(await api.POST('/v1/shelf', { body: { ...newItemBody(pick, state), onlyMe } })));
+  const photo = pick.photo ? { photoKey: await uploadAvatar(pick.photo) } : {};
+  return entryFrom(ok(await api.POST('/v1/shelf', { body: { ...newItemBody(pick, state), onlyMe, ...photo } })));
+}
+
+/** Gives my item (one without a catalogue cover) my own photo, or takes it off (`null`). */
+export async function setShelfItemPhoto(itemId: string, photo: PickedMedia | null): Promise<ShelfEntry> {
+  const body = photo ? { photoKey: await uploadAvatar(photo) } : { removePhoto: true };
+  return entryFrom(ok(await api.PATCH('/v1/shelf/{itemId}', { params: { path: { itemId } }, body })));
 }
 
 /** Adds something from a connection's Shelf to mine, as it is (its cover too), in `state`. */

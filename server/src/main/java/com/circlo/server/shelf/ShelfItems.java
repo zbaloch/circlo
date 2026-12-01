@@ -1,6 +1,8 @@
 package com.circlo.server.shelf;
 
+import com.circlo.server.media.Attachments;
 import com.circlo.server.posts.PostAccess;
+import com.circlo.server.storage.MediaUrlSigner;
 import com.circlo.server.reading.ReadingImages;
 import com.circlo.server.web.ApiException;
 import com.circlo.server.web.ClientFeatures;
@@ -48,12 +50,13 @@ public class ShelfItems {
     public record NewItem(@NotNull @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
             @Pattern(regexp = SOURCES) String source, @Pattern(regexp = "[A-Za-z0-9:_-]{1,100}") String sourceId,
             @Size(max = 4 * MAX_TITLE) String title, @Size(max = 4 * MAX_TITLE) String byline, @Min(1) @Max(2100) Integer year,
-            Boolean onlyMe, UUID copyOf) {}
+            Boolean onlyMe, UUID copyOf, @Pattern(regexp = "[0-9a-f]{64}") String photoKey) {}
 
     /** What a new post is about: one of my items (`itemId`), or a new one as in {@link NewItem}, in `state`. */
     public record PostShelf(UUID itemId, @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
             @Pattern(regexp = SOURCES) String source, @Pattern(regexp = "[A-Za-z0-9:_-]{1,100}") String sourceId,
-            @Size(max = 4 * MAX_TITLE) String title, @Size(max = 4 * MAX_TITLE) String byline, @Min(1) @Max(2100) Integer year) {}
+            @Size(max = 4 * MAX_TITLE) String title, @Size(max = 4 * MAX_TITLE) String byline, @Min(1) @Max(2100) Integer year,
+            @Pattern(regexp = "[0-9a-f]{64}") String photoKey) {}
 
     /**
      * The card on a post. `cover` is a signed Circlo path, or null; `coverCredit` the photo's credit where its licence
@@ -66,7 +69,7 @@ public class ShelfItems {
      * `source`/`sourceId`: the catalogue entry it came from (null when typed), so the app can tell what's already there.
      */
     public record MyItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
-            Instant updatedAt, boolean onlyMe, String source, String sourceId, String coverCredit) {}
+            Instant updatedAt, boolean onlyMe, String source, String sourceId, String coverCredit, boolean ownPhoto) {}
 
     /**
      * An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. Its id and
@@ -78,8 +81,12 @@ public class ShelfItems {
     private final JdbcTemplate jdbc;
     private final ShelfCatalogs catalogs;
     private final ReadingImages images;
+    private final MediaUrlSigner signer;
+    private final Attachments uploads;
 
-    public ShelfItems(JdbcTemplate jdbc, ShelfCatalogs catalogs, ReadingImages images) {
+    public ShelfItems(JdbcTemplate jdbc, ShelfCatalogs catalogs, ReadingImages images, MediaUrlSigner signer, Attachments uploads) {
+        this.signer = signer;
+        this.uploads = uploads;
         this.jdbc = jdbc;
         this.catalogs = catalogs;
         this.images = images;
@@ -129,24 +136,37 @@ public class ShelfItems {
     /** Adds an item to my Shelf, or moves the one already there to `state`. Returns its id. */
     public UUID add(byte[] me, NewItem n) {
         if (n.copyOf() != null) {
-            ShelfCatalogs.Found c = copyable(me, n.copyOf());
-            return Ids.uuid(upsert(me, c.kind(), n.state(), c.source(), c.sourceId(), c.title(), c.byline(), c.year(), n.onlyMe(), false, c));
+            Copied c = copyable(me, n.copyOf());
+            ShelfCatalogs.Found f = c.found();
+            byte[] id = upsert(me, f.kind(), n.state(), f.source(), f.sourceId(), f.title(), f.byline(), f.year(), n.onlyMe(), false, f);
+            // Their own photo comes with it (the file stays while any item or post uses it), unless mine has one.
+            if (c.photoKey() != null) {
+                jdbc.update("UPDATE shelf_items SET photo_key = ? WHERE id = ? AND photo_key IS NULL AND cover_url IS NULL", c.photoKey(), id);
+            }
+            return Ids.uuid(id);
         }
-        return Ids.uuid(upsert(me, n.kind(), n.state(), n.source(), n.sourceId(), n.title(), n.byline(), n.year(), n.onlyMe(), false, null));
+        byte[] id = upsert(me, n.kind(), n.state(), n.source(), n.sourceId(), n.title(), n.byline(), n.year(), n.onlyMe(), false, null);
+        if (n.photoKey() != null) {
+            setPhoto(me, id, n.photoKey());
+        }
+        return Ids.uuid(id);
     }
+
+    /** A connection's item to copy: as the catalogue described it, and their own photo of it, if any. */
+    private record Copied(ShelfCatalogs.Found found, String photoKey) {}
 
     /**
      * An item on a connection's Shelf that I may add to mine (owner 2026-12-01): theirs, not Only me, of a kind my app
-     * knows. Copied as it is (title, byline, year, the catalogue's cover and its credit), so the catalogue isn't asked
-     * again. Anything else is 404, as if it didn't exist.
+     * knows. Copied as it is (title, byline, year, the catalogue's cover and its credit, or their own photo), so the
+     * catalogue isn't asked again. Anything else is 404, as if it didn't exist.
      */
-    private ShelfCatalogs.Found copyable(byte[] me, UUID itemId) {
+    private Copied copyable(byte[] me, UUID itemId) {
         return jdbc.query("""
-                SELECT i.kind, i.source, i.source_id, i.title, i.byline, i.year_num, i.cover_url, i.cover_credit FROM shelf_items i
+                SELECT i.kind, i.source, i.source_id, i.title, i.byline, i.year_num, i.cover_url, i.cover_credit, i.photo_key FROM shelf_items i
                  WHERE i.id = ? AND i.only_me = FALSE AND (i.user_id = ? OR EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted'
                    AND ((f.user_a = i.user_id AND f.user_b = ?) OR (f.user_b = i.user_id AND f.user_a = ?))))""" + knownKinds(),
-                (rs, n) -> new ShelfCatalogs.Found(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
-                        rs.getObject(6, Integer.class), rs.getString(7), rs.getString(8)),
+                (rs, n) -> new Copied(new ShelfCatalogs.Found(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getObject(6, Integer.class), rs.getString(7), rs.getString(8)), rs.getString(9)),
                 Ids.bytes(itemId), me, me, me).stream().findFirst().orElseThrow(ApiException::notFound);
     }
 
@@ -226,10 +246,16 @@ public class ShelfItems {
      * Moves my item to another state and/or keeps it from my connections (or shows it again). Only a new state counts
      * as a change for the Shelf's order. Someone else's item is 404.
      */
-    public void change(byte[] me, UUID itemId, String state, Boolean onlyMe) {
+    public void change(byte[] me, UUID itemId, String state, Boolean onlyMe, String photoKey, boolean removePhoto) {
         byte[] id = Ids.bytes(itemId);
         if (jdbc.queryForList("SELECT 1 FROM shelf_items WHERE id = ? AND user_id = ? FOR UPDATE", id, me).isEmpty()) {
             throw ApiException.notFound();
+        }
+        if (photoKey != null) {
+            setPhoto(me, id, photoKey);
+        } else if (removePhoto) {
+            // The file stays while a post about it uses it; the sweeper lets it go once nothing does.
+            jdbc.update("UPDATE shelf_items SET photo_key = NULL WHERE id = ?", (Object) id);
         }
         if (state != null) {
             jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ?", state, Timestamp.from(Instant.now()), id);
@@ -237,6 +263,23 @@ public class ShelfItems {
         if (onlyMe != null) {
             jdbc.update("UPDATE shelf_items SET only_me = ? WHERE id = ?", onlyMe, id);
         }
+    }
+
+    /**
+     * My own photo for an item without a catalogue cover (something added by name, owner 2026-12-01): an image I
+     * uploaded in the last day that nothing else uses yet. Replacing it lets the old one go (the sweeper keeps it while
+     * a post about the item still shows it).
+     */
+    private void setPhoto(byte[] me, byte[] itemId, String photoKey) {
+        List<String> cover = jdbc.query("SELECT cover_url FROM shelf_items WHERE id = ?", (rs, i) -> rs.getString(1), (Object) itemId);
+        if (cover.isEmpty() || cover.get(0) != null) {
+            throw ApiException.badRequest("has_cover");
+        }
+        String mime = uploads.claim(me, photoKey);
+        if (!mime.startsWith("image/")) {
+            throw ApiException.badRequest("wrong_media_type");
+        }
+        jdbc.update("UPDATE shelf_items SET photo_key = ? WHERE id = ?", photoKey, itemId);
     }
 
     /** Takes an item off my Shelf. Posts about it stay (their link to it is emptied). */
@@ -258,11 +301,12 @@ public class ShelfItems {
         return jdbc.query("""
                 SELECT i.id, i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id
-                         ORDER BY p.created_at DESC LIMIT 1), i.only_me, i.source, i.source_id, i.cover_credit
+                         ORDER BY p.created_at DESC LIMIT 1), i.only_me, i.source, i.source_id, i.cover_credit, i.photo_key
                   FROM shelf_items i WHERE i.user_id = ? """ + filter + " ORDER BY i.updated_at DESC",
                 (rs, n) -> new MyItem(Ids.uuid(rs.getBytes(1)), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
-                        rs.getObject(6, Integer.class), cover(rs.getString(7), now), rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)),
-                        rs.getTimestamp(8).toInstant(), rs.getBoolean(10), rs.getString(11), rs.getString(12), rs.getString(13)), all);
+                        rs.getObject(6, Integer.class), cover(rs.getString(14), rs.getString(7), now),
+                        rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)), rs.getTimestamp(8).toInstant(), rs.getBoolean(10),
+                        rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14) != null), all);
     }
 
     /**
@@ -279,16 +323,17 @@ public class ShelfItems {
         args.addAll(List.of(ownerId, viewer, ownerId, ownerId));
         return jdbc.query("""
                 SELECT i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
-                       i.cover_credit, i.id, i.source, i.source_id,
+                       i.cover_credit, i.photo_key, i.id, i.source, i.source_id,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id AND """
                 + PostAccess.VISIBLE + """
                          ORDER BY p.created_at DESC LIMIT 1)
                   FROM shelf_items i
                  WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + knownKinds()
                 + " ORDER BY i.updated_at DESC LIMIT 5000",
-                (rs, n) -> new TheirItem(Ids.uuid(rs.getBytes(9)), rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        rs.getObject(5, Integer.class), cover(rs.getString(6), now), rs.getBytes(12) == null ? null : Ids.uuid(rs.getBytes(12)),
-                        rs.getTimestamp(7).toInstant(), rs.getString(8), rs.getString(10), rs.getString(11)),
+                (rs, n) -> new TheirItem(Ids.uuid(rs.getBytes(10)), rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getObject(5, Integer.class), cover(rs.getString(9), rs.getString(6), now),
+                        rs.getBytes(13) == null ? null : Ids.uuid(rs.getBytes(13)), rs.getTimestamp(7).toInstant(), rs.getString(8),
+                        rs.getString(11), rs.getString(12)),
                 args.toArray());
     }
 
@@ -306,15 +351,22 @@ public class ShelfItems {
                     Timestamp.from(Instant.now()), item, me) != 1) {
                 throw ApiException.badRequest("unknown_shelf_item");
             }
+            if (s.photoKey() != null) {
+                setPhoto(me, item, s.photoKey());
+            }
         } else {
             if (s.kind() == null) {
                 throw ApiException.badRequest("invalid_shelf");
             }
             item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year(), null, onlyMePost, null);
+            if (s.photoKey() != null) {
+                setPhoto(me, item, s.photoKey());
+            }
         }
         jdbc.update("""
-                INSERT INTO post_shelf (post_id, item_id, kind, state, title, byline, year_num, cover_url, cover_credit)
-                SELECT ?, id, kind, ?, title, byline, year_num, cover_url, cover_credit FROM shelf_items WHERE id = ?""", postId, s.state(), item);
+                INSERT INTO post_shelf (post_id, item_id, kind, state, title, byline, year_num, cover_url, cover_credit, photo_key)
+                SELECT ?, id, kind, ?, title, byline, year_num, cover_url, cover_credit, photo_key FROM shelf_items WHERE id = ?""", postId,
+                s.state(), item);
     }
 
     /** The cards of these posts (those that are about something). */
@@ -324,17 +376,22 @@ public class ShelfItems {
         }
         Instant now = Instant.now();
         Map<UUID, ShelfView> out = new HashMap<>();
-        jdbc.query("SELECT post_id, kind, state, title, byline, year_num, cover_url, cover_credit FROM post_shelf WHERE post_id IN ("
+        jdbc.query("SELECT post_id, kind, state, title, byline, year_num, cover_url, cover_credit, photo_key FROM post_shelf WHERE post_id IN ("
                 + String.join(",", Collections.nCopies(postIds.size(), "?")) + ")",
                 rs -> {
                     out.put(Ids.uuid(rs.getBytes(1)), new ShelfView(rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
-                            (Integer) rs.getObject(6, Integer.class), cover(rs.getString(7), now), rs.getString(8)));
+                            (Integer) rs.getObject(6, Integer.class), cover(rs.getString(9), rs.getString(7), now), rs.getString(8)));
                 }, postIds.stream().map(Ids::bytes).toArray());
         return out;
     }
 
     private String cover(String url, Instant now) {
         return url == null ? null : images.path(url, now);
+    }
+
+    /** My own photo (a signed link to the private bucket) if there is one, else the catalogue's cover, else null. */
+    private String cover(String photoKey, String url, Instant now) {
+        return photoKey != null ? signer.url(photoKey) : cover(url, now);
     }
 
     /** A catalogue's cover address as a signed Circlo path (null stays null). */
@@ -348,7 +405,7 @@ public class ShelfItems {
     public List<Map<String, Object>> export(byte[] me) {
         List<Map<String, Object>> out = new ArrayList<>();
         jdbc.query("""
-                SELECT kind, state, title, byline, year_num, source, source_id, created_at, updated_at, only_me FROM shelf_items
+                SELECT kind, state, title, byline, year_num, source, source_id, created_at, updated_at, only_me, photo_key FROM shelf_items
                  WHERE user_id = ? ORDER BY created_at""", rs -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("kind", rs.getString(1));
@@ -361,6 +418,7 @@ public class ShelfItems {
             m.put("addedAt", rs.getTimestamp(8).toInstant());
             m.put("updatedAt", rs.getTimestamp(9).toInstant());
             m.put("onlyMe", rs.getBoolean(10));
+            m.put("photo", rs.getString(11) == null ? null : signer.url(rs.getString(11)));
             out.add(m);
         }, (Object) me);
         return out;

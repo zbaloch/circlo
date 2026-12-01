@@ -26,7 +26,7 @@ import { useMe } from '@/lib/me';
 import { enqueuePost } from '@/lib/outbox';
 import { MAX_POST_CHARS, validateDraft } from '@/lib/posts';
 import { useSession } from '@/lib/session';
-import { fetchShelf, parseComposeShelf, stateChoices, type ComposeShelf, type ShelfEntry } from '@/lib/shelf';
+import { fetchShelf, parseComposeShelf, pickCard, stateChoices, type ComposeShelf, type ShelfEntry } from '@/lib/shelf';
 import { usePalette } from '@/theme/use-palette';
 import { Text, TextInput } from '@/components/ui/text';
 import { textDirection, usesSystemFont } from '@/lib/script';
@@ -308,7 +308,7 @@ export default function ComposeScreen() {
           {shelf ? (
             <View className="gap-2 pl-12">
               <View className="relative">
-                <ShelfPostCard card={{ ...shelf.pick, state: shelf.state, byline: shelf.pick.byline ?? null, year: shelf.pick.year ?? null, cover: shelf.pick.cover ?? null, coverCredit: shelf.pick.coverCredit ?? null }} />
+                <ShelfPostCard card={pickCard(shelf.pick, shelf.state)} />
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Remove from post"

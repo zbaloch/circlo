@@ -18,9 +18,11 @@ import {
   addToShelf,
   fetchShelf,
   moveShelfItem,
+  pickCard,
   pickFromEntry,
   removeShelfItem,
   setShelfItemOnlyMe,
+  setShelfItemPhoto,
   stateChoices,
   type ShelfEntry,
   type ShelfFilter,
@@ -28,6 +30,7 @@ import {
   type ShelfPick,
   type ShelfState,
 } from '@/lib/shelf';
+import { pickPhoto } from '@/lib/pick-photo';
 import { showToast } from '@/lib/toast';
 import { usePalette } from '@/theme/use-palette';
 
@@ -110,6 +113,20 @@ export default function ShelfScreen() {
     });
   };
 
+  // Add, change (`pick`) or take off (not `pick`) my own photo of an item without a catalogue cover.
+  const photo = async (e: ShelfEntry, pick: boolean) => {
+    if (!e.itemId) return;
+    const chosen = pick ? await pickPhoto().catch(() => null) : null;
+    if (pick && !chosen) return;
+    try {
+      const updated = await setShelfItemPhoto(e.itemId, chosen);
+      replace(updated);
+      setOpen(updated);
+    } catch {
+      showToast('Couldn’t change the photo. Try again.');
+    }
+  };
+
   const remove = (e: ShelfEntry) =>
     showAlert(`Remove ${e.title}?`, e.postId ? 'Posts about it stay.' : undefined, [
       { text: 'Cancel', style: 'cancel' },
@@ -179,7 +196,7 @@ export default function ShelfScreen() {
       <Sheet visible={!!adding} title="Add to Shelf" onClose={() => setAdding(null)}>
         {adding ? (
           <View className="gap-4 px-5 pb-2">
-            <ShelfPostCard card={{ kind: adding.pick.kind, state: adding.state, title: adding.pick.title, byline: adding.pick.byline ?? null, year: adding.pick.year ?? null, cover: adding.pick.cover ?? null, coverCredit: adding.pick.coverCredit ?? null }} />
+            <ShelfPostCard card={pickCard(adding.pick, adding.state)} />
             <ChoiceChips label="State" options={stateChoices(adding.pick.kind)} selected={adding.state} onSelect={(state) => setAdding({ ...adding, state })} />
             <OnlyMeRow value={adding.onlyMe} onChange={(onlyMe) => setAdding({ ...adding, onlyMe })} />
             <View className="flex-row gap-3">
@@ -223,6 +240,11 @@ export default function ShelfScreen() {
                 }}
               />
             ) : null}
+            {/* My own photo, for something without a catalogue cover. */}
+            {!open.cover || open.ownPhoto ? (
+              <SheetRow icon="image-outline" label={open.ownPhoto ? 'Change photo' : 'Add a photo'} onPress={() => photo(open, true)} />
+            ) : null}
+            {open.ownPhoto ? <SheetRow icon="close" label="Remove photo" onPress={() => photo(open, false)} /> : null}
             <SheetRow icon="trash-outline" label="Remove from Shelf" danger onPress={() => remove(open)} />
           </View>
         ) : null}
@@ -231,7 +253,12 @@ export default function ShelfScreen() {
   );
 }
 
-function SheetRow({ icon, label, danger, onPress }: { icon: 'pencil-outline' | 'chatbubble-outline' | 'trash-outline'; label: string; danger?: boolean; onPress: () => void }) {
+function SheetRow({ icon, label, danger, onPress }: {
+  icon: 'pencil-outline' | 'chatbubble-outline' | 'trash-outline' | 'image-outline' | 'close';
+  label: string;
+  danger?: boolean;
+  onPress: () => void;
+}) {
   const palette = usePalette();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 py-3 active:opacity-60">
