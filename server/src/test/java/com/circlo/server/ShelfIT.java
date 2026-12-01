@@ -115,6 +115,27 @@ class ShelfIT extends IntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private com.circlo.server.media.MediaSweeper sweeper;
+
+    private final java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
+
+    /** Uploads `bytes` as a JPEG through a presigned slot, as the app does; returns the object key. */
+    private String uploadPhoto(TestUser u, byte[] bytes) throws Exception {
+        var slots = u.list("POST", "/v1/media/uploads", Map.of("files", List.of(Map.of("size", bytes.length, "mime", "image/jpeg"))));
+        assertThat(slots.getStatusCode().value()).isEqualTo(200);
+        Map<String, Object> slot = slots.getBody().get(0);
+        var put = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create((String) slot.get("putUrl"))).header("Content-Type", "image/jpeg")
+                .PUT(java.net.http.HttpRequest.BodyPublishers.ofByteArray(bytes)).build(), java.net.http.HttpResponse.BodyHandlers.discarding());
+        assertThat(put.statusCode()).isEqualTo(200);
+        return (String) slot.get("objectKey");
+    }
+
+    private byte[] fetch(Object url) throws Exception {
+        return client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create((String) url)).GET().build(),
+                java.net.http.HttpResponse.BodyHandlers.ofByteArray()).body();
+    }
+
     // ---------- helpers ----------
 
     private static Map<String, Object> body(Object... kv) {
@@ -238,6 +259,50 @@ class ShelfIT extends IntegrationTest {
 
         // A thing typed by name has no photo and no credit.
         assertThat(add(me, body("kind", "thing", "state", "want", "title", "A red bicycle"))).containsEntry("coverCredit", null);
+    }
+
+    @Test
+    void somethingWithoutACoverCanHaveMyOwnPhoto() throws Exception {
+        TestUser me = user("sh_photo");
+        TestUser friend = user("sh_photo_friend");
+        TestUser other = user("sh_photo_other");
+        me.befriend(friend);
+        byte[] first = "first photo".getBytes();
+        String firstKey = uploadPhoto(me, first);
+
+        // Added by name with my own photo: I see it, my connections see it, and a post keeps it.
+        Map<String, Object> watch = add(me, body("kind", "thing", "state", "now", "title", "Grandad's watch", "photoKey", firstKey));
+        assertThat(watch).containsEntry("ownPhoto", true);
+        assertThat(fetch(watch.get("cover"))).isEqualTo(first);
+        assertThat(fetch(shelf(friend, me).get(0).get("cover"))).isEqualTo(first);
+        String item = (String) watch.get("itemId");
+        String post = postAbout(me, "", body("itemId", item, "state", "now"), "everyone", List.of());
+
+        // Changed, then removed; the post keeps the photo it was posted with.
+        byte[] second = "second photo".getBytes();
+        String secondKey = uploadPhoto(me, second);
+        Map<String, Object> changed = me.call("PATCH", "/v1/shelf/" + item, body("photoKey", secondKey)).getBody();
+        assertThat(fetch(changed.get("cover"))).isEqualTo(second);
+        Map<String, Object> removed = me.call("PATCH", "/v1/shelf/" + item, body("removePhoto", true)).getBody();
+        assertThat(removed).containsEntry("cover", null).containsEntry("ownPhoto", false);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> card = (Map<String, Object>) newApp(friend, "GET", "/v1/posts/" + post, null).getBody().get("shelf");
+        assertThat(fetch(card.get("cover"))).isEqualTo(first);
+
+        // Someone else's upload can't be used, and something with a catalogue cover keeps it.
+        String theirs = uploadPhoto(other, "theirs".getBytes());
+        assertThat(me.status("PATCH", "/v1/shelf/" + item, body("photoKey", theirs))).isEqualTo(400);
+        search(me, "book", "hail mary");
+        Map<String, Object> book = add(me, body("kind", "book", "state", "now", "source", "openlibrary", "sourceId", "OL21745884W",
+                "title", "Project Hail Mary"));
+        assertThat(me.status("PATCH", "/v1/shelf/" + book.get("itemId"), body("photoKey", uploadPhoto(me, "x".getBytes())))).isEqualTo(400);
+
+        // The sweeper keeps a photo a post still uses and lets go of one nothing uses.
+        jdbc.update("UPDATE media_uploads SET created_at = ? WHERE object_key IN (?, ?)", java.sql.Timestamp.from(java.time.Instant.EPOCH),
+                firstKey, secondKey);
+        sweeper.sweep();
+        assertThat(jdbc.queryForList("SELECT object_key FROM media_uploads WHERE object_key IN (?, ?)", String.class, firstKey, secondKey))
+                .containsExactly(firstKey);
     }
 
     // ---------- my Shelf ----------

@@ -91,19 +91,21 @@ public class ShelfController {
         return ResponseEntity.status(HttpStatus.CREATED).body(items.mine(me, id));
     }
 
-    /** A new state, and/or whether it's kept from my connections; at least one. */
-    public record ItemChange(@Pattern(regexp = ShelfItems.STATES) String state, Boolean onlyMe) {}
+    /** A new state, whether it's kept from my connections, a new photo of my own, or none; at least one. */
+    public record ItemChange(@Pattern(regexp = ShelfItems.STATES) String state, Boolean onlyMe,
+            @jakarta.validation.constraints.Pattern(regexp = "[0-9a-f]{64}") String photoKey, Boolean removePhoto) {}
 
     /** Moves my item to Want to, Now or Finished, or keeps it from my connections (Only me) or shows it again. */
     @PatchMapping("/v1/shelf/{itemId}")
     @Transactional
     public ShelfItems.MyItem change(@AuthenticationPrincipal Jwt jwt, @PathVariable("itemId") UUID itemId, @Valid @RequestBody ItemChange c) {
-        if (c.state() == null && c.onlyMe() == null) {
+        boolean removePhoto = Boolean.TRUE.equals(c.removePhoto());
+        if (c.state() == null && c.onlyMe() == null && c.photoKey() == null && !removePhoto) {
             throw ApiException.badRequest("nothing_to_change");
         }
         byte[] me = me(jwt);
         writing(me);
-        items.change(me, itemId, c.state(), c.onlyMe());
+        items.change(me, itemId, c.state(), c.onlyMe(), c.photoKey(), removePhoto);
         return items.mine(me, itemId);
     }
 
