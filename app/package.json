@@ -50,9 +50,9 @@
     "expo-video": "~58.0.12",
     "expo-video-thumbnails": "~58.0.2",
     "expo-web-browser": "~58.1.0",
-    "lucide-react-native": "^1.63.0",
     "nativewind": "^4.2.7",
     "openapi-fetch": "^0.17.0",
+    "phosphor-react-native": "^3.0.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.0",
@@ -88,7 +88,7 @@
       "^expo-audio$": "<rootDir>/jest.expo-audio-stub.js",
       "^react-native-webrtc$": "<rootDir>/jest.webrtc-stub.js",
       "^react-native-incall-manager$": "<rootDir>/jest.incall-manager-stub.js",
-      "^lucide-react-native$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js"
+      "^phosphor-react-native/src/icons/(.*)$": "<rootDir>/node_modules/phosphor-react-native/lib/commonjs/icons/$1.js"
     }
   },
   "overrides": {

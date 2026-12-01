@@ -1,224 +1,222 @@
-import {
-  ArrowLeft,
-  ArrowUp,
-  BookOpen,
-  Clapperboard,
-  Disc3,
-  Package,
-  Gamepad2,
-  LibraryBig,
-  Music,
-  Tv,
-  CheckCheck,
-  Download,
-  Link,
-  Rss,
-  Send,
-  Share,
-  Upload,
-  Ban,
-  BookUser,
-  Cake,
-  Camera,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Circle,
-  ClipboardPaste,
-  CircleCheck,
-  CircleDot,
-  Contrast,
-  Clock,
-  Ellipsis,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Flag,
-  FlaskConical,
-  Globe,
-  Info,
-  Heart,
-  Hourglass,
-  House,
-  Image,
-  Images,
-  Key,
-  Layers,
-  Lock,
-  LogOut,
-  Bell,
-  Mail,
-  MailPlus,
-  QrCode,
-  Reply,
-  RotateCcw,
-  RotateCw,
-  FileText,
-  ListTodo,
-  Headphones,
-  ScanQrCode,
-  MessageCircle,
-  Moon,
-  Mic,
-  MicOff,
-  Phone,
-  PhoneOff,
-  SwitchCamera,
-  VideoOff,
-  Pause,
-  Pencil,
-  Play,
-  Plus,
-  Search,
-  Settings,
-  Shield,
-  ShieldCheck,
-  Smartphone,
-  Square,
-  SquareCheck,
-  Star,
-  Trash2,
-  TriangleAlert,
-  User,
-  UserPlus,
-  UserMinus,
-  Users,
-  TrendingUp,
-  Video,
-  Volume2,
-  VolumeX,
-  X,
-  type LucideIcon,
-} from 'lucide-react-native';
+import type { Icon as PhosphorIcon, IconWeight } from 'phosphor-react-native';
+// One file per icon, so the app carries only the icons it uses (owner 2026-12-01: Phosphor for a softer look).
+import { AddressBookIcon } from 'phosphor-react-native/src/icons/AddressBook';
+import { ArrowBendUpLeftIcon } from 'phosphor-react-native/src/icons/ArrowBendUpLeft';
+import { ArrowClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowClockwise';
+import { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise';
+import { ArrowLeftIcon } from 'phosphor-react-native/src/icons/ArrowLeft';
+import { ArrowSquareOutIcon } from 'phosphor-react-native/src/icons/ArrowSquareOut';
+import { ArrowUpIcon } from 'phosphor-react-native/src/icons/ArrowUp';
+import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
+import { BookOpenIcon } from 'phosphor-react-native/src/icons/BookOpen';
+import { BooksIcon } from 'phosphor-react-native/src/icons/Books';
+import { CakeIcon } from 'phosphor-react-native/src/icons/Cake';
+import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
+import { CameraRotateIcon } from 'phosphor-react-native/src/icons/CameraRotate';
+import { CaretDownIcon } from 'phosphor-react-native/src/icons/CaretDown';
+import { CaretLeftIcon } from 'phosphor-react-native/src/icons/CaretLeft';
+import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
+import { ChatCircleIcon } from 'phosphor-react-native/src/icons/ChatCircle';
+import { CheckIcon } from 'phosphor-react-native/src/icons/Check';
+import { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle';
+import { CheckSquareIcon } from 'phosphor-react-native/src/icons/CheckSquare';
+import { ChecksIcon } from 'phosphor-react-native/src/icons/Checks';
+import { CircleIcon } from 'phosphor-react-native/src/icons/Circle';
+import { CircleHalfIcon } from 'phosphor-react-native/src/icons/CircleHalf';
+import { ClipboardTextIcon } from 'phosphor-react-native/src/icons/ClipboardText';
+import { ClockIcon } from 'phosphor-react-native/src/icons/Clock';
+import { DeviceMobileIcon } from 'phosphor-react-native/src/icons/DeviceMobile';
+import { DotsThreeIcon } from 'phosphor-react-native/src/icons/DotsThree';
+import { DownloadSimpleIcon } from 'phosphor-react-native/src/icons/DownloadSimple';
+import { EnvelopeSimpleIcon } from 'phosphor-react-native/src/icons/EnvelopeSimple';
+import { ExportIcon } from 'phosphor-react-native/src/icons/Export';
+import { EyeIcon } from 'phosphor-react-native/src/icons/Eye';
+import { EyeSlashIcon } from 'phosphor-react-native/src/icons/EyeSlash';
+import { FileTextIcon } from 'phosphor-react-native/src/icons/FileText';
+import { FilmSlateIcon } from 'phosphor-react-native/src/icons/FilmSlate';
+import { FlagIcon } from 'phosphor-react-native/src/icons/Flag';
+import { FlaskIcon } from 'phosphor-react-native/src/icons/Flask';
+import { GameControllerIcon } from 'phosphor-react-native/src/icons/GameController';
+import { GearIcon } from 'phosphor-react-native/src/icons/Gear';
+import { GlobeIcon } from 'phosphor-react-native/src/icons/Globe';
+import { HeadphonesIcon } from 'phosphor-react-native/src/icons/Headphones';
+import { HeartIcon } from 'phosphor-react-native/src/icons/Heart';
+import { HourglassIcon } from 'phosphor-react-native/src/icons/Hourglass';
+import { HouseIcon } from 'phosphor-react-native/src/icons/House';
+import { ImageIcon } from 'phosphor-react-native/src/icons/Image';
+import { ImagesIcon } from 'phosphor-react-native/src/icons/Images';
+import { InfoIcon } from 'phosphor-react-native/src/icons/Info';
+import { KeyIcon } from 'phosphor-react-native/src/icons/Key';
+import { LinkIcon } from 'phosphor-react-native/src/icons/Link';
+import { ListChecksIcon } from 'phosphor-react-native/src/icons/ListChecks';
+import { LockIcon } from 'phosphor-react-native/src/icons/Lock';
+import { MagnifyingGlassIcon } from 'phosphor-react-native/src/icons/MagnifyingGlass';
+import { MicrophoneIcon } from 'phosphor-react-native/src/icons/Microphone';
+import { MicrophoneSlashIcon } from 'phosphor-react-native/src/icons/MicrophoneSlash';
+import { MoonIcon } from 'phosphor-react-native/src/icons/Moon';
+import { MusicNotesIcon } from 'phosphor-react-native/src/icons/MusicNotes';
+import { NotePencilIcon } from 'phosphor-react-native/src/icons/NotePencil';
+import { PackageIcon } from 'phosphor-react-native/src/icons/Package';
+import { PaperPlaneTiltIcon } from 'phosphor-react-native/src/icons/PaperPlaneTilt';
+import { PauseIcon } from 'phosphor-react-native/src/icons/Pause';
+import { PencilSimpleIcon } from 'phosphor-react-native/src/icons/PencilSimple';
+import { PhoneIcon } from 'phosphor-react-native/src/icons/Phone';
+import { PhoneDisconnectIcon } from 'phosphor-react-native/src/icons/PhoneDisconnect';
+import { PlayIcon } from 'phosphor-react-native/src/icons/Play';
+import { PlusIcon } from 'phosphor-react-native/src/icons/Plus';
+import { ProhibitIcon } from 'phosphor-react-native/src/icons/Prohibit';
+import { QrCodeIcon } from 'phosphor-react-native/src/icons/QrCode';
+import { RadioButtonIcon } from 'phosphor-react-native/src/icons/RadioButton';
+import { RssIcon } from 'phosphor-react-native/src/icons/Rss';
+import { ScanIcon } from 'phosphor-react-native/src/icons/Scan';
+import { ShieldIcon } from 'phosphor-react-native/src/icons/Shield';
+import { ShieldCheckIcon } from 'phosphor-react-native/src/icons/ShieldCheck';
+import { SignOutIcon } from 'phosphor-react-native/src/icons/SignOut';
+import { SpeakerHighIcon } from 'phosphor-react-native/src/icons/SpeakerHigh';
+import { SpeakerSlashIcon } from 'phosphor-react-native/src/icons/SpeakerSlash';
+import { SquareIcon } from 'phosphor-react-native/src/icons/Square';
+import { StackIcon } from 'phosphor-react-native/src/icons/Stack';
+import { StarIcon } from 'phosphor-react-native/src/icons/Star';
+import { TelevisionIcon } from 'phosphor-react-native/src/icons/Television';
+import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
+import { TrendUpIcon } from 'phosphor-react-native/src/icons/TrendUp';
+import { UploadSimpleIcon } from 'phosphor-react-native/src/icons/UploadSimple';
+import { UserIcon } from 'phosphor-react-native/src/icons/User';
+import { UserMinusIcon } from 'phosphor-react-native/src/icons/UserMinus';
+import { UserPlusIcon } from 'phosphor-react-native/src/icons/UserPlus';
+import { UsersIcon } from 'phosphor-react-native/src/icons/Users';
+import { VideoCameraIcon } from 'phosphor-react-native/src/icons/VideoCamera';
+import { VideoCameraSlashIcon } from 'phosphor-react-native/src/icons/VideoCameraSlash';
+import { VinylRecordIcon } from 'phosphor-react-native/src/icons/VinylRecord';
+import { WarningIcon } from 'phosphor-react-native/src/icons/Warning';
+import { XIcon } from 'phosphor-react-native/src/icons/X';
 
 import { svgA11y } from './svg-a11y';
 
 /**
- * The app's icons: Lucide (https://lucide.dev), drawn with react-native-svg. Names are kept from the earlier icon set
- * so screens read the same. Lucide is outline-only, so "filled" variants are shown either filled in (a liked heart,
- * the Family star, play) or with a bolder stroke (the selected tab, a checked item).
+ * The app's icons: Phosphor (https://phosphoricons.com, MIT), drawn with react-native-svg (owner 2026-12-01: softer and
+ * friendlier than Lucide). Regular everywhere; the fill weight for selected and active states (a selected tab, a liked
+ * heart, play, a checked box: the names without "-outline"), and duotone for empty states (`weight="duotone"`). Names
+ * are kept from the earlier icon sets so screens read the same.
  */
-type Spec = { icon: LucideIcon; fill?: boolean; bold?: boolean };
+type Spec = { icon: PhosphorIcon; weight?: IconWeight };
 
 const ICONS = {
-  add: { icon: Plus },
-  'arrow-back': { icon: ArrowLeft },
-  'arrow-up': { icon: ArrowUp },
-  'ban-outline': { icon: Ban },
-  'cake-outline': { icon: Cake },
-  'book-outline': { icon: BookOpen },
-  'book-user': { icon: BookUser },
-  // Shelf: the side menu's Shelf, and each kind (book-outline for books).
-  library: { icon: LibraryBig },
-  'film-outline': { icon: Clapperboard },
-  'tv-outline': { icon: Tv },
-  'disc-outline': { icon: Disc3 },
-  'cube-outline': { icon: Package },
-  'musical-notes-outline': { icon: Music },
-  'game-controller-outline': { icon: Gamepad2 },
-  'checkmark-done-outline': { icon: CheckCheck },
-  'download-outline': { icon: Download },
-  'link-outline': { icon: Link },
-  'rss-outline': { icon: Rss },
-  'send-outline': { icon: Send },
-  'share-outline': { icon: Share },
-  'upload-outline': { icon: Upload },
-  'camera-outline': { icon: Camera },
-  'chatbubble-outline': { icon: MessageCircle },
-  checkmark: { icon: Check },
-  'checkmark-circle': { icon: CircleCheck, bold: true },
-  'clipboard-outline': { icon: ClipboardPaste },
-  'chevron-back': { icon: ChevronLeft },
-  'chevron-down': { icon: ChevronDown },
-  'chevron-forward': { icon: ChevronRight },
-  close: { icon: X },
-  'ellipse-outline': { icon: Circle },
-  'contrast-outline': { icon: Contrast },
-  'ellipsis-horizontal': { icon: Ellipsis },
-  'flag-outline': { icon: Flag },
-  'open-outline': { icon: ExternalLink },
-  'eye-outline': { icon: Eye },
-  'eye-off-outline': { icon: EyeOff },
-  'flask-outline': { icon: FlaskConical },
-  'globe-outline': { icon: Globe },
-  heart: { icon: Heart, fill: true },
-  'heart-outline': { icon: Heart },
-  home: { icon: House, bold: true },
-  'home-outline': { icon: House },
-  'hourglass-outline': { icon: Hourglass },
-  image: { icon: Image },
-  'image-outline': { icon: Image },
-  images: { icon: Images },
-  'key-outline': { icon: Key },
-  'information-circle-outline': { icon: Info },
-  'layers-outline': { icon: Layers },
-  'lock-closed': { icon: Lock },
-  mic: { icon: Mic },
-  'mic-off': { icon: MicOff },
-  call: { icon: Phone },
-  'call-end': { icon: PhoneOff },
-  'camera-reverse': { icon: SwitchCamera },
-  'videocam-off': { icon: VideoOff },
-  'lock-closed-outline': { icon: Lock },
-  'log-out-outline': { icon: LogOut },
-  mail: { icon: Mail, bold: true },
-  'mail-outline': { icon: Mail },
-  'moon-outline': { icon: Moon },
-  'mail-add-outline': { icon: MailPlus },
-  'qr-code-outline': { icon: QrCode },
-  'arrow-undo-outline': { icon: Reply },
-  'scan-outline': { icon: ScanQrCode },
-  'pencil-outline': { icon: Pencil },
-  notifications: { icon: Bell, bold: true },
-  'notifications-outline': { icon: Bell },
-  people: { icon: Users, bold: true },
-  'people-outline': { icon: Users },
-  'person-outline': { icon: User },
-  'person-add-outline': { icon: UserPlus },
-  'person-remove-outline': { icon: UserMinus },
-  'phone-portrait-outline': { icon: Smartphone },
-  pause: { icon: Pause, fill: true },
-  play: { icon: Play, fill: true },
-  replay: { icon: RotateCcw, bold: true },
-  'skip-back': { icon: RotateCcw },
-  'skip-forward': { icon: RotateCw },
-  'headphones-outline': { icon: Headphones },
-  'document-text-outline': { icon: FileText },
-  'list-todo': { icon: ListTodo },
-  'radio-button-on-outline': { icon: CircleDot },
-  search: { icon: Search },
-  'settings-outline': { icon: Settings },
-  'shield-checkmark': { icon: ShieldCheck, bold: true },
-  'shield-checkmark-outline': { icon: ShieldCheck },
-  'shield-outline': { icon: Shield },
-  'square-outline': { icon: Square },
-  'checkbox': { icon: SquareCheck, bold: true },
-  star: { icon: Star, fill: true },
-  'time-outline': { icon: Clock },
-  'trending-up-outline': { icon: TrendingUp },
-  'trash-outline': { icon: Trash2 },
-  videocam: { icon: Video },
-  'volume-high': { icon: Volume2 },
-  'volume-mute': { icon: VolumeX },
-  warning: { icon: TriangleAlert, bold: true },
-  'warning-outline': { icon: TriangleAlert },
+  add: { icon: PlusIcon },
+  'arrow-back': { icon: ArrowLeftIcon },
+  'arrow-up': { icon: ArrowUpIcon },
+  'ban-outline': { icon: ProhibitIcon },
+  'cake-outline': { icon: CakeIcon },
+  'book-outline': { icon: BookOpenIcon },
+  'book-user': { icon: AddressBookIcon },
+  library: { icon: BooksIcon },
+  'film-outline': { icon: FilmSlateIcon },
+  'tv-outline': { icon: TelevisionIcon },
+  'disc-outline': { icon: VinylRecordIcon },
+  'cube-outline': { icon: PackageIcon },
+  'musical-notes-outline': { icon: MusicNotesIcon },
+  'game-controller-outline': { icon: GameControllerIcon },
+  'checkmark-done-outline': { icon: ChecksIcon },
+  'download-outline': { icon: DownloadSimpleIcon },
+  'link-outline': { icon: LinkIcon },
+  'rss-outline': { icon: RssIcon },
+  'send-outline': { icon: PaperPlaneTiltIcon },
+  'share-outline': { icon: ExportIcon },
+  'upload-outline': { icon: UploadSimpleIcon },
+  'camera-outline': { icon: CameraIcon },
+  'chatbubble-outline': { icon: ChatCircleIcon },
+  checkmark: { icon: CheckIcon },
+  'checkmark-circle': { icon: CheckCircleIcon, weight: 'fill' },
+  'clipboard-outline': { icon: ClipboardTextIcon },
+  'chevron-back': { icon: CaretLeftIcon },
+  'chevron-down': { icon: CaretDownIcon },
+  'chevron-forward': { icon: CaretRightIcon },
+  close: { icon: XIcon },
+  'ellipse-outline': { icon: CircleIcon },
+  'contrast-outline': { icon: CircleHalfIcon },
+  'ellipsis-horizontal': { icon: DotsThreeIcon },
+  'flag-outline': { icon: FlagIcon },
+  'open-outline': { icon: ArrowSquareOutIcon },
+  'eye-outline': { icon: EyeIcon },
+  'eye-off-outline': { icon: EyeSlashIcon },
+  'flask-outline': { icon: FlaskIcon },
+  'globe-outline': { icon: GlobeIcon },
+  heart: { icon: HeartIcon, weight: 'fill' },
+  'heart-outline': { icon: HeartIcon },
+  home: { icon: HouseIcon, weight: 'fill' },
+  'home-outline': { icon: HouseIcon },
+  'hourglass-outline': { icon: HourglassIcon },
+  image: { icon: ImageIcon },
+  'image-outline': { icon: ImageIcon },
+  images: { icon: ImagesIcon },
+  'key-outline': { icon: KeyIcon },
+  'information-circle-outline': { icon: InfoIcon },
+  'layers-outline': { icon: StackIcon },
+  'lock-closed': { icon: LockIcon, weight: 'fill' },
+  mic: { icon: MicrophoneIcon },
+  'mic-off': { icon: MicrophoneSlashIcon },
+  call: { icon: PhoneIcon },
+  'call-end': { icon: PhoneDisconnectIcon, weight: 'fill' },
+  'camera-reverse': { icon: CameraRotateIcon },
+  'videocam-off': { icon: VideoCameraSlashIcon },
+  'lock-closed-outline': { icon: LockIcon },
+  'log-out-outline': { icon: SignOutIcon },
+  mail: { icon: EnvelopeSimpleIcon, weight: 'fill' },
+  'mail-outline': { icon: EnvelopeSimpleIcon },
+  'moon-outline': { icon: MoonIcon },
+  'mail-add-outline': { icon: NotePencilIcon },
+  'qr-code-outline': { icon: QrCodeIcon },
+  'arrow-undo-outline': { icon: ArrowBendUpLeftIcon },
+  'scan-outline': { icon: ScanIcon },
+  'pencil-outline': { icon: PencilSimpleIcon },
+  notifications: { icon: BellIcon, weight: 'fill' },
+  'notifications-outline': { icon: BellIcon },
+  people: { icon: UsersIcon, weight: 'fill' },
+  'people-outline': { icon: UsersIcon },
+  'person-outline': { icon: UserIcon },
+  'person-add-outline': { icon: UserPlusIcon },
+  'person-remove-outline': { icon: UserMinusIcon },
+  'phone-portrait-outline': { icon: DeviceMobileIcon },
+  pause: { icon: PauseIcon, weight: 'fill' },
+  play: { icon: PlayIcon, weight: 'fill' },
+  replay: { icon: ArrowCounterClockwiseIcon, weight: 'bold' },
+  'skip-back': { icon: ArrowCounterClockwiseIcon },
+  'skip-forward': { icon: ArrowClockwiseIcon },
+  'headphones-outline': { icon: HeadphonesIcon },
+  'document-text-outline': { icon: FileTextIcon },
+  'list-todo': { icon: ListChecksIcon },
+  'radio-button-on-outline': { icon: RadioButtonIcon },
+  search: { icon: MagnifyingGlassIcon },
+  'settings-outline': { icon: GearIcon },
+  'shield-checkmark': { icon: ShieldCheckIcon, weight: 'fill' },
+  'shield-checkmark-outline': { icon: ShieldCheckIcon },
+  'shield-outline': { icon: ShieldIcon },
+  'square-outline': { icon: SquareIcon },
+  checkbox: { icon: CheckSquareIcon, weight: 'fill' },
+  star: { icon: StarIcon, weight: 'fill' },
+  'time-outline': { icon: ClockIcon },
+  'trending-up-outline': { icon: TrendUpIcon },
+  'trash-outline': { icon: TrashIcon },
+  videocam: { icon: VideoCameraIcon },
+  'volume-high': { icon: SpeakerHighIcon },
+  'volume-mute': { icon: SpeakerSlashIcon },
+  warning: { icon: WarningIcon, weight: 'fill' },
+  'warning-outline': { icon: WarningIcon },
 } satisfies Record<string, Spec>;
 
 export type IconName = keyof typeof ICONS;
 
-type Props = { name: IconName; size?: number; color?: string; accessibilityLabel?: string };
+type Props = {
+  name: IconName;
+  size?: number;
+  color?: string;
+  accessibilityLabel?: string;
+  /** Overrides the icon's own weight: `fill` for an active button, `duotone` for an empty state. */
+  weight?: IconWeight;
+};
 
-export function Icon({ name, size = 24, color, accessibilityLabel }: Props) {
+export function Icon({ name, size = 24, color, accessibilityLabel, weight }: Props) {
   const spec: Spec = ICONS[name];
   const Glyph = spec.icon;
-  return (
-    <Glyph
-      size={size}
-      color={color}
-      fill={spec.fill ? color : 'none'}
-      strokeWidth={spec.bold ? 2.5 : 1.75}
-      {...svgA11y(accessibilityLabel)}
-    />
-  );
+  return <Glyph size={size} color={color} weight={weight ?? spec.weight ?? 'regular'} {...svgA11y(accessibilityLabel)} />;
 }

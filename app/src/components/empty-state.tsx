@@ -14,7 +14,8 @@ export function EmptyState({ icon, title, body, actionLabel, onAction }: Props) 
     <View className="flex-1 items-center justify-center gap-3 px-10">
       {icon ? (
         <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-primary-soft dark:bg-primary-soft-dark">
-          <Icon name={icon} size={36} color={palette.primary} />
+          {/* Duotone, Phosphor's two-tone weight, for empty states (owner 2026-12-01). */}
+          <Icon name={icon} size={40} color={palette.primary} weight="duotone" />
         </View>
       ) : null}
       <Text className="text-center text-2xl font-bold text-ink dark:text-ink-dark">{title}</Text>

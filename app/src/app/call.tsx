@@ -106,7 +106,7 @@ function Round({ icon, label, on = false, disabled = false, onPress }: { icon: I
       disabled={disabled}
       onPress={onPress}
       className={`h-14 w-14 items-center justify-center rounded-full active:opacity-70 ${on ? 'bg-white' : 'bg-white/20'} ${disabled ? 'opacity-40' : ''}`}>
-      <Icon name={icon} size={24} color={on ? '#000000' : '#FFFFFF'} />
+      <Icon name={icon} size={24} color={on ? '#000000' : '#FFFFFF'} weight={on ? 'fill' : undefined} />
     </Pressable>
   );
 }
