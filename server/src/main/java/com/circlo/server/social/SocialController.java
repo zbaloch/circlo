@@ -269,6 +269,8 @@ public class SocialController {
                 Ids.bytes(Ids.newId()), me, owner, now());
         jdbc.update("DELETE FROM invite_link_exclusions WHERE owner_id = ? AND user_id = ?", me, owner);
         CircleController.setMemberships(jdbc, me, owner, circles);
+        // Now friends: each joins the other's circle groups they're in a circle for.
+        com.circlo.server.chats.CircleGroups.syncPair(jdbc, me, owner);
         notifier.changed(owner, me);
         notifier.joined(owner, me);
     }
@@ -356,6 +358,8 @@ public class SocialController {
                 Timestamp.from(Instant.now()), other, me);
         jdbc.update("DELETE FROM invite_link_exclusions WHERE owner_id = ? AND user_id = ?", me, other);
         CircleController.setMemberships(jdbc, me, other, a == null ? List.of() : a.circles());
+        // Now friends: each joins the other's circle groups they're in a circle for (theirs were chosen with the request).
+        com.circlo.server.chats.CircleGroups.syncPair(jdbc, me, other);
         notifier.changed(other);
         notifier.accepted(other, me);
         return Map.of("status", "accepted");

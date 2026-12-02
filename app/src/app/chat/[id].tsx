@@ -317,6 +317,8 @@ export function ChatScreen() {
   };
 
   const canSend = conv.active;
+  // My own circle group: I take people out; nobody adds anyone by hand.
+  const mineCircle = conv.circleGroup === true && conv.circleId != null;
   // With nothing written or attached, send is a microphone, where this device can record.
   const mic = canSend && !text.trim() && !staged.length && canRecordVoice();
   const canAddMore = !staged.some((m) => m.type === 'video') && staged.length < MAX_IMAGES;
@@ -547,11 +549,17 @@ export function ChatScreen() {
           <Pressable accessibilityLabel="Close" className="flex-1" onPress={() => setMembers(false)} />
           <View className="max-h-[70%] gap-1 rounded-t-3xl bg-surface web:w-full web:max-w-[600px] web:self-center pb-8 pt-4 dark:bg-surface-dark">
             <Text className="px-5 pb-2 text-xl font-bold text-ink dark:text-ink-dark">People</Text>
+            {conv.circleGroup ? (
+              // A circle group's people follow its owner's circle (never named here).
+              <Text className="px-5 pb-2 text-sm text-muted dark:text-muted-dark">
+                {mineCircle ? 'People join and leave as you change who’s in the circle.' : 'Its owner decides who’s in this group.'}
+              </Text>
+            ) : null}
             {[account.userId, ...conv.members].map((u) => (
               <View key={u} className="flex-row items-center gap-3 px-5 py-2">
                 <Avatar size="sm" id={u} name={memberName(conv, u, account, me?.name)} uri={u === account.userId ? me?.avatarUrl : conv.people[u]?.avatarUrl} />
                 <Text className="flex-1 text-base text-ink dark:text-ink-dark">{u === account.userId ? 'You' : memberName(conv, u, account)}</Text>
-                {u !== account.userId && conv.active ? (
+                {u !== account.userId && conv.active && (!conv.circleGroup || mineCircle) ? (
                   <Pressable
                     accessibilityRole="button"
                     onPress={() =>
@@ -565,7 +573,7 @@ export function ChatScreen() {
                 ) : null}
               </View>
             ))}
-            {conv.active ? (
+            {conv.active && !conv.circleGroup ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
@@ -580,7 +588,14 @@ export function ChatScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() =>
-                  showAlert('Leave this chat?', 'You won’t see new messages, and it disappears from your inbox.', [
+                  showAlert(
+                    'Leave this chat?',
+                    mineCircle
+                      ? 'The others carry on without you, and it stops following your circle.'
+                      : conv.circleGroup
+                        ? 'You won’t see new messages, it disappears from your inbox, and you won’t be added back.'
+                        : 'You won’t see new messages, and it disappears from your inbox.',
+                    [
                     { text: 'Cancel', style: 'cancel' },
                     {
                       text: 'Leave',

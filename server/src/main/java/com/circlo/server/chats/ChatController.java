@@ -119,9 +119,12 @@ public class ChatController {
         return text.substring(0, text.offsetByCodePoints(0, QUOTE_CHARS)).stripTrailing() + "…";
     }
 
-    /** `members`: everyone else in the chat. */
+    /**
+     * `members`: everyone else in the chat. `circleGroup`: its people follow one of its owner's circles (nobody can be
+     * added by hand); `circleId` says which, to the owner only (null for everyone else).
+     */
     public record ChatView(UUID chatId, String name, List<People.Person> members, MessageView lastMessage, int unread, long readSeq,
-            Instant updatedAt) {}
+            Instant updatedAt, boolean circleGroup, Integer circleId) {}
 
     /**
      * What apps that don't ask for voice messages (`?voice=1`) get instead of one: they'd draw the audio as a photo, so
@@ -193,9 +196,17 @@ public class ChatController {
         String marks = String.join(",", Collections.nCopies(chatIds.size(), "?"));
         Map<UUID, String> names = new HashMap<>();
         Map<UUID, Instant> created = new HashMap<>();
-        jdbc.query("SELECT id, name, created_at FROM chats WHERE id IN (" + marks + ")", rs -> {
-            names.put(Ids.uuid(rs.getBytes(1)), rs.getString(2));
-            created.put(Ids.uuid(rs.getBytes(1)), rs.getTimestamp(3).toInstant());
+        Map<UUID, Integer> circleOf = new HashMap<>();
+        Map<UUID, Boolean> ownedByMe = new HashMap<>();
+        jdbc.query("SELECT id, name, created_at, circle_owner_id, circle_id FROM chats WHERE id IN (" + marks + ")", rs -> {
+            UUID id = Ids.uuid(rs.getBytes(1));
+            names.put(id, rs.getString(2));
+            created.put(id, rs.getTimestamp(3).toInstant());
+            int circle = rs.getInt(5);
+            if (!rs.wasNull() && rs.getBytes(4) != null) {
+                circleOf.put(id, circle);
+                ownedByMe.put(id, java.util.Arrays.equals(rs.getBytes(4), me));
+            }
         }, chatIds.toArray());
         Map<UUID, List<UUID>> others = new HashMap<>();
         Map<UUID, Long> readSeq = new HashMap<>();
@@ -221,7 +232,8 @@ public class ChatController {
             List<People.Person> members = others.getOrDefault(id, List.of()).stream().filter(persons::containsKey).map(persons::get).toList();
             MessageView lastMessage = last.isEmpty() ? null : last.get(0);
             out.add(new ChatView(id, names.get(id), members, lastMessage, unread == null ? 0 : unread, read,
-                    lastMessage != null ? lastMessage.createdAt() : created.get(id)));
+                    lastMessage != null ? lastMessage.createdAt() : created.get(id), circleOf.containsKey(id),
+                    Boolean.TRUE.equals(ownedByMe.get(id)) ? circleOf.get(id) : null));
         }
         out.sort((a, b) -> b.updatedAt().compareTo(a.updatedAt()));
         return out;
@@ -244,15 +256,26 @@ public class ChatController {
         return chats(me, wantsVoice(voice), List.of(Ids.bytes(chatId))).get(0);
     }
 
-    public record NewChat(@NotNull @Size(min = 1, max = MAX_MEMBERS - 1) List<UUID> userIds, @Size(max = 50) String name) {}
+    /** `userIds` (my friends), or `circleId`: a group of the people in one of my circles (owner 2026-12-02). */
+    public record NewChat(@Size(max = MAX_MEMBERS - 1) List<UUID> userIds, @Size(max = 50) String name,
+            @Min(1) @jakarta.validation.constraints.Max(8) Integer circleId) {}
 
-    /** Starts a chat with friends. A 1:1 chat with someone I already have one with is reused. */
+    /**
+     * Starts a chat with friends. A 1:1 chat with someone I already have one with is reused. With `circleId`, a group
+     * whose people follow that circle of mine (the one I already have for it is reused).
+     */
     @PostMapping("/v1/chats")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public ChatView create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody NewChat r,
             @RequestParam(value = "voice", required = false) String voice) {
         byte[] me = me(jwt);
+        if (r.circleId() != null) {
+            return circleGroup(me, r.circleId(), r.name(), wantsVoice(voice));
+        }
+        if (r.userIds() == null) {
+            throw ApiException.badRequest("no_members");
+        }
         UUID self = Ids.uuid(me);
         List<UUID> others = new ArrayList<>(new LinkedHashSet<>(r.userIds()));
         others.remove(self);
@@ -281,6 +304,41 @@ public class ChatController {
         return chats(me, wantsVoice(voice), List.of(chat)).get(0);
     }
 
+    private ChatView circleGroup(byte[] me, int circleId, String requestedName, boolean voice) {
+        if (jdbc.queryForList("SELECT 1 FROM circles WHERE owner_id = ? AND id = ?", me, circleId).isEmpty()) {
+            throw ApiException.notFound();
+        }
+        List<byte[]> existing = jdbc.query("""
+                SELECT c.id FROM chats c JOIN chat_members m ON m.chat_id = c.id AND m.user_id = ?
+                WHERE c.circle_owner_id = ? AND c.circle_id = ? LIMIT 1""", (rs, i) -> rs.getBytes(1), me, me, circleId);
+        if (!existing.isEmpty()) {
+            return chats(me, voice, existing).get(0);
+        }
+        List<byte[]> people = CircleGroups.people(jdbc, me, circleId);
+        if (people.isEmpty()) {
+            throw ApiException.badRequest("no_members");
+        }
+        if (people.size() > MAX_MEMBERS - 1) {
+            throw ApiException.badRequest("too_many_members");
+        }
+        String name = requestedName == null || requestedName.isBlank() ? null : requestedName.strip();
+        byte[] chat = Ids.bytes(Ids.newId());
+        jdbc.update("INSERT INTO chats (id, name, created_by, created_at, circle_owner_id, circle_id) VALUES (?, ?, ?, ?, ?, ?)", chat, name, me,
+                now(), me, circleId);
+        jdbc.update("INSERT INTO chat_members (chat_id, user_id, joined_at) VALUES (?, ?, ?)", chat, me, now());
+        for (byte[] p : people) {
+            jdbc.update("INSERT INTO chat_members (chat_id, user_id, joined_at) VALUES (?, ?, ?)", chat, p, now());
+        }
+        return chats(me, voice, List.of(chat)).get(0);
+    }
+
+    /** The circle group's owner, or null when it isn't one. */
+    private byte[] circleOwner(byte[] chat) {
+        List<byte[]> owner = jdbc.query("SELECT circle_owner_id FROM chats WHERE id = ? AND circle_id IS NOT NULL AND circle_owner_id IS NOT NULL",
+                (rs, i) -> rs.getBytes(1), (Object) chat);
+        return owner.isEmpty() ? null : owner.get(0);
+    }
+
     public record AddMembers(@NotNull @Size(min = 1, max = MAX_MEMBERS) List<UUID> userIds) {}
 
     /** Adds my friends to a chat I'm in. They see messages from then on. */
@@ -291,6 +349,9 @@ public class ChatController {
         byte[] me = me(jwt);
         byte[] chat = Ids.bytes(chatId);
         requireMember(chat, me);
+        if (circleOwner(chat) != null) {
+            throw ApiException.badRequest("circle_group"); // its people are the circle's
+        }
         List<UUID> current = members(chat);
         List<UUID> adding = r.userIds().stream().distinct().filter(u -> !current.contains(u)).toList();
         if (current.size() + adding.size() > MAX_MEMBERS) {
@@ -304,16 +365,31 @@ public class ChatController {
         return chats(me, wantsVoice(voice), List.of(chat)).get(0);
     }
 
-    /** Removes someone from a chat (any member may), or leaves it (my own id). An empty chat is deleted. */
+    /**
+     * Removes someone from a chat (any member may), or leaves it (my own id). An empty chat is deleted. In a circle
+     * group only its owner takes people out, and whoever leaves or is taken out stays out; when the owner leaves, it
+     * carries on as an ordinary group.
+     */
     @DeleteMapping("/v1/chats/{chatId}/members/{userId}")
     @Transactional
     public Map<String, String> removeMember(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId,
             @PathVariable("userId") UUID userId) {
         byte[] me = me(jwt);
         byte[] chat = Ids.bytes(chatId);
+        byte[] who = Ids.bytes(userId);
         requireMember(chat, me);
-        if (jdbc.update("DELETE FROM chat_members WHERE chat_id = ? AND user_id = ?", chat, Ids.bytes(userId)) != 1) {
+        byte[] owner = circleOwner(chat);
+        boolean leaving = java.util.Arrays.equals(who, me);
+        if (owner != null && !leaving && !java.util.Arrays.equals(owner, me)) {
+            throw ApiException.badRequest("circle_group");
+        }
+        if (jdbc.update("DELETE FROM chat_members WHERE chat_id = ? AND user_id = ?", chat, who) != 1) {
             throw ApiException.notFound();
+        }
+        if (owner != null && java.util.Arrays.equals(owner, who)) {
+            jdbc.update("UPDATE chats SET circle_owner_id = NULL, circle_id = NULL WHERE id = ?", (Object) chat);
+        } else if (owner != null) {
+            jdbc.update("INSERT IGNORE INTO chat_left (chat_id, user_id) VALUES (?, ?)", chat, who);
         }
         if (members(chat).isEmpty()) {
             MediaSweeper.release(jdbc, "message_id IN (SELECT id FROM chat_messages WHERE chat_id = ?)", (Object) chat);

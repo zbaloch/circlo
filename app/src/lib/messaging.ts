@@ -66,6 +66,10 @@ export type Conversation = {
   hasOlder: boolean;
   /** False once I've left or been removed. */
   active: boolean;
+  /** A circle group (owner 2026-12-02): its people follow its owner's circle; nobody is added by hand. */
+  circleGroup?: boolean;
+  /** Which of my circles it follows: only when it's mine. */
+  circleId?: number | null;
   updatedAtMs: number;
 };
 
@@ -130,6 +134,8 @@ function fromChatRow(row: ChatRow, myId: string, previous?: Conversation): Conve
     loaded: previous?.loaded ?? false,
     hasOlder: previous?.hasOlder ?? false,
     active: true,
+    circleGroup: row.circleGroup ?? false,
+    circleId: row.circleId ?? null,
     updatedAtMs: Date.parse(row.updatedAt),
   };
 }
@@ -219,6 +225,17 @@ export async function loadOlder(account: StoredAccount, groupId: string): Promis
 /** Starts a chat with friends (a 1:1 chat with someone reopens the one we have). Returns its id. */
 export async function startChat(account: StoredAccount, userIds: string[], name?: string): Promise<string> {
   const row = ok(await api.POST('/v1/chats', { params: { query: VOICE }, body: { userIds, ...(name?.trim() ? { name: name.trim() } : {}) } }));
+  put(fromChatRow(row, account.userId, conversations[row.chatId]));
+  notify();
+  return row.chatId;
+}
+
+/**
+ * A group chat with the people in one of my circles (owner 2026-12-02): they join and leave as I change the circle,
+ * and never see its name. Opens the one I already have for that circle. Returns its id.
+ */
+export async function startCircleGroup(account: StoredAccount, circleId: number): Promise<string> {
+  const row = ok(await api.POST('/v1/chats', { params: { query: VOICE }, body: { circleId } }));
   put(fromChatRow(row, account.userId, conversations[row.chatId]));
   notify();
   return row.chatId;

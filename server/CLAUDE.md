@@ -9,6 +9,9 @@
   another user can fetch. The one exception is `social.CircleMates` (owner decision 2026-11-20): people in a circle
   with `members_visible` on see each other on the owner's profile, as one list sorted by name with no circle id,
   name or grouping, minus people with `show_in_circles` off and blocks; they may send each other friend requests.
+  Circle groups (`chats.CircleGroups`, owner 2026-12-02): a group chat whose people are its owner's friends in one of
+  their circles, kept in step whenever circle memberships or friendships change (`setMemberships`, accept, invite
+  link, `People.disconnect`); `circleId` goes to the owner only, `circleGroup` to its people.
   Shelf (`shelf.*`, owner 2026-12-01): my connections (current friends) see my items except those marked
   `only_me`, and an item with a `circle_id` only the people in that circle of mine now (`ShelfItems.IN_CIRCLE`);
   strangers see none; `onlyMe` and `audience` (with the circle id) only go to me. Connections get an item's id and catalogue entry so they

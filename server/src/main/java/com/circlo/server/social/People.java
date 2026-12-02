@@ -101,5 +101,7 @@ public class People {
         ContactLinks.disconnect(jdbc, a, b);
         jdbc.update("DELETE FROM friendships WHERE (user_a = ? AND user_b = ?) OR (user_a = ? AND user_b = ?)", a, b, b, a);
         jdbc.update("DELETE FROM circle_members WHERE (owner_id = ? AND member_id = ?) OR (owner_id = ? AND member_id = ?)", a, b, b, a);
+        // Out of each other's circle groups too.
+        com.circlo.server.chats.CircleGroups.syncPair(jdbc, a, b);
     }
 }
