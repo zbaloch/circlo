@@ -399,7 +399,7 @@ public class ChatController {
 
     /**
      * Records how a call ended as a message from the caller in its chat, with the fixed `text` (calls.CallTexts), like any
-     * message: the callee is told of a missed or declined call ("New message") and it's unread for them; an answered
+     * message: the callee is told of a missed or declined call (a message push) and it's unread for them; an answered
      * call is read for both (and moves the callee's read mark when they had read everything before it). Nothing
      * happens if the caller is no longer in the chat.
      */

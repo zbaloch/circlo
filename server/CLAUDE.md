@@ -47,6 +47,8 @@
   Setup: `docs/ops/coturn.md`. Ringing with the app closed (owner 2026-12-02): `CallRinger` pushes to each phone's call
   token (`devices.call_token_enc`, sealed like push tokens), with the caller's name, user id and the call and chat ids
   (the owner accepted Apple and Google seeing names); never a photo link, email or anything else.
+- Pushes (`notify.Notifier`, owner 2026-12-02): who and what kind of thing ("Ana replied to you", a group's name for a
+  group message), never what anyone wrote, no counts, photos or emails; a tap opens the screen from random ids.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.

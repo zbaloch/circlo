@@ -364,7 +364,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
   /v1/devices/current/push-token:
     put:
-      summary: Register this device's push token (content-free pushes; forgotten on sign-out or revoke)
+      summary: Register this device's push token (pushes name who, never what they wrote; forgotten on sign-out or revoke)
       requestBody:
         required: true
         content:
@@ -2475,7 +2475,7 @@ components:
     CallRecord:
       type: object
       description: >-
-        How a call ended. Missed and declined calls are unread for the callee (and pushed as "New message"); answered
+        How a call ended. Missed and declined calls are unread for the callee (and pushed like any message); answered
         ones are read for both and never counted as unread.
       required: [outcome, seconds, video]
       properties:

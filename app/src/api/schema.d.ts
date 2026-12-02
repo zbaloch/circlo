@@ -970,7 +970,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Register this device's push token (content-free pushes; forgotten on sign-out or revoke) */
+        /** Register this device's push token (pushes name who, never what they wrote; forgotten on sign-out or revoke) */
         put: {
             parameters: {
                 query?: never;
@@ -5632,7 +5632,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description How a call ended. Missed and declined calls are unread for the callee (and pushed as "New message"); answered ones are read for both and never counted as unread. */
+        /** @description How a call ended. Missed and declined calls are unread for the callee (and pushed like any message); answered ones are read for both and never counted as unread. */
         CallRecord: {
             /** @enum {string} */
             outcome: "missed" | "declined" | "answered";

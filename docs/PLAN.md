@@ -321,7 +321,7 @@ store it and isn't configured to. **Nothing is recorded**: no call audio, no tra
   `wrong_media_type`. **The next migration**: `attachments.type` adds `'audio'`, and `preview_key` becomes NULL-able (only audio
   leaves it empty). `AttachmentView.previewKey/previewUrl` are null for audio. Deleting the message releases the
   file (`MediaSweeper`), as for photos. Reports, blocks, the data export and account deletion treat it like a chat
-  photo. The usual content-free "New message" push.
+  photo. The usual message push.
 - **Older apps**: they draw anything that isn't a video as a photo, so the app asks for voice messages with
   `?voice=1` on `GET /v1/chats` and `GET /v1/chats/{id}/messages` (as `?replies=all` does). Without it, a voice
   message comes back with no attachments and the text "Voice message. Update Circlo to play it."
@@ -391,7 +391,7 @@ no SFU).
 - **The record**: every finished call adds a chat message from the caller. Migration: `chat_messages.call_outcome
   ENUM('missed','declined','answered') NULL`, `call_seconds INT NULL`, `call_video BOOLEAN NULL`. Its text is a fixed
   line ("Missed voice call", "Declined video call", "Voice call · 4:12") so older apps and the export read it; message
-  views add `call: {outcome, seconds, video}`. Missed and declined are unread for the callee (the usual "New message"
+  views add `call: {outcome, seconds, video}`. Missed and declined are unread for the callee (the usual message
   push); answered is read for both.
 - **ICE servers**: `[{urls, username, credential}]`, username `<expiry>:<random>`, credential
   base64(HMAC-SHA1(secret, username)), valid 5 hours. Without a secret, `stun:` URLs only.

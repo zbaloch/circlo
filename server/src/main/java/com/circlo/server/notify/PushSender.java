@@ -3,8 +3,8 @@ package com.circlo.server.notify;
 import java.util.Map;
 
 /**
- * Delivers one push to one device. Pushes are content-free: a fixed alert ("New reply") and random ids so the app can
- * open the right screen. Never names, text or counts.
+ * Delivers one push to one device. A push says who and what kind of thing ("Sara replied to you"; owner 2026-12-02) and
+ * carries random ids so the app can open the right screen. Never what anyone wrote, and no counts.
  */
 public interface PushSender {
 

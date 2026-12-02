@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Sends pushes straight to Google (FCM HTTP v1) for Android phones, signed with the Firebase project's service account;
- * no third-party push service in between. Same content-free message as on iPhone.
+ * no third-party push service in between. Same message as on iPhone.
  */
 @Component
 public class FcmSender implements PushService {
