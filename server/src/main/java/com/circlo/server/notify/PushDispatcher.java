@@ -44,4 +44,14 @@ public class PushDispatcher implements PushSender {
         }
         return Result.UNREGISTERED;
     }
+
+    @Override
+    public Result sendCall(String service, String token, CallMessage message) {
+        for (PushService s : services) {
+            if (s.handles(service)) {
+                return s.enabled() ? s.sendCall(service, token, message) : Result.FAILED;
+            }
+        }
+        return Result.UNREGISTERED;
+    }
 }

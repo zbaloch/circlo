@@ -23,6 +23,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 1:1 audio and video calls (owner request 2026-12-01): peer-to-peer WebRTC with the server only passing signals between
@@ -44,6 +46,9 @@ class CallsIT extends IntegrationTest {
 
     @Autowired
     private LiveCalls calls;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     /** The calls' clock stands still unless a test moves it. */
     private Instant now = Instant.now();
@@ -305,8 +310,9 @@ class CallsIT extends IntegrationTest {
         advance(Duration.ofSeconds(30));
         lu.status("POST", "/v1/calls/" + id + "/alive", null);
         max.status("POST", "/v1/calls/" + id + "/alive", null);
-        // Then only Lu's app keeps going.
-        for (int i = 0; i < 4; i++) {
+        // Then only Lu's app keeps going. Max's app may be in the background with its timers held back for a while (owner
+        // 2026-12-02: calls carry on in the background), so the server waits 90 s before calling it gone.
+        for (int i = 0; i < 9; i++) {
             advance(Duration.ofSeconds(10));
             assertThat(lu.status("POST", "/v1/calls/" + id + "/alive", null)).isEqualTo(200);
             calls.sweep();
@@ -436,5 +442,95 @@ class CallsIT extends IntegrationTest {
         String id2 = start(vic, chat, false);
         assertThat(vic.status("POST", "/v1/calls/" + id2 + "/end", null)).isEqualTo(200);
         assertThat(push.await("call-tok-wes", "message", 1)).hasSize(1);
+    }
+
+    // ---------- ringing with the app closed (owner 2026-12-02) ----------
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String IPHONE = "ab".repeat(32);
+    private static final String ANDROID = "fcm-android-call-token-0123456789";
+
+    private static JsonNode payload(TestPush.Sent s) {
+        return JSON.readTree(s.data().get("payload"));
+    }
+
+    @Test
+    void theCalleesPhonesRingWithTheCallersNameEvenWithNotificationsOff() throws Exception {
+        TestUser[] p = friends("ring_ana", "ring_ben");
+        TestUser ana = p[0], ben = p[1];
+        // Ben's iPhone (a PushKit token) and his Android phone; activity notifications are off on both (no push token).
+        assertThat(ben.status("PUT", "/v1/devices/current/call-token", Map.of("token", IPHONE, "service", "apns_voip"))).isEqualTo(200);
+        String android = (String) ben.loginAgain().get("accessToken");
+        assertThat(call("PUT", "/v1/devices/current/call-token", Map.of("token", ANDROID, "service", "fcm"), android).getStatusCode().value())
+                .isEqualTo(200);
+        String chat = chatWith(ana, ben);
+
+        String id = start(ana, chat, true);
+        String name = (String) ((Map<?, ?>) callOf(ben.call("GET", "/v1/calls/current", null)).get("person")).get("name");
+        List<TestPush.Sent> ios = push.await(IPHONE, "call:incomingCall", 1);
+        assertThat(ios).hasSize(1);
+        assertThat(ios.get(0).service()).isEqualTo("apns_voip");
+        JsonNode ring = payload(ios.get(0));
+        assertThat(ring.get("eventId").asString()).isEqualTo(id);
+        assertThat(ring.get("serverCallId").asString()).isEqualTo(id);
+        assertThat(ring.get("hasVideo").asBoolean()).isTrue();
+        assertThat(ring.get("caller").get("id").asString()).isEqualTo(ana.userId.toString());
+        // The caller's name (owner 2026-12-02: "show the name of the user who is calling"), never an email or photo link.
+        assertThat(ring.get("caller").get("displayName").asString()).isEqualTo(name).isNotBlank();
+        assertThat(ring.get("caller").has("email")).isFalse();
+        assertThat(ring.get("caller").has("avatarUrl")).isFalse();
+        assertThat(ring.get("metadata").get("chatId").asString()).isEqualTo(chat);
+        assertThat(push.await(ANDROID, "call:incomingCall", 1)).hasSize(1).allSatisfy(s -> assertThat(s.service()).isEqualTo("fcm"));
+
+        // Answered on the iPhone: the Android phone stops ringing; the iPhone (in the call) isn't told to.
+        assertThat(ben.status("POST", "/v1/calls/" + id + "/answer", null)).isEqualTo(200);
+        List<TestPush.Sent> ended = push.await(ANDROID, "call:callEnded", 1);
+        assertThat(ended).hasSize(1);
+        assertThat(payload(ended.get(0)).get("serverCallId").asString()).isEqualTo(id);
+        assertThat(payload(ended.get(0)).get("reason").asString()).isEqualTo("answeredElsewhere");
+        assertThat(payload(ended.get(0)).get("eventId").asString()).isNotEqualTo(id);
+        assertThat(push.to(IPHONE, "call:callEnded")).isEmpty();
+        assertThat(ana.status("POST", "/v1/calls/" + id + "/end", null)).isEqualTo(200);
+        Thread.sleep(200);
+        assertThat(push.to(ANDROID, "call:callEnded")).hasSize(1);
+
+        // Cancelled by the caller while it rings: every Android phone stops ringing.
+        String cancelled = start(ana, chat, false);
+        assertThat(push.await(ANDROID, "call:incomingCall", 2)).hasSize(2);
+        assertThat(ana.status("POST", "/v1/calls/" + cancelled + "/end", null)).isEqualTo(200);
+        assertThat(payload(push.await(ANDROID, "call:callEnded", 2).get(1)).get("reason").asString()).isEqualTo("remoteEnded");
+
+        // Not answered in 45 s: "unanswered".
+        String missed = start(ana, chat, false);
+        advance(LiveCalls.RING);
+        calls.sweep();
+        assertThat(payload(push.await(ANDROID, "call:callEnded", 3).get(2)).get("reason").asString()).isEqualTo("unanswered");
+        assertThat(payload(push.to(ANDROID, "call:callEnded").get(2)).get("serverCallId").asString()).isEqualTo(missed);
+
+        // Declined on the iPhone: the Android phone hears it was declined elsewhere.
+        String declined = start(ana, chat, false);
+        assertThat(ben.status("POST", "/v1/calls/" + declined + "/decline", null)).isEqualTo(200);
+        assertThat(payload(push.await(ANDROID, "call:callEnded", 4).get(3)).get("reason").asString()).isEqualTo("declinedElsewhere");
+
+        // The caller's own phones never ring, and a dead token is forgotten.
+        assertThat(push.to(IPHONE, "call:incomingCall")).hasSize(4);
+        assertThat(ana.status("PUT", "/v1/devices/current/call-token", Map.of("token", "bad-call-token-0123456789", "service", "fcm"))).isEqualTo(200);
+        String back = start(ben, chat, false);
+        assertThat(push.await("bad-call-token-0123456789", "call:incomingCall", 1)).hasSize(1);
+        assertThat(ben.status("POST", "/v1/calls/" + back + "/end", null)).isEqualTo(200);
+        Thread.sleep(200);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM devices WHERE user_id = ? AND call_token_enc IS NOT NULL", Integer.class,
+                com.circlo.server.web.Ids.bytes(ana.userId))).isZero();
+    }
+
+    @Test
+    void callTokensAreCheckedAndCanBeRemoved() {
+        TestUser u = user("ring_tok");
+        assertThat(u.status("PUT", "/v1/devices/current/call-token", Map.of("token", IPHONE, "service", "apns"))).isEqualTo(400);
+        assertThat(u.status("PUT", "/v1/devices/current/call-token", Map.of("token", "not a token!", "service", "fcm"))).isEqualTo(400);
+        assertThat(u.status("PUT", "/v1/devices/current/call-token", Map.of("token", IPHONE, "service", "apns_voip_sandbox"))).isEqualTo(200);
+        assertThat(u.status("DELETE", "/v1/devices/current/call-token", null)).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM devices WHERE user_id = ? AND call_token_enc IS NOT NULL", Integer.class,
+                com.circlo.server.web.Ids.bytes(u.userId))).isZero();
     }
 }

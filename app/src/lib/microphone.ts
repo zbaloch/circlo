@@ -58,3 +58,11 @@ export const settleMicrophone = (granted = false) => settle('microphone', grante
 export const ensureCamera = () => ensure('camera');
 export const answerCamera = (allow: boolean) => answer('camera', allow);
 export const settleCamera = (granted = false) => settle('camera', granted);
+
+/**
+ * Whether the microphone (or camera) is already allowed, without asking: a call answered on the phone's own call screen
+ * (perhaps locked) can't show Circlo's page.
+ */
+export async function allowedAlready(kind: Kind): Promise<boolean> {
+  return (await SYSTEM[kind].get().catch(() => null))?.granted ?? false;
+}

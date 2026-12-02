@@ -1011,6 +1011,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/devices/current/call-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Register this phone's call token, so calls ring with Circlo closed: a PushKit (VoIP) token on iPhones (apns_voip, or apns_voip_sandbox for development builds), the FCM token on Android. Calls ring with it even when activity notifications are off. The call push carries the caller's name, their user id and the call and chat ids. Forgotten on sign-out or revoke. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        token: string;
+                        /** @enum {string} */
+                        service: "apns_voip" | "apns_voip_sandbox" | "fcm";
+                    };
+                };
+            };
+            responses: {
+                200: components["responses"]["Status"];
+                400: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        /** Stop calls ringing on this phone while Circlo is closed */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Status"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/push/test": {
         parameters: {
             query?: never;
@@ -3484,7 +3533,7 @@ export interface paths {
         put?: never;
         /**
          * My app is still in the call
-         * @description Every 10 s while connected. When one side hasn't sent it for over 40 s the call ends (answered, counted to that side's last one). Calls last at most 4 hours.
+         * @description Every 10 s while connected. When one side hasn't sent it for over 90 s the call ends (answered, counted to that side's last one). Calls last at most 4 hours.
          */
         post: {
             parameters: {

@@ -113,7 +113,9 @@ const config: ExpoConfig = {
         microphonePermission: MICROPHONE,
       },
     ],
-    ['expo-video', { supportsPictureInPicture: false, supportsBackgroundPlayback: false }],
+    // supportsBackgroundPlayback must stay true: with false, this plugin removes iOS's "audio" background mode that
+    // podcasts (expo-audio) and calls (CallKit) need. Videos still stop in the background: no player asks to keep going.
+    ['expo-video', { supportsPictureInPicture: false, supportsBackgroundPlayback: true }],
     // Calls: peer-to-peer WebRTC (lib/rtc), the same permission sentences as everywhere else.
     ['@config-plugins/react-native-webrtc', { cameraPermission: CAMERA, microphonePermission: MICROPHONE }],
     // Podcast episodes in Feeds keep playing with the screen locked, with lock-screen controls (iOS background audio,
@@ -128,6 +130,24 @@ const config: ExpoConfig = {
     ],
     // Background checks for new activity (iOS BGTaskScheduler, Android WorkManager).
     'expo-background-task',
+    // Calls ring with Circlo closed and keep going in the background (owner 2026-12-02; lib/system-calls): CallKit with
+    // VoIP pushes on iPhones (adds the voip and audio background modes), Android's Telecom with its incoming-call screen
+    // from a data message (MANAGE_OWN_CALLS, USE_FULL_SCREEN_INTENT, FOREGROUND_SERVICE_PHONE_CALL). Calls stay out of
+    // the iPhone's Recents, which sync to iCloud. Rings for 45 s, as the server does.
+    [
+      'expo-callkit-telecom',
+      {
+        microphonePermission: MICROPHONE,
+        cameraPermission: CAMERA,
+        incomingCallTimeout: 45,
+        outgoingCallTimeout: 60,
+        fulfillAnswerCallTimeout: 30,
+        includesCallsInRecents: false,
+        supportsVideo: true,
+        iconTemplateIos: './assets/images/notification-icon.png',
+        notificationIconAndroid: './assets/images/notification-icon.png',
+      },
+    ],
     // Release builds shrink code with R8, which removed WorkManager's Room database (created by reflection), so the
     // app crashed at start: "Failed to create an instance of class androidx.work.impl.WorkDatabase". Keep Room's
     // generated databases.

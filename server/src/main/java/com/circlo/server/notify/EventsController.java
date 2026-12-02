@@ -73,6 +73,30 @@ public class EventsController {
         return Map.of("status", "registered");
     }
 
+    public record CallToken(@NotNull @Pattern(regexp = "[A-Za-z0-9_:.-]{1,400}") String token,
+            @NotNull @Pattern(regexp = "apns_voip|apns_voip_sandbox|fcm") String service) {}
+
+    /**
+     * Registers (or replaces) this phone's call token (owner 2026-12-02: calls ring with Circlo closed): a PushKit token on
+     * iPhones, the FCM token on Android. Calls ring with it even when activity notifications are off.
+     */
+    @PutMapping("/v1/devices/current/call-token")
+    public Map<String, String> registerCalls(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CallToken p) {
+        byte[] device = Ids.bytes(TokenService.deviceOf(jwt));
+        if (jdbc.update("UPDATE devices SET call_token_enc = ?, call_service = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
+                tokens.seal(device, p.token()), p.service(), device, Ids.bytes(TokenService.userOf(jwt))) != 1) {
+            throw ApiException.notFound();
+        }
+        return Map.of("status", "registered");
+    }
+
+    @DeleteMapping("/v1/devices/current/call-token")
+    public Map<String, String> unregisterCalls(@AuthenticationPrincipal Jwt jwt) {
+        jdbc.update("UPDATE devices SET call_token_enc = NULL, call_service = NULL WHERE id = ? AND user_id = ?",
+                Ids.bytes(TokenService.deviceOf(jwt)), Ids.bytes(TokenService.userOf(jwt)));
+        return Map.of("status", "unregistered");
+    }
+
     @DeleteMapping("/v1/devices/current/push-token")
     public Map<String, String> unregister(@AuthenticationPrincipal Jwt jwt) {
         jdbc.update("UPDATE devices SET push_token_enc = NULL, push_service = NULL WHERE id = ? AND user_id = ?",

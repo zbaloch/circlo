@@ -13,8 +13,18 @@ export const callAudio = {
   stopRinging(): void {
     InCallManager.stopRingtone();
   },
-  /** A call of mine starts or is answered: voice to the earpiece, video to the loudspeaker; `ringback` while calling. */
-  begin(video: boolean, ringback: boolean): void {
+  /**
+   * A call of mine starts or is answered: voice to the earpiece, video to the loudspeaker; `ringback` while calling.
+   * `onPhone`: the phone's own call (CallKit / Telecom, lib/system-calls) owns the sound and its route, so only the
+   * ringing tone, the proximity sensor (voice calls) and keeping the screen on are done here.
+   */
+  begin(video: boolean, ringback: boolean, onPhone = false): void {
+    if (onPhone) {
+      InCallManager.setKeepScreenOn(true);
+      if (!video) InCallManager.startProximitySensor();
+      if (ringback) InCallManager.startRingback('_DTMF_');
+      return;
+    }
     InCallManager.start({ media: video ? 'video' : 'audio', auto: !video, ...(ringback ? { ringback: '_DTMF_' } : {}) });
     InCallManager.setKeepScreenOn(true);
     InCallManager.setForceSpeakerphoneOn(video);
@@ -26,10 +36,11 @@ export const callAudio = {
   speaker(on: boolean): void {
     InCallManager.setForceSpeakerphoneOn(on);
   },
-  end(): void {
+  end(onPhone = false): void {
     InCallManager.stopRingback();
     InCallManager.setKeepScreenOn(false);
-    InCallManager.stop();
+    if (onPhone) InCallManager.stopProximitySensor();
+    else InCallManager.stop();
   },
   /** Whether this device can switch between earpiece and loudspeaker. */
   hasSpeakerChoice: true,

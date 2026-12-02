@@ -8,6 +8,12 @@ export function pushServiceFor(os: string, extra: { pushService?: string } | und
   return extra?.pushService === 'apns_sandbox' ? 'apns_sandbox' : 'apns';
 }
 
+/** Pure: which service this phone's call token belongs to (owner 2026-12-02: calls ring with Circlo closed). */
+export function callServiceFor(type: 'APNS_VOIP' | 'FCM', extra: { pushService?: string } | undefined): 'apns_voip' | 'apns_voip_sandbox' | 'fcm' {
+  if (type === 'FCM') return 'fcm';
+  return extra?.pushService === 'apns_sandbox' ? 'apns_voip_sandbox' : 'apns_voip';
+}
+
 /**
  * Pure: where tapping a notification goes. Pushes carry a type and random ids (owner 2026-11-18): a reply opens the
  * thread at that reply, a message its chat, a request the friend requests, a Rolodex reminder

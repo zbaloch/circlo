@@ -10,4 +10,7 @@ public interface PushService {
     boolean enabled();
 
     PushSender.Result send(String service, String token, PushSender.Message message);
+
+    /** A call push (see {@link PushSender#sendCall}). */
+    PushSender.Result sendCall(String service, String token, PushSender.CallMessage message);
 }

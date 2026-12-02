@@ -8,9 +8,10 @@ import type { components } from '@/api/schema';
 import { claimAudio, releaseAudio } from './audio-focus';
 import { callAudio } from './call-audio';
 import { onLiveChange } from './live';
-import { ensureCamera, ensureMicrophone } from './microphone';
+import { allowedAlready, ensureCamera, ensureMicrophone } from './microphone';
 import { getMedia, newPeer, newStream } from './rtc';
 import type { CandidateInit, Facing, IceServer, Peer, SessionInit, Sender, Stream, Track } from './rtc-types';
+import { type SystemCallEnd, systemCalls } from './system-calls';
 
 /**
  * Calls (PLAN.md "Calls", owner 2026-12-01): one-to-one voice and video, peer-to-peer WebRTC. The Circlo server only
@@ -19,6 +20,10 @@ import type { CandidateInit, Facing, IceServer, Peer, SessionInit, Sender, Strea
  *
  * Every device of the person being called rings; the call goes on on the device that answers (the others stop ringing).
  * Only the device that started or answered a call takes part in it (`mine`).
+ *
+ * On phones with the native module, every call is also a call to the phone (lib/system-calls, owner 2026-12-02): it
+ * rings on the phone's own screen (with Circlo closed too, from the server's call push), keeps going in the background,
+ * and the phone's buttons answer, decline, mute and hang up. `onPhone` says the phone knows this call.
  */
 type ServerCall = components['schemas']['Call'];
 type CallAnswer = components['schemas']['CallResponse'];
@@ -48,6 +53,8 @@ export type CallState = {
   /** My camera's picture (video only), and what they send. */
   localVideo: Stream | null;
   remote: Stream | null;
+  /** The phone's own call screen has this call (it rings there, not over the app). */
+  onPhone: boolean;
 };
 
 const IDLE: CallState = {
@@ -65,6 +72,7 @@ const IDLE: CallState = {
   ended: null,
   localVideo: null,
   remote: null,
+  onPhone: false,
 };
 
 let state: CallState = IDLE;
@@ -146,6 +154,17 @@ async function setUp(iceServers: IceServer[], camera: boolean, offering: boolean
   emit({ cameraOn: !!videoTrack, localVideo: videoTrack ? streamOf(videoTrack) : null, speaker: !!videoTrack });
 }
 
+/** Loudspeaker or earpiece: the phone routes a call it knows; otherwise Circlo does. */
+function route(speaker: boolean) {
+  if (state.onPhone) systemCalls.speaker(speaker);
+  else callAudio.speaker(speaker);
+}
+
+/** Why a call ended, in the phone's words. */
+function phoneReason(reason: CallEnd): SystemCallEnd {
+  return reason === 'unanswered' ? 'unanswered' : reason === 'failed' ? 'failed' : 'remoteEnded';
+}
+
 function streamOf(track: Track): Stream {
   const s = newStream();
   s.addTrack(track);
@@ -218,6 +237,7 @@ function onConnection(c: string) {
     dropTimer = null;
     if (state.phase !== 'connected') {
       callAudio.connected();
+      if (state.callId && state.onPhone) systemCalls.connected(state.callId);
       emit({ phase: 'connected', connectedAt: state.connectedAt ?? Date.now() });
       startHeartbeat();
     }
@@ -257,9 +277,16 @@ function stopPolling() {
   poll = null;
 }
 
-/** The call is over here: everything let go; the last line stays a moment, then the screen goes. */
-function finish(reason: CallEnd, tellThem: boolean) {
+/**
+ * The call is over here: everything let go; the last line stays a moment, then the screen goes. `byPhone`: ended on the
+ * phone's own screen, which needn't be told.
+ */
+function finish(reason: CallEnd, tellThem: boolean, byPhone = false) {
   const callId = state.callId;
+  if (callId && state.onPhone && !byPhone) {
+    if (tellThem && mine) systemCalls.hangUp(callId);
+    else systemCalls.ended(callId, phoneReason(reason));
+  }
   if (tellThem && callId && mine) {
     void send('bye', reason === 'failed' ? 'failed' : 'ended');
     void api.POST('/v1/calls/{callId}/end', { params: { path: { callId } } }).catch(() => undefined);
@@ -279,16 +306,17 @@ function finish(reason: CallEnd, tellThem: boolean) {
   early = [];
   seq = 0;
   const wasMine = mine;
+  const onPhone = state.onPhone;
   mine = false;
   callAudio.stopRinging();
-  if (wasMine) callAudio.end();
+  if (wasMine) callAudio.end(onPhone);
   releaseAudio(FOCUS);
   if (callId) dismissed.add(callId);
   if (!wasMine) {
     emit(IDLE);
     return;
   }
-  emit({ phase: 'ended', ended: reason, localVideo: null, remote: null, cameraOn: false });
+  emit({ phase: 'ended', ended: reason, localVideo: null, remote: null, cameraOn: false, onPhone: false });
   setTimeout(() => {
     if (state.phase === 'ended' && state.callId === callId) emit(IDLE);
   }, 2_500);
@@ -317,9 +345,15 @@ export async function startCall(chatId: string, person: CallPerson, video: boole
   mine = true;
   seq = 0;
   claimAudio(FOCUS, () => {});
-  emit({ ...IDLE, phase: 'outgoing', callId: started.call.callId, chatId, person, video });
+  const callId = started.call.callId;
+  emit({ ...IDLE, phase: 'outgoing', callId, chatId, person, video });
   router.push('/call');
-  callAudio.begin(video, true);
+  if (systemCalls.available) {
+    await systemCalls.outgoing(callId, { userId: person.userId, name: person.name }, video);
+    if (state.callId === callId) emit({ onPhone: systemCalls.has(callId) });
+  }
+  callAudio.begin(video, true, state.onPhone);
+  if (state.onPhone) systemCalls.speaker(video);
   try {
     await setUp(started.iceServers, camera, true);
     if (!peer) return null;
@@ -334,28 +368,33 @@ export async function startCall(chatId: string, person: CallPerson, video: boole
   return null;
 }
 
-/** Answers the call ringing here (with the camera, for a video call, unless `camera` is false). */
-export async function answerCall(camera = true): Promise<StartProblem> {
+/**
+ * Answers the call ringing here (with the camera, for a video call, unless `camera` is false). `fromPhone`: answered on
+ * the phone's own screen (perhaps locked), where Circlo's permission pages can't show: only what's already allowed.
+ */
+export async function answerCall(camera = true, fromPhone = false): Promise<StartProblem> {
   const callId = state.callId;
   if (state.phase !== 'incoming' || !callId) return null;
   callAudio.stopRinging();
   if (ringTimer) clearTimeout(ringTimer);
-  const mic = await ensureMicrophone();
+  const mic = fromPhone ? ((await allowedAlready('microphone')) ? 'granted' : 'denied') : await ensureMicrophone();
   if (mic !== 'granted') {
-    declineCall();
+    if (fromPhone) systemCalls.failedToAnswer(callId);
+    declineCall(fromPhone);
     return mic === 'blocked' ? 'Turn on the microphone for Circlo in Settings to answer calls.' : null;
   }
-  const withCamera = state.video && camera ? (await ensureCamera()) === 'granted' : false;
+  const withCamera = state.video && camera ? (fromPhone ? await allowedAlready('camera') : (await ensureCamera()) === 'granted') : false;
   const res = await api.POST('/v1/calls/{callId}/answer', { params: { path: { callId } } }).catch(() => null);
   if (!res?.data) {
-    finish('ended', false);
+    if (fromPhone) systemCalls.failedToAnswer(callId);
+    finish('ended', false, fromPhone);
     return 'The call has ended.';
   }
   mine = true;
   claimAudio(FOCUS, () => {});
   emit({ phase: 'connecting' });
   router.push('/call');
-  callAudio.begin(state.video, false);
+  callAudio.begin(state.video, false, state.onPhone);
   try {
     await setUp(res.data.iceServers, withCamera, false);
     await pull();
@@ -368,12 +407,13 @@ export async function answerCall(camera = true): Promise<StartProblem> {
   return null;
 }
 
-/** Declines the call ringing here (on every device of mine; the caller sees "Declined"). */
-export function declineCall(): void {
+/** Declines the call ringing here (on every device of mine; the caller sees "Declined"). `byPhone`: on the phone's screen. */
+export function declineCall(byPhone = false): void {
   const callId = state.callId;
   if (state.phase !== 'incoming' || !callId) return;
   dismissed.add(callId);
   callAudio.stopRinging();
+  if (state.onPhone && !byPhone) systemCalls.hangUp(callId);
   void api.POST('/v1/calls/{callId}/signals', { params: { path: { callId } }, body: { type: 'bye', data: 'declined' } }).catch(() => undefined);
   void api.POST('/v1/calls/{callId}/decline', { params: { path: { callId } } }).catch(() => undefined);
   emit(IDLE);
@@ -390,11 +430,18 @@ export function toggleMute(): void {
   const muted = !state.muted;
   audioTrack.enabled = !muted;
   emit({ muted });
+  if (state.callId && state.onPhone) systemCalls.mute(state.callId, muted);
+}
+
+/** The phone's own mute button. */
+function mutedOnPhone(muted: boolean) {
+  if (audioTrack) audioTrack.enabled = !muted;
+  emit({ muted });
 }
 
 export function toggleSpeaker(): void {
   const speaker = !state.speaker;
-  callAudio.speaker(speaker);
+  route(speaker);
   emit({ speaker });
 }
 
@@ -407,6 +454,7 @@ export async function toggleCamera(): Promise<StartProblem> {
     videoTrack = null;
     emit({ cameraOn: false, localVideo: null });
     void send('camera', 'off');
+    if (state.callId && state.onPhone) systemCalls.video(state.callId, false);
     return null;
   }
   const allowed = await ensureCamera();
@@ -417,9 +465,10 @@ export async function toggleCamera(): Promise<StartProblem> {
     await videoSender.replaceTrack(track);
     videoTrack = track;
     // Video goes to the loudspeaker, as on any video call.
-    callAudio.speaker(true);
+    route(true);
     emit({ cameraOn: true, localVideo: streamOf(track), speaker: true });
     void send('camera', 'on');
+    if (state.callId && state.onPhone) systemCalls.video(state.callId, true);
   } catch {
     return 'Couldn’t turn on the camera.';
   }
@@ -459,7 +508,7 @@ export async function refresh(): Promise<void> {
       finish('ended', false);
     }
     if (current && current.direction === 'in' && current.state === 'ringing' && !dismissed.has(current.callId) && !inCall() && state.phase !== 'incoming') {
-      ringFor(current);
+      await ringFor(current);
     }
     return;
   }
@@ -467,6 +516,7 @@ export async function refresh(): Promise<void> {
     // Answered on another of my devices.
     callAudio.stopRinging();
     dismissed.add(current.callId);
+    if (state.onPhone) systemCalls.ended(current.callId, 'answeredElsewhere');
     emit(IDLE);
     return;
   }
@@ -476,13 +526,36 @@ export async function refresh(): Promise<void> {
   }
 }
 
-function ringFor(c: ServerCall) {
-  emit({ ...IDLE, phase: 'incoming', callId: c.callId, chatId: c.chatId, person: personOf(c), video: c.video });
-  callAudio.ring();
+async function ringFor(c: ServerCall) {
+  const person = personOf(c);
+  emit({ ...IDLE, phase: 'incoming', callId: c.callId, chatId: c.chatId, person, video: c.video });
+  // The phone's own screen rings when it can (it may already, from the push); otherwise Circlo's, over the app.
+  const onPhone = systemCalls.available && (await systemCalls.incoming({ callId: c.callId, chatId: c.chatId, person, video: c.video, since: c.since }));
+  if (state.phase !== 'incoming' || state.callId !== c.callId) return;
+  if (onPhone) emit({ onPhone: true });
+  else callAudio.ring();
   // The server gives up after 45 s; so does the ringing here, in case the line goes quiet.
   ringTimer = setTimeout(() => {
-    if (state.phase === 'incoming' && state.callId === c.callId) finish('ended', false);
+    if (state.phase === 'incoming' && state.callId === c.callId) finish('unanswered', false);
   }, 50_000);
+}
+
+/** Answered on the phone's own screen; with Circlo closed, the app learns of the call first. */
+async function answeredOnPhone(callId: string) {
+  if (state.callId !== callId || state.phase !== 'incoming') await refresh();
+  if (state.callId === callId && state.phase === 'incoming') {
+    await answerCall(true, true);
+    return;
+  }
+  // Gone already (they gave up, or another device of mine answered).
+  if (!(state.callId === callId && inCall())) systemCalls.failedToAnswer(callId);
+}
+
+/** Declined or hung up on the phone's own screen. */
+function endedOnPhone(callId: string) {
+  if (state.callId !== callId) return;
+  if (state.phase === 'incoming') declineCall(true);
+  else if (inCall()) finish('ended', true, true);
 }
 
 /**
@@ -490,15 +563,31 @@ function ringFor(c: ServerCall) {
  * 10 s as a fallback. Returns the stop.
  */
 export function watchCalls(): () => void {
+  // In the background too while a call goes on or rings on the phone's screen (so it stops when they give up).
   const tick = () => {
-    if (AppState.currentState === 'active' || inCall()) void refresh();
+    if (AppState.currentState === 'active' || inCall() || state.phase === 'incoming') void refresh();
   };
   tick();
   const off = onLiveChange(tick);
   const timer = setInterval(tick, 10_000);
-  const sub = AppState.addEventListener('change', (s) => s === 'active' && tick());
+  const sub = AppState.addEventListener('change', (s) => {
+    if (s === 'active') tick();
+    // Going to the background mid-call: tell the server at once that this side is still here.
+    else if (inCall() && state.callId && mine && state.phase === 'connected') {
+      void api.POST('/v1/calls/{callId}/alive', { params: { path: { callId: state.callId } } }).catch(() => undefined);
+    }
+  });
+  const offPhone = systemCalls.listen({
+    reported: () => void refresh(),
+    answered: (callId) => void answeredOnPhone(callId),
+    ended: endedOnPhone,
+    muted: (callId, muted) => {
+      if (state.callId === callId && inCall()) mutedOnPhone(muted);
+    },
+  });
   return () => {
     off();
+    offPhone();
     clearInterval(timer);
     sub.remove();
   };
@@ -506,6 +595,7 @@ export function watchCalls(): () => void {
 
 /** Signing out: any call ends. */
 export function stopCalls(): void {
+  systemCalls.forgetToken();
   if (inCall()) finish('ended', true);
   else if (state.phase === 'incoming') callAudio.stopRinging();
   emit(IDLE);

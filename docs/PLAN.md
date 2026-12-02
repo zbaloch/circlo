@@ -363,8 +363,9 @@ there is), encrypted in transit (DTLS-SRTP). The VPS only helps the two find eac
 
 **Stages.** 1) Audio and video calls that ring while Circlo is open on the phone or in a browser (this PR). 2)
 Ringing when Circlo is closed or the phone is locked: iOS CallKit with VoIP pushes, Android's own incoming-call
-screen (Jetpack Core-Telecom), through `expo-callkit-telecom`; needs the Apple and Play Console declarations. 3) Group
-calls (an SFU) later.
+screen (Jetpack Core-Telecom), through `expo-callkit-telecom`; needs the Apple and Play Console declarations (built
+2026-12-02, v1.3: see "Calls, stage 2" in PROGRESS.md). 3) Group calls: peer-to-peer, up to 6 (owner 2026-12-02, v1.3;
+no SFU).
 
 #### Server (`calls` package)
 
@@ -386,7 +387,7 @@ calls (an SFU) later.
   per call) queues it for the other person and wakes their app; `GET /v1/calls/{id}/signals?after=n` → `{signals:
   [{seq, type, data}]}`, what the other person sent. Participants only. Never logged or stored.
 - **Ends by itself**: unanswered after 45 s → missed. While connected each app posts `POST /v1/calls/{id}/alive`
-  every 10 s; nothing from one side for 40 s → ended. At most 4 hours.
+  every 10 s; nothing from one side for 90 s → ended (40 s until 2026-12-02). At most 4 hours.
 - **The record**: every finished call adds a chat message from the caller. Migration: `chat_messages.call_outcome
   ENUM('missed','declined','answered') NULL`, `call_seconds INT NULL`, `call_video BOOLEAN NULL`. Its text is a fixed
   line ("Missed voice call", "Declined video call", "Voice call · 4:12") so older apps and the export read it; message

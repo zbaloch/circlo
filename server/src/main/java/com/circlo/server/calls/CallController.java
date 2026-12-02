@@ -117,18 +117,18 @@ public class CallController {
         if (people.blockedEitherWay(Ids.bytes(me), Ids.bytes(s.other()))) {
             throw ApiException.notFound();
         }
-        return response(calls.answer(id, me));
+        return response(calls.answer(id, me, TokenService.deviceOf(jwt)));
     }
 
     @PostMapping("/v1/calls/{id}/decline")
     public Map<String, String> decline(@AuthenticationPrincipal Jwt jwt, @PathVariable("id") UUID id) {
-        calls.decline(id, me(jwt));
+        calls.decline(id, me(jwt), TokenService.deviceOf(jwt));
         return Map.of("status", "declined");
     }
 
     @PostMapping("/v1/calls/{id}/end")
     public Map<String, String> end(@AuthenticationPrincipal Jwt jwt, @PathVariable("id") UUID id) {
-        calls.end(id, me(jwt));
+        calls.end(id, me(jwt), TokenService.deviceOf(jwt));
         return Map.of("status", "ended");
     }
 

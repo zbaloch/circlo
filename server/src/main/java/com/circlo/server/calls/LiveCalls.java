@@ -33,8 +33,12 @@ public class LiveCalls {
 
     /** Unanswered for this long: missed. */
     public static final Duration RING = Duration.ofSeconds(45);
-    /** Connected, and nothing from one side (POST alive) for longer than this: ended. */
-    public static final Duration SILENCE = Duration.ofSeconds(40);
+    /**
+     * Connected, and nothing from one side (POST alive) for longer than this: ended. Generous because a phone in the
+     * background may hold the app's timers back for a while; a phone that's really gone is noticed sooner by the other
+     * phone, whose connection drops.
+     */
+    public static final Duration SILENCE = Duration.ofSeconds(90);
     /** The longest a call lasts. */
     public static final Duration LONGEST = Duration.ofHours(4);
     public static final int MAX_SIGNALS = 500;
@@ -92,14 +96,16 @@ public class LiveCalls {
     private final ChatController chats;
     private final Signals signals;
     private final CallsProperties props;
+    private final CallRinger ringer;
     private final Map<UUID, Call> calls = new HashMap<>();
     private final Map<UUID, Call> byPerson = new HashMap<>();
     private volatile Clock clock = Clock.systemUTC();
 
-    public LiveCalls(ChatController chats, Signals signals, CallsProperties props) {
+    public LiveCalls(ChatController chats, Signals signals, CallsProperties props, CallRinger ringer) {
         this.chats = chats;
         this.signals = signals;
         this.props = props;
+        this.ringer = ringer;
     }
 
     /** For tests: the clock every timer runs on. */
@@ -117,6 +123,7 @@ public class LiveCalls {
      */
     public Snapshot start(UUID chatId, UUID caller, UUID callee, boolean video) {
         Snapshot view;
+        Call started = null;
         synchronized (this) {
             if (byPerson.containsKey(caller)) {
                 throw ApiException.conflict("in_call");
@@ -129,6 +136,7 @@ public class LiveCalls {
                 byPerson.put(caller, c);
                 byPerson.put(callee, c);
                 view = c.view(caller);
+                started = c;
             }
         }
         if (view == null) {
@@ -136,6 +144,7 @@ public class LiveCalls {
             throw ApiException.conflict("busy");
         }
         wake(caller, callee);
+        ringer.ring(started.id, chatId, caller, callee, video, started.startedAt);
         return view;
     }
 
@@ -158,8 +167,8 @@ public class LiveCalls {
         return c;
     }
 
-    /** The callee answers while it rings; otherwise 409 `not_ringing`. */
-    public Snapshot answer(UUID callId, UUID me) {
+    /** The callee answers on `device` while it rings (their other phones stop); otherwise 409 `not_ringing`. */
+    public Snapshot answer(UUID callId, UUID me, UUID device) {
         Call c;
         Snapshot view;
         synchronized (this) {
@@ -175,11 +184,12 @@ public class LiveCalls {
             view = c.view(me);
         }
         wake(c.caller, c.callee);
+        ringer.stopRinging(c.id, c.callee, CallRinger.Stop.ANSWERED_ELSEWHERE, device);
         return view;
     }
 
-    /** The callee declines while it rings; otherwise 409 `not_ringing`. */
-    public void decline(UUID callId, UUID me) {
+    /** The callee declines on `device` while it rings; otherwise 409 `not_ringing`. */
+    public void decline(UUID callId, UUID me, UUID device) {
         Call c;
         synchronized (this) {
             c = mine(callId, me);
@@ -188,17 +198,23 @@ public class LiveCalls {
             }
             remove(c);
         }
+        ringer.stopRinging(c.id, c.callee, CallRinger.Stop.DECLINED_ELSEWHERE, device);
         finish(new Finished(c.chatId, c.caller, c.callee, c.video, "declined", 0));
     }
 
     /** Either side hangs up: answered once connected; while it rings, the caller cancels (missed) or the callee declines. */
-    public void end(UUID callId, UUID me) {
+    public void end(UUID callId, UUID me, UUID device) {
         Finished f;
+        Call c;
         synchronized (this) {
-            Call c = mine(callId, me);
+            c = mine(callId, me);
             remove(c);
             String outcome = c.connected ? "answered" : c.caller.equals(me) ? "missed" : "declined";
             f = new Finished(c.chatId, c.caller, c.callee, c.video, outcome, c.connected ? c.seconds(now()) : 0);
+        }
+        if (!c.connected) {
+            boolean cancelled = c.caller.equals(me);
+            ringer.stopRinging(c.id, c.callee, cancelled ? CallRinger.Stop.CANCELLED : CallRinger.Stop.DECLINED_ELSEWHERE, cancelled ? null : device);
         }
         finish(f);
     }
@@ -250,11 +266,12 @@ public class LiveCalls {
     }
 
     /**
-     * Ends calls whose time is up: ringing for 45 s (missed), connected with nothing from one side for over 40 s
+     * Ends calls whose time is up: ringing for 45 s (missed), connected with nothing from one side for over 90 s
      * (answered, counted to that side's last sign of life), or connected for 4 hours.
      */
     public void sweep() {
         List<Finished> done = new ArrayList<>();
+        List<Call> unanswered = new ArrayList<>();
         synchronized (this) {
             Instant now = now();
             for (Iterator<Call> it = calls.values().iterator(); it.hasNext();) {
@@ -263,6 +280,7 @@ public class LiveCalls {
                 if (!c.connected) {
                     if (Duration.between(c.startedAt, now).compareTo(RING) >= 0) {
                         f = new Finished(c.chatId, c.caller, c.callee, c.video, "missed", 0);
+                        unanswered.add(c);
                     }
                 } else {
                     Instant lastSign = c.callerAlive.isBefore(c.calleeAlive) ? c.callerAlive : c.calleeAlive;
@@ -280,6 +298,7 @@ public class LiveCalls {
                 }
             }
         }
+        unanswered.forEach(c -> ringer.stopRinging(c.id, c.callee, CallRinger.Stop.UNANSWERED, null));
         done.forEach(this::finish);
     }
 

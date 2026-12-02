@@ -22,7 +22,8 @@ export function CallLayer() {
   const call = useCall();
   const pathname = usePathname();
   if (!CALLS_ENABLED || !signedIn) return null;
-  if (call.phase === 'incoming') return <IncomingCall />;
+  // The phone's own screen rings for it (lib/system-calls); Circlo's is for the web app and phones without it.
+  if (call.phase === 'incoming') return call.onPhone ? null : <IncomingCall />;
   if (inCall(call) && pathname !== '/call') return <CallBar />;
   return null;
 }
@@ -50,7 +51,7 @@ function IncomingCall() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Decline"
-                  onPress={declineCall}
+                  onPress={() => declineCall()}
                   className="h-16 w-16 items-center justify-center rounded-full bg-danger-fill active:opacity-80">
                   <Icon name="call-end" size={28} color="#FFFFFF" />
                 </Pressable>

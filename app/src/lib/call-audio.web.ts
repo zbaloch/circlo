@@ -50,14 +50,14 @@ export const callAudio = {
   stopRinging(): void {
     stop();
   },
-  begin(_video: boolean, ringback: boolean): void {
+  begin(_video: boolean, ringback: boolean, _onPhone = false): void {
     if (ringback) repeat(() => beep([440, 480], 1500), 4500);
   },
   connected(): void {
     stop();
   },
   speaker(_on: boolean): void {},
-  end(): void {
+  end(_onPhone = false): void {
     stop();
   },
   hasSpeakerChoice: false,

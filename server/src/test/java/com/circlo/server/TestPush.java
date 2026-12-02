@@ -32,6 +32,14 @@ public class TestPush {
                 }
                 return token.startsWith("bad") ? Result.UNREGISTERED : Result.SENT;
             }
+
+            @Override
+            public Result sendCall(String service, String token, PushSender.CallMessage m) {
+                synchronized (sent) {
+                    sent.add(new Sent(service, token, m.messageType(), Map.of("type", "call:" + m.messageType(), "payload", m.payload())));
+                }
+                return token.startsWith("bad") ? Result.UNREGISTERED : Result.SENT;
+            }
         };
     }
 
@@ -41,7 +49,7 @@ public class TestPush {
         }
     }
 
-    /** Pushes of this type ("digest", "message", "reply", "request", "friend", "security", "test") to this token. */
+    /** Pushes of this type ("digest", "message", "reply", "request", "friend", "security", "test", "call:incomingCall", "call:callEnded") to this token. */
     public List<Sent> to(String token, String type) {
         return to(token).stream().filter(s -> type.equals(s.data().get("type"))).toList();
     }

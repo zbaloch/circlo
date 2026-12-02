@@ -44,7 +44,9 @@
   sees audio or video. TURN credentials are coturn REST ones (`IceServers`: expiring random username, HMAC-SHA1),
   never a user id. Nothing about a call is logged or stored except the chat message that records how it ended
   (`ChatController.recordCall`, `chat_messages.call_*`). Only the two people in a call see it; anyone else gets 404.
-  Setup: `docs/ops/coturn.md`.
+  Setup: `docs/ops/coturn.md`. Ringing with the app closed (owner 2026-12-02): `CallRinger` pushes to each phone's call
+  token (`devices.call_token_enc`, sealed like push tokens), with the caller's name, user id and the call and chat ids
+  (the owner accepted Apple and Google seeing names); never a photo link, email or anything else.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.

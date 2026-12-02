@@ -63,8 +63,11 @@ public class ApnsSender implements PushService {
 
     @Override
     public boolean handles(String service) {
-        return "apns".equals(service) || "apns_sandbox".equals(service);
+        return "apns".equals(service) || "apns_sandbox".equals(service) || "apns_voip".equals(service) || "apns_voip_sandbox".equals(service);
     }
+
+    /** How long Apple holds a call push for a phone that's offline: past that, the call has stopped ringing. */
+    static final Duration CALL_TTL = Duration.ofSeconds(45);
 
     @Override
     public boolean enabled() {
@@ -127,15 +130,37 @@ public class ApnsSender implements PushService {
         if (!enabled() || !TOKEN.matcher(token).matches()) {
             return PushSender.Result.UNREGISTERED;
         }
-        String host = "apns_sandbox".equals(service) ? "api.sandbox.push.apple.com" : "api.push.apple.com";
-        HttpRequest req = HttpRequest.newBuilder(URI.create("https://" + host + "/3/device/" + token))
+        return post(service.endsWith("sandbox"), token, props.topic(), "alert", null, payload(m));
+    }
+
+    /**
+     * A VoIP push (PushKit) for a call: `{"incomingCall": {...}}` on the app's `.voip` topic, held by Apple only while it
+     * could still ring. iPhones only get incomingCall this way (iOS requires every VoIP push to show a call).
+     */
+    @Override
+    public PushSender.Result sendCall(String service, String token, PushSender.CallMessage m) {
+        if (!enabled() || !TOKEN.matcher(token).matches()) {
+            return PushSender.Result.UNREGISTERED;
+        }
+        if (!"incomingCall".equals(m.messageType())) {
+            return PushSender.Result.FAILED;
+        }
+        String expires = String.valueOf(Instant.now().plus(CALL_TTL).getEpochSecond());
+        return post(service.endsWith("sandbox"), token, props.topic() + ".voip", "voip", expires, "{\"incomingCall\":" + m.payload() + "}");
+    }
+
+    private PushSender.Result post(boolean sandbox, String token, String topic, String type, String expires, String body) {
+        String host = sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com";
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("https://" + host + "/3/device/" + token))
                 .timeout(Duration.ofSeconds(15))
                 .header("authorization", "bearer " + jwt())
-                .header("apns-topic", props.topic())
-                .header("apns-push-type", "alert")
-                .header("apns-priority", "10")
-                .POST(HttpRequest.BodyPublishers.ofString(payload(m)))
-                .build();
+                .header("apns-topic", topic)
+                .header("apns-push-type", type)
+                .header("apns-priority", "10");
+        if (expires != null) {
+            b.header("apns-expiration", expires);
+        }
+        HttpRequest req = b.POST(HttpRequest.BodyPublishers.ofString(body)).build();
         try {
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() == 200) {
@@ -147,7 +172,7 @@ public class ApnsSender implements PushService {
             // Only the status and Apple's reason: never the token.
             Matcher reason = REASON.matcher(res.body());
             String why = reason.find() ? reason.group(1) : "";
-            log.warn("APNs push failed: HTTP {} {}{}", res.statusCode(), why, "InvalidProviderToken".equals(why)
+            log.warn("APNs {} push failed: HTTP {} {}{}", type, res.statusCode(), why, "InvalidProviderToken".equals(why)
                     ? " (Apple refused the key: CIRCLO_APNS_KEY, CIRCLO_APNS_KEY_ID and CIRCLO_APNS_TEAM_ID must be the same key's)" : "");
             return PushSender.Result.FAILED;
         } catch (IOException e) {

@@ -74,6 +74,19 @@ class FcmSenderTest {
         assertThat((Map<String, Object>) android.get("notification")).containsEntry("channel_id", "activity");
     }
 
+    /** A call is a data-only message: Android's own incoming-call screen comes from the app, never a notification. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void callsAreHighPriorityDataMessagesThatExpireWhenTheyWouldStopRinging() throws Exception {
+        String payload = "{\"eventId\":\"e\",\"serverCallId\":\"c\",\"caller\":{\"id\":\"u\",\"displayName\":\"Sara \\\"S\\\"\"}}";
+        String json = FcmSender.callPayload("tok", new PushSender.CallMessage("incomingCall", payload));
+        Map<String, Object> message = (Map<String, Object>) JSONObjectUtils.parse(json).get("message");
+        assertThat(message).doesNotContainKey("notification");
+        Map<String, Object> data = (Map<String, Object>) message.get("data");
+        assertThat(data).containsEntry("messageType", "incomingCall").containsEntry("incomingCall", payload);
+        assertThat((Map<String, Object>) message.get("android")).containsEntry("priority", "high").containsEntry("ttl", "45s");
+    }
+
     @Test
     void dispatcherPicksTheProviderForEachDevice() {
         FcmSender fcmOff = new FcmSender(new FcmProperties(null));
@@ -84,6 +97,9 @@ class FcmSenderTest {
         assertThat(d.send("fcm", "x".repeat(30), new PushSender.Message("x", Map.of()))).isEqualTo(PushSender.Result.FAILED);
         assertThat(d.send("pigeon", "x", new PushSender.Message("x", Map.of()))).isEqualTo(PushSender.Result.UNREGISTERED);
         assertThat(apnsOff.handles("apns_sandbox")).isTrue();
+        assertThat(apnsOff.handles("apns_voip")).isTrue();
+        assertThat(apnsOff.handles("apns_voip_sandbox")).isTrue();
+        assertThat(d.sendCall("apns_voip", "ab".repeat(32), new PushSender.CallMessage("incomingCall", "{}"))).isEqualTo(PushSender.Result.FAILED);
         assertThat(fcmOff.handles("fcm")).isTrue();
         assertThat(FcmSender.TOKEN.matcher("dGVzdA:APA91b" + "x".repeat(140)).matches()).isTrue();
     }

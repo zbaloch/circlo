@@ -140,7 +140,7 @@ public class TokenService {
         byte[] kept = keep == null ? new byte[16] : Ids.bytes(keep);
         jdbc.update("UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND device_id <> ? AND revoked_at IS NULL",
                 now, Ids.bytes(userId), kept);
-        jdbc.update("UPDATE devices SET revoked_at = ?, check_token_hash = NULL, push_token_enc = NULL, push_service = NULL WHERE user_id = ? AND id <> ? AND revoked_at IS NULL",
+        jdbc.update("UPDATE devices SET revoked_at = ?, check_token_hash = NULL, push_token_enc = NULL, push_service = NULL, call_token_enc = NULL, call_service = NULL WHERE user_id = ? AND id <> ? AND revoked_at IS NULL",
                 now, Ids.bytes(userId), kept);
     }
 
@@ -148,7 +148,7 @@ public class TokenService {
     @Transactional
     public boolean revokeDevice(UUID userId, UUID deviceId) {
         Timestamp now = Timestamp.from(clock.instant());
-        int n = jdbc.update("UPDATE devices SET revoked_at = ?, check_token_hash = NULL, push_token_enc = NULL, push_service = NULL WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
+        int n = jdbc.update("UPDATE devices SET revoked_at = ?, check_token_hash = NULL, push_token_enc = NULL, push_service = NULL, call_token_enc = NULL, call_service = NULL WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
                 now, Ids.bytes(deviceId), Ids.bytes(userId));
         if (n == 1) {
             jdbc.update("UPDATE refresh_tokens SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL", now, Ids.bytes(deviceId));
@@ -166,7 +166,7 @@ public class TokenService {
     public int sweepLapsed() {
         Instant now = clock.instant();
         return jdbc.update("""
-                UPDATE devices d SET d.revoked_at = ?, d.check_token_hash = NULL, d.push_token_enc = NULL, d.push_service = NULL
+                UPDATE devices d SET d.revoked_at = ?, d.check_token_hash = NULL, d.push_token_enc = NULL, d.push_service = NULL, d.call_token_enc = NULL, d.call_service = NULL
                 WHERE d.revoked_at IS NULL AND d.created_at < ?
                   AND NOT EXISTS (SELECT 1 FROM refresh_tokens t WHERE t.device_id = d.id AND t.revoked_at IS NULL AND t.expires_at > ?)""",
                 Timestamp.from(now), Timestamp.from(now.minusSeconds(60)), Timestamp.from(now));
