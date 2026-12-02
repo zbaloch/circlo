@@ -86,3 +86,15 @@ describe('paragraphs', () => {
     expect(screen.getByText('Hello\n​')).toBeTruthy();
   });
 });
+
+// Owner 2026-12-02: links in my own chat bubbles were invisible, the link colour being the bubble's.
+describe('links', () => {
+  it('use the brand colour by default, or the colour they are given (on a coloured bubble), underlined', async () => {
+    await render(<ContentText text="see https://example.com" className="text-base" />);
+    expect(screen.getByRole('link').props.className).toMatch(/text-primary/);
+    await render(<ContentText text="see https://example.com" className="text-base text-on-primary" linkClassName="text-on-primary dark:text-on-primary-dark" />);
+    expect(screen.getByRole('link').props.className).not.toMatch(/text-primary/);
+    expect(screen.getByRole('link').props.className).toMatch(/text-on-primary/);
+    expect(screen.getByRole('link').props.className).toMatch(/underline/);
+  });
+});

@@ -396,7 +396,11 @@ export function ChatScreen() {
                     ) : null}
                     {item.msg.text && !item.msg.call ? (
                       <View className={`rounded-2xl px-4 py-2 ${item.msg.mine ? 'rounded-br-md bg-primary dark:bg-primary-dark' : 'rounded-bl-md bg-surface-raised dark:bg-surface-raised-dark'}`}>
-                        <ContentText text={item.msg.text} className={item.msg.mine ? 'text-base text-on-primary dark:text-on-primary-dark' : 'text-base text-ink dark:text-ink-dark'} />
+                        <ContentText
+                          text={item.msg.text}
+                          className={item.msg.mine ? 'text-base text-on-primary dark:text-on-primary-dark' : 'text-base text-ink dark:text-ink-dark'}
+                          linkClassName={item.msg.mine ? 'font-semibold text-on-primary dark:text-on-primary-dark' : undefined}
+                        />
                       </View>
                     ) : null}
                     {item.showTime ? (
