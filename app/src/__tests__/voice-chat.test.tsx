@@ -100,6 +100,8 @@ const conversation = (messages: ChatMessage[]): Conversation => ({
   members: ['bo'],
   people: { bo: { name: 'Bo', handle: 'bo' } },
   readSeq: 0,
+  loaded: true,
+  hasOlder: false,
   unread: 0,
   messages,
   active: true,

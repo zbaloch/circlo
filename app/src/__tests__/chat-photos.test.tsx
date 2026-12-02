@@ -44,6 +44,8 @@ const chat = (members: string[], name?: string): Conversation =>
     },
     messages: [],
     readSeq: 0,
+  loaded: true,
+  hasOlder: false,
     active: true,
     updatedAtMs: 0,
   }) as unknown as Conversation;

@@ -26,7 +26,7 @@ jest.mock('@/lib/messaging', () => ({ syncMessaging: (account: unknown) => mockS
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() }, useFocusEffect: jest.fn() }));
 
 const conv = (groupId: string, members: string[], unread: number, active = true): Conversation =>
-  ({ groupId, members, people: {}, messages: [], readSeq: 0, unread, active, updatedAtMs: 0 }) as Conversation;
+  ({ groupId, members, people: {}, messages: [], readSeq: 0, unread, active, updatedAtMs: 0, loaded: true, hasOlder: false }) as Conversation;
 
 describe('Messages tab dot', () => {
   it('shows when a chat has unread messages', () => {

@@ -32,6 +32,7 @@ import { VoiceMessage } from '@/components/voice-message';
 import { VoiceRecorderBar } from '@/components/voice-recorder';
 import {
   deleteMessage,
+  loadOlder,
   markRead,
   memberName,
   quoteLines,
@@ -51,10 +52,17 @@ import { Text, TextInput } from '@/components/ui/text';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { dialogOpen, dismissDialog, showAlert } from '@/lib/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { ChatSkeleton } from '@/components/ui/skeleton';
+import { LoadFailed } from '@/components/load-failed';
+import { EmptyState } from '@/components/empty-state';
 
 type Row = { kind: 'day'; label: string; key: string } | { kind: 'msg'; msg: ChatMessage; key: string; showName: boolean; showTime: boolean };
 
-/** Chat (PLAN.md 2A): bubbles (mine on the right in the primary colour), date separators, replies to one message, composer. */
+/**
+ * Chat (PLAN.md 2A): bubbles (mine on the right in the primary colour), date separators, replies to one message, composer.
+ * It opens on the latest messages, already at the bottom (an inverted list, so nothing scrolls into place), and loads
+ * older ones as I scroll back (owner 2026-12-02). Placeholders show until the server answers, and a failed load says so.
+ */
 /** Chat is hidden for now (lib/features): a direct link lands on Home. */
 export default function ChatScreenRoute() {
   return CHAT_ENABLED ? <ChatScreen /> : <Redirect href="/" />;
@@ -104,10 +112,22 @@ export function ChatScreen() {
   const me = useMe();
   const blocked = useBlocked();
   const list = useRef<FlatList<Row>>(null);
+  // The first load from the server, and loading older messages while scrolling back. Once a chat has loaded, a failed
+  // refresh keeps what's on screen (the next one catches up).
+  const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
+  const [older, setOlder] = useState<'idle' | 'loading' | 'error'>('idle');
 
   const sync = useCallback(() => {
-    if (account) syncMessaging(account, id).catch(() => {});
+    if (!account) return;
+    syncMessaging(account, id).then(
+      () => setStatus('ready'),
+      () => setStatus((s) => (s === 'ready' ? s : 'error')),
+    );
   }, [account, id]);
+  const retry = () => {
+    setStatus('loading');
+    sync();
+  };
   useFocusEffect(
     useCallback(() => {
       refreshBlocked().catch(() => {});
@@ -155,8 +175,16 @@ export function ChatScreen() {
 
   if (!account || !conv) {
     return (
-      <View className="flex-1 items-center justify-center bg-surface dark:bg-surface-dark">
-        <Spinner />
+      <View className="flex-1 bg-surface dark:bg-surface-dark">
+        {status === 'error' ? (
+          <EmptyState icon="warning-outline" title="Couldn’t load this chat" body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+        ) : status === 'ready' ? (
+          <EmptyState icon="eye-off-outline" title="Chat not available" body="It may have been deleted, or you’re no longer in it." />
+        ) : (
+          <View className="flex-1 justify-end">
+            <ChatSkeleton />
+          </View>
+        )}
       </View>
     );
   }
@@ -175,6 +203,8 @@ export function ChatScreen() {
     rows.push({ kind: 'msg', msg: m, key: `m${m.seq}`, showName: !m.mine && conv.members.length > 1 && m.senderUser !== lastSender, showTime: endsRun(m, shown[i + 1]) });
     lastSender = m.senderUser;
   }
+  // Newest first: the list is inverted, so it starts at the bottom and older messages come in at the top.
+  const data = rows.reverse();
   // A reply to a message that has since been deleted or hidden is dropped.
   const replyingTo = replying && shown.some((m) => m.seq === replying.seq) ? replying : null;
   const nameOf = (userId: string) => memberName(conv, userId, account);
@@ -186,7 +216,7 @@ export function ChatScreen() {
 
   // Tapping a quote scrolls to the message it quotes, when it's loaded, and highlights it for a moment.
   const jump = (quote: ChatQuote) => {
-    const index = rows.findIndex((r) => r.kind === 'msg' && r.msg.messageId === quote.messageId);
+    const index = data.findIndex((r) => r.kind === 'msg' && r.msg.messageId === quote.messageId);
     if (!quote.available || index < 0) return;
     list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
     setFlash(quote.messageId);
@@ -209,7 +239,7 @@ export function ChatScreen() {
       setStaged([]);
       setText('');
       setReplying(null);
-      list.current?.scrollToEnd({ animated: true });
+      list.current?.scrollToOffset({ offset: 0, animated: true });
     } catch (e) {
       showAlert('Couldn’t send', e instanceof Error ? e.message : 'Check your connection and try again.');
     } finally {
@@ -245,7 +275,7 @@ export function ChatScreen() {
       const voice = await uploadVoice(rec.uri, rec.durationMs);
       await sendMessage(account, conv.groupId, '', [voice], replyingTo?.messageId);
       setReplying(null);
-      list.current?.scrollToEnd({ animated: true });
+      list.current?.scrollToOffset({ offset: 0, animated: true });
     } catch (e) {
       showAlert('Couldn’t send', e instanceof Error ? e.message : 'Check your connection and try again.');
     } finally {
@@ -274,6 +304,16 @@ export function ChatScreen() {
       mimeType: a.mimeType ?? undefined,
     }));
     stage(picked);
+  };
+
+  // The page before the oldest message on screen.
+  const more = () => {
+    if (!conv.hasOlder || older === 'loading') return;
+    setOlder('loading');
+    loadOlder(account, conv.groupId).then(
+      () => setOlder('idle'),
+      () => setOlder('error'),
+    );
   };
 
   const canSend = conv.active;
@@ -330,18 +370,36 @@ export function ChatScreen() {
       <View className="flex-1">
         <FlatList
           ref={list}
-          data={rows}
+          testID="chat-messages"
+          data={data}
+          inverted
           keyExtractor={(r) => r.key}
           contentContainerClassName="gap-1 px-3 py-3"
-          onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
-          // The list shrinks while the keyboard opens: keep the newest message in view.
-          onLayout={() => list.current?.scrollToEnd({ animated: false })}
+          // Reading further back, a new message doesn't move what I'm reading; near the newest it comes into view.
+          maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
+          onEndReached={() => {
+            if (older === 'idle') more();
+          }}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            older === 'loading' ? <Spinner className="py-3" /> : older === 'error' ? <LoadFailed message="Couldn’t load earlier messages." onRetry={more} /> : undefined
+          }
           // Rows far off screen haven't been measured yet: get near the message first, then scroll to it.
           onScrollToIndexFailed={(info) => {
             list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
             setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 100);
           }}
-          ListEmptyComponent={<Text className="py-10 text-center text-muted dark:text-muted-dark">Say hello. Only the people in this chat can see it.</Text>}
+          ListEmptyComponent={
+            conv.loaded ? (
+              conv.active ? (
+                <Text className="py-10 text-center text-muted dark:text-muted-dark">Say hello. Only the people in this chat can see it.</Text>
+              ) : undefined
+            ) : status === 'error' ? (
+              <LoadFailed message="Couldn’t load this chat." onRetry={retry} />
+            ) : (
+              <ChatSkeleton />
+            )
+          }
           renderItem={({ item }) =>
             item.kind === 'day' ? (
               <Text className="py-2 text-center text-xs text-muted dark:text-muted-dark">{item.label}</Text>

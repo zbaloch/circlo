@@ -58,8 +58,12 @@ export type Conversation = {
   /** Unread messages from others, as the server counts them. */
   unread: number;
   lastMessage?: ChatMessage;
-  /** Loaded once the chat has been opened, oldest first. */
+  /** Loaded once the chat has been opened, oldest first: the latest page, and older pages as I scroll back. */
   messages: ChatMessage[];
+  /** True once the latest page has come from the server (until then the chat shows placeholders, not "Say hello"). */
+  loaded: boolean;
+  /** True while the server may have messages older than the first one loaded. */
+  hasOlder: boolean;
   /** False once I've left or been removed. */
   active: boolean;
   updatedAtMs: number;
@@ -123,6 +127,8 @@ function fromChatRow(row: ChatRow, myId: string, previous?: Conversation): Conve
     unread: row.unread,
     lastMessage: row.lastMessage ? fromMessageRow(row.lastMessage, myId) : undefined,
     messages: previous?.messages ?? [],
+    loaded: previous?.loaded ?? false,
+    hasOlder: previous?.hasOlder ?? false,
     active: true,
     updatedAtMs: Date.parse(row.updatedAt),
   };
@@ -139,6 +145,32 @@ export function mergeMessages(existing: ChatMessage[], incoming: ChatMessage[]):
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
 }
 
+/** Messages a chat opens with, and each older page loaded while scrolling back (owner 2026-12-02: "load the remaining messages" on scroll). */
+export const PAGE = 50;
+/** New messages fetched at once while a chat is open; a longer gap (back after days away) starts again from the latest page. */
+const CATCH_UP = 200;
+
+async function latestPage(chatId: string, myId: string, before?: number): Promise<ChatMessage[]> {
+  const query = before === undefined ? { limit: PAGE, ...VOICE } : { before, limit: PAGE, ...VOICE };
+  return ok(await api.GET('/v1/chats/{chatId}/messages', { params: { path: { chatId }, query } })).map((m) => fromMessageRow(m, myId));
+}
+
+/**
+ * What an open chat holds after a refresh (pure; exported for tests). Opened for the first time: the latest page (with
+ * anything I sent from elsewhere meanwhile). Already open: what's new after the last message, or, when more came than
+ * one catch-up holds, the latest page alone, so there's never a gap in the middle.
+ */
+export function refreshed(
+  conv: Pick<Conversation, 'messages' | 'loaded' | 'hasOlder'>,
+  fetched: { latest: ChatMessage[] } | { after: ChatMessage[] },
+): Pick<Conversation, 'messages' | 'loaded' | 'hasOlder'> {
+  if ('latest' in fetched) {
+    const first = fetched.latest[0]?.seq ?? Infinity;
+    return { messages: mergeMessages(conv.messages.filter((m) => m.seq > first), fetched.latest), loaded: true, hasOlder: fetched.latest.length === PAGE };
+  }
+  return { messages: mergeMessages(conv.messages, fetched.after), loaded: true, hasOlder: conv.hasOlder };
+}
+
 /** Refreshes the inbox, and the messages of `openChat` if one is on screen. */
 export async function syncMessaging(account: StoredAccount, openChat?: string): Promise<void> {
   const rows = ok(await api.GET('/v1/chats', { params: { query: VOICE } }));
@@ -148,12 +180,40 @@ export async function syncMessaging(account: StoredAccount, openChat?: string): 
   if (openChat && live.has(openChat)) {
     const conv = conversations[openChat];
     const last = conv.messages[conv.messages.length - 1]?.seq;
-    const page = ok(
-      await api.GET('/v1/chats/{chatId}/messages', { params: { path: { chatId: openChat }, query: last === undefined ? { limit: 200, ...VOICE } : { after: last, limit: 200, ...VOICE } } }),
-    );
-    put({ ...conversations[openChat], messages: mergeMessages(conv.messages, page.map((m) => fromMessageRow(m, account.userId))) });
+    let next: Pick<Conversation, 'messages' | 'loaded' | 'hasOlder'>;
+    if (!conv.loaded || last === undefined) {
+      next = refreshed(conv, { latest: await latestPage(openChat, account.userId) });
+    } else {
+      const after = ok(
+        await api.GET('/v1/chats/{chatId}/messages', { params: { path: { chatId: openChat }, query: { after: last, limit: CATCH_UP, ...VOICE } } }),
+      ).map((m) => fromMessageRow(m, account.userId));
+      next =
+        after.length === CATCH_UP
+          ? refreshed({ messages: [], loaded: false, hasOlder: false }, { latest: await latestPage(openChat, account.userId) })
+          : refreshed(conv, { after });
+    }
+    put({ ...conversations[openChat], ...next });
   }
   notify();
+}
+
+const loadingOlder = new Set<string>();
+
+/** The page before the oldest message loaded, as I scroll back. Resolves false when there's nothing older. */
+export async function loadOlder(account: StoredAccount, groupId: string): Promise<boolean> {
+  const conv = conversations[groupId];
+  const first = conv?.messages[0]?.seq;
+  if (!conv?.hasOlder || first === undefined || loadingOlder.has(groupId)) return false;
+  loadingOlder.add(groupId);
+  try {
+    const page = await latestPage(groupId, account.userId, first);
+    const current = conversations[groupId];
+    if (current) put({ ...current, messages: mergeMessages(current.messages, page), hasOlder: page.length === PAGE });
+    notify();
+    return page.length > 0;
+  } finally {
+    loadingOlder.delete(groupId);
+  }
 }
 
 /** Starts a chat with friends (a 1:1 chat with someone reopens the one we have). Returns its id. */

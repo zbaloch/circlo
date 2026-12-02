@@ -98,6 +98,8 @@ const conversation = (messages: ChatMessage[]): Conversation => ({
   members: ['bo'],
   people: { bo: { name: 'Bo', handle: 'bo' } },
   readSeq: 0,
+  loaded: true,
+  hasOlder: false,
   unread: 0,
   messages,
   active: true,
@@ -138,7 +140,7 @@ describe('calling from a chat', () => {
     expect(screen.getAllByTestId('call-row')).toHaveLength(2);
     expect(screen.getByText('Missed video call')).toBeTruthy();
     expect(screen.getByText('Voice call · 4:12')).toBeTruthy();
-    await fireEvent.press(screen.getAllByLabelText('Call back')[0]);
+    await fireEvent.press(screen.getAllByLabelText('Call back').at(-1)!);
     expect(mockStartCall).toHaveBeenCalledWith('g1', expect.objectContaining({ userId: 'bo' }), true);
   });
 });

@@ -20,6 +20,8 @@ import { likersLine } from '@/lib/view-logic';
 import { Text } from '@/components/ui/text';
 import { showAlert } from '@/lib/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { RowsSkeleton } from '@/components/ui/skeleton';
+import { LoadFailed } from '@/components/load-failed';
 import { LIKES_ENABLED } from '@/lib/features';
 import { onLiveChange } from '@/lib/live';
 import { clearDelivered } from '@/lib/delivered';
@@ -43,7 +45,10 @@ export default function ThreadScreen() {
   const account = session.status === 'signedIn' ? session.account : null;
   const post = usePost(id);
   const [book, setBook] = useState<AddressBook | null>(null);
+  // Null until the server answers (placeholders show); a failed load says so rather than "No replies yet" (owner
+  // 2026-12-02). Once replies are in, a failed refresh keeps them.
   const [replies, setReplies] = useState<Reply[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [likers, setLikers] = useState<Liker[]>([]);
   const [missing, setMissing] = useState(false);
   const actions = usePostActions(account, book, { inThread: true });
@@ -65,9 +70,10 @@ export default function ThreadScreen() {
     fetchReplies(account, post).then(
       (r) => {
         setReplies(r);
+        setFailed(false);
         if (r.length !== post.replyCount) putPost({ ...post, replyCount: r.length });
       },
-      () => setReplies([]),
+      () => setFailed(true),
     );
     if (LIKES_ENABLED) fetchLikers(post).then(setLikers, () => setLikers([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the post changes identity, not on like toggles
@@ -96,7 +102,12 @@ export default function ThreadScreen() {
 
   if (!account) return null;
   if (!post) {
-    if (!missing) return <Spinner className="py-10" />;
+    if (!missing)
+      return (
+        <View className="flex-1 bg-surface dark:bg-surface-dark">
+          <Spinner className="py-10" />
+        </View>
+      );
     return (
       <View className="flex-1 bg-surface dark:bg-surface-dark">
         <EmptyState icon="eye-off-outline" title="Post not available" body="It may have been deleted, or it isn’t shared with you." />
@@ -158,7 +169,19 @@ export default function ThreadScreen() {
             <>
               <PostDetail post={post} {...actions.cardProps(post)} />
               {line ? <Text className="border-b border-border px-4 py-2 text-sm text-muted dark:border-border-dark dark:text-muted-dark">{line}</Text> : null}
-              {replies === null ? <Spinner className="py-6" /> : null}
+              {replies === null ? (
+                failed ? (
+                  <LoadFailed
+                    message="Couldn’t load the replies."
+                    onRetry={() => {
+                      setFailed(false);
+                      load();
+                    }}
+                  />
+                ) : (
+                  <RowsSkeleton rows={Math.min(Math.max(post.replyCount, 1), 3)} label="Loading replies" />
+                )
+              ) : null}
             </>
           }
           ListEmptyComponent={replies ? <Text className="px-4 py-6 text-center text-muted dark:text-muted-dark">No replies yet.</Text> : undefined}
