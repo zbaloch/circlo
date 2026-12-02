@@ -80,7 +80,7 @@ describe('checkNow', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://api.example/v1/activity/pending?since=2026-10-30T10%3A00%3A00.000Z');
     expect(init.headers).toEqual({ 'X-Circlo-Check-Token': 'tok' });
-    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({ content: { title: 'Circlo', body: CALM } }));
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({ content: { title: 'Circlo', body: CALM, data: { type: 'activity' } } }));
     expect(Date.parse(mockStore.get('circlo.check-since')!)).toBeGreaterThan(Date.parse('2026-10-30T10:00:00.000Z'));
   });
 

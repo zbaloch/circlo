@@ -93,7 +93,7 @@ export async function checkNow(): Promise<void> {
   }
   if (text) {
     await Notifications.scheduleNotificationAsync({
-      content: { title: 'Circlo', body: text },
+      content: { title: 'Circlo', body: text, data: { type: 'activity' } },
       trigger: Platform.OS === 'android' ? { channelId: CHANNEL } : null,
     });
     await setItem(TOLD_KEY, now, 'background');

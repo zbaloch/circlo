@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { api, ok } from '@/api/client';
 import type { components } from '@/api/schema';
 
+import { clearDelivered } from './delivered';
 import type { StoredAccount } from './keystore';
 import type { Attachment, NewAttachment } from './media';
 
@@ -201,9 +202,12 @@ export async function markRead(groupId: string): Promise<void> {
   const conv = conversations[groupId];
   if (!conv) return;
   const last = conv.messages[conv.messages.length - 1]?.seq ?? conv.lastMessage?.seq ?? 0;
+  // This chat's notifications on the phone go (and every message one, once no chat has anything unread).
+  void clearDelivered({ kind: 'chat', chatId: groupId });
   if (last <= conv.readSeq && conv.unread === 0) return;
   put({ ...conv, readSeq: Math.max(conv.readSeq, last), unread: 0 });
   notify();
+  if (Object.values(conversations).every((c) => c.unread === 0)) void clearDelivered({ kind: 'allMessages' });
   await api.POST('/v1/chats/{chatId}/read', { params: { path: { chatId: groupId } }, body: { seq: last } }).catch(() => undefined);
 }
 

@@ -22,6 +22,7 @@ import { showAlert } from '@/lib/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { LIKES_ENABLED } from '@/lib/features';
 import { onLiveChange } from '@/lib/live';
+import { clearDelivered } from '@/lib/delivered';
 import { usePalette } from '@/theme/use-palette';
 
 /**
@@ -47,6 +48,11 @@ export default function ThreadScreen() {
   const [missing, setMissing] = useState(false);
   const actions = usePostActions(account, book, { inThread: true });
   const palette = usePalette();
+
+  // The replies to this post are in front of me: their notifications leave the phone.
+  useEffect(() => {
+    void clearDelivered({ kind: 'post', postId: id });
+  }, [id]);
 
   // Opened from a notification or a link: the post may not be in the timeline yet.
   useEffect(() => {

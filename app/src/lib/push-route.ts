@@ -32,3 +32,28 @@ export function pushRoute(data: Record<string, unknown> | null | undefined, chat
   if (type === 'security') return '/';
   return '/notifications';
 }
+
+/** A screen that catches me up on some of the notifications on this phone. */
+export type CaughtUp = { kind: 'chat'; chatId: string } | { kind: 'allMessages' } | { kind: 'post'; postId: string } | { kind: 'notifications' };
+
+/** What the Notifications tab shows (security alerts and Rolodex reminders are left for me to read). */
+const IN_NOTIFICATIONS = new Set(['reply', 'request', 'friend', 'digest', 'test', 'activity']);
+
+/**
+ * Pure (owner 2026-12-02): whether a notification on the phone is one this screen has caught me up on, so it can go.
+ * `data` is the push's routing ids; a notification Android drew itself may come without them, and then its tag (the
+ * push's type) is all there is.
+ */
+export function coveredBy(view: CaughtUp, n: { data: Record<string, unknown> | null | undefined; identifier: string }): boolean {
+  const type = typeof n.data?.type === 'string' ? n.data.type : n.identifier;
+  switch (view.kind) {
+    case 'chat':
+      return type === 'message' && n.data?.chatId === view.chatId;
+    case 'allMessages':
+      return type === 'message';
+    case 'post':
+      return type === 'reply' && n.data?.postId === view.postId;
+    case 'notifications':
+      return IN_NOTIFICATIONS.has(type);
+  }
+}
