@@ -442,6 +442,31 @@ class ShelfIT extends IntegrationTest {
         assertThat(shelf(me, me)).extracting(i -> i.get("kind")).containsExactly("book");
     }
 
+    @Test
+    void anythingOnMyShelfCanBeRemoved() throws Exception {
+        // Owner 2026-12-02: "there is an error when trying to remove a thing from the shelf".
+        TestUser me = user("sh_remove");
+        TestUser friend = user("sh_remove_friend");
+        me.befriend(friend, List.of(FAMILY), List.of());
+        Map<String, Object> watch = add(me, body("kind", "thing", "state", "now", "title", "Grandad's watch", "photoKey",
+                uploadPhoto(me, "watch".getBytes())));
+        String post = postAbout(me, "", body("itemId", watch.get("itemId"), "state", "now"), "everyone", List.of());
+        Map<String, Object> inCircle = add(me, body("kind", "book", "state", "want", "title", "Cookbook",
+                "audience", body("kind", "circle", "circle", FAMILY)));
+        Map<String, Object> secret = add(me, body("kind", "song", "state", "finished", "title", "Hum", "onlyMe", true));
+        Map<String, Object> theirs = add(friend, body("kind", "game", "state", "now", "title", "Chess"));
+        Map<String, Object> copied = add(me, body("kind", "game", "state", "want", "copyOf", theirs.get("itemId")));
+
+        for (Map<String, Object> item : List.of(watch, inCircle, secret, copied)) {
+            ResponseEntity<Map<String, Object>> r = newApp(me, "DELETE", "/v1/shelf/" + item.get("itemId"), null);
+            assertThat(r.getStatusCode().value()).as(item.get("kind") + ": " + r.getBody()).isEqualTo(200);
+        }
+        assertThat(shelf(me, me)).isEmpty();
+        // The post stays, with the photo it was posted with; the friend's own item is untouched.
+        assertThat(newApp(friend, "GET", "/v1/posts/" + post, null).getStatusCode().value()).isEqualTo(200);
+        assertThat(shelf(friend, friend)).hasSize(1);
+    }
+
     // ---------- posts ----------
 
     @Test

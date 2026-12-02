@@ -38,7 +38,7 @@ jest.mock('@/lib/circles', () => ({
 }));
 type Btn = { text: string; style?: string; onPress?: () => void };
 const mockAlert = jest.fn<void, [string, string | undefined, Btn[] | undefined]>();
-jest.mock('@/lib/dialog', () => ({ showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
+jest.mock('@/lib/dialog', () => ({ ...jest.requireActual('@/lib/dialog'), showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
 const mockToast = jest.fn();
 jest.mock('@/lib/toast', () => ({ showToast: (m: string) => mockToast(m) }));
 

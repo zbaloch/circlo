@@ -32,7 +32,7 @@ const mockToast = jest.fn();
 jest.mock('@/lib/toast', () => ({ showToast: (m: string) => mockToast(m) }));
 type Btn = { text: string; style?: string; onPress?: () => void };
 const mockAlert = jest.fn();
-jest.mock('@/lib/dialog', () => ({ showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
+jest.mock('@/lib/dialog', () => ({ ...jest.requireActual('@/lib/dialog'), showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
 const mockSchedule = jest.fn(async (_people: Contact[]) => {});
 jest.mock('@/lib/people-reminders', () => ({
   schedulePeopleReminders: (p: Contact[]) => mockSchedule(p),

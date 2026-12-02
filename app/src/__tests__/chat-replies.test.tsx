@@ -46,6 +46,7 @@ jest.mock('@/components/swipe-to-reply', () => ({
 jest.mock('@/components/ui/dialog-host', () => ({ DialogHost: () => null }));
 const mockAlert = jest.fn();
 jest.mock('@/lib/dialog', () => ({
+  ...jest.requireActual('@/lib/dialog'),
   showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b),
   dialogOpen: () => false,
   dismissDialog: jest.fn(),

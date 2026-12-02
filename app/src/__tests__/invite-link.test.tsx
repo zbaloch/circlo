@@ -26,7 +26,7 @@ jest.mock('@/lib/friends', () => ({
 }));
 const mockToast = jest.fn();
 jest.mock('@/lib/toast', () => ({ showToast: (m: string) => mockToast(m) }));
-jest.mock('@/lib/dialog', () => ({ showAlert: jest.fn() }));
+jest.mock('@/lib/dialog', () => ({ ...jest.requireActual('@/lib/dialog'), showAlert: jest.fn() }));
 
 const book = { circleDefs: STARTER_CIRCLES, contacts: {} };
 const account = { userId: 'me', handle: 'me' } as never;

@@ -24,6 +24,7 @@ losing keys or a phrase, and a web app is possible. The user experience stays th
 | 2026-11-01 | **Likes on replies**, a **Replies tab** on every profile (replies on posts the viewer can see, each with its post), replies reportable; visible "…" menus on replies and chat messages (long-press still works) | Owner request: X-style engagement; delete wasn't discoverable behind long-press |
 | 2026-11-01 | **Chat hidden** (owner): no Messages tab; direct links and message notifications go Home/Notifications. Screens, `lib/messaging` and `/v1/chats` stay intact behind `CHAT_ENABLED` (`app/src/lib/features.ts`) | Circlo is about posts in circles; people already chat on WhatsApp/iMessage. Kept so it can come back with one switch |
 | 2026-11-01 | No over-the-air JS updates (expo-updates); every change ships through store review | Owner decision: expected user numbers exceed EAS Update's free tier |
+| 2026-12-02 | **Removing from Shelf failed** (owner: "there is an error when trying to remove a thing from the shelf"). The server removed every kind fine (`ShelfIT.anythingOnMyShelfCanBeRemoved`); the app asked "Remove …?" from the item's sheet, which had no dialog host, so the dialog opened as a second Modal stacked with the sheet's (not presented on iPhones, an invisible layer on Android). Every `Sheet` now hosts its own dialogs inline (`dialog-hosts.test.tsx`) | One fix for every sheet |
 
 ## Waiting on owner (2026-11-01)
 

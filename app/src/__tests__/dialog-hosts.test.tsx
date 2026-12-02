@@ -1,8 +1,12 @@
 import { act, render, screen } from '@testing-library/react-native';
 import { View } from 'react-native';
 
+import { Sheet } from '@/components/sheet';
+import { Text } from '@/components/ui/text';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { dismissDialog, showAlert } from '@/lib/dialog';
+
+jest.mock('@/components/keyboard-spacer', () => ({ KeyboardSpacer: () => null }));
 
 /**
  * A dialog opened from a bottom sheet shows inside the sheet (its inline host), never as a second Modal stacked with
@@ -30,5 +34,21 @@ describe('dialog hosts', () => {
     // The sheet closes while the dialog is up: the root host takes it over.
     await r.rerender(tree(false));
     expect(screen.getAllByText('Add Ana to Family?')).toHaveLength(1);
+  });
+
+  // Owner 2026-12-02: "Remove from Shelf" asked from the item's sheet showed an error: the sheet had no host, so the
+  // dialog went to the root's Modal, stacked with the sheet's. Every Sheet hosts its own dialogs.
+  it('shows a dialog opened from any Sheet inside that sheet', async () => {
+    await render(
+      <View>
+        <DialogHost />
+        <Sheet visible title="Project Hail Mary" onClose={() => {}}>
+          <Text>Remove from Shelf</Text>
+        </Sheet>
+      </View>,
+    );
+    await act(() => showAlert('Remove Project Hail Mary?', 'Posts about it stay.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove' }]));
+    expect(screen.getAllByText('Remove Project Hail Mary?')).toHaveLength(1);
+    expect(screen.getByTestId('sheet-panel')).toContainElement(screen.getByText('Remove Project Hail Mary?'));
   });
 });

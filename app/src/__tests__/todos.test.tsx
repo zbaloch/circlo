@@ -32,7 +32,7 @@ const mockToast = jest.fn();
 jest.mock('@/lib/toast', () => ({ showToast: (m: string) => mockToast(m) }));
 type Btn = { text: string; style?: string; onPress?: () => void };
 const mockAlert = jest.fn((_t: string, _m?: string, buttons?: Btn[]) => buttons?.find((b) => b.style === 'destructive')?.onPress?.());
-jest.mock('@/lib/dialog', () => ({ showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
+jest.mock('@/lib/dialog', () => ({ ...jest.requireActual('@/lib/dialog'), showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
 // The drag-to-reorder list needs Reanimated's native runtime: a plain list stands in, keeping its onReorder so a test
 // can drop something; the swipeable row shows its Delete button without a swipe.
 let mockReorder: ((e: { from: number; to: number }) => void) | undefined;
