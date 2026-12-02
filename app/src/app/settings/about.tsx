@@ -40,6 +40,9 @@ export default function AboutScreen() {
           </Text>
         </View>
       </Section>
+      <Section title="Icons">
+        <Text className="px-4 py-1 pb-4 text-[15px] leading-5 text-muted dark:text-muted-dark">Hugeicons free set, MIT licence.</Text>
+      </Section>
       {version ? (
         <Section>
           <Row title="Version">
