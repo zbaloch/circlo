@@ -475,12 +475,13 @@ public class ChatController {
 
     /**
      * Records how a call ended as a message from the caller in its chat, with the fixed `text` (calls.CallTexts), like any
-     * message: the callee is told of a missed or declined call (a message push) and it's unread for them; an answered
-     * call is read for both (and moves the callee's read mark when they had read everything before it). Nothing
-     * happens if the caller is no longer in the chat.
+     * message: the others are told of a missed or declined call (a message push) and it's unread for them; an answered
+     * call is read for whoever answered it (`answeredBy`: the callee, or everyone who joined a group call), moving their
+     * read mark when they had read everything before it. Nothing happens if the caller is no longer in the chat.
      */
     @Transactional
-    public void recordCall(UUID chatId, UUID caller, UUID callee, String outcome, int seconds, boolean video, String text) {
+    public void recordCall(UUID chatId, UUID caller, java.util.Collection<UUID> answeredBy, String outcome, int seconds, boolean video,
+            String text) {
         byte[] chat = Ids.bytes(chatId);
         byte[] from = Ids.bytes(caller);
         if (jdbc.queryForList("SELECT 1 FROM chat_members WHERE chat_id = ? AND user_id = ?", chat, from).isEmpty()) {
@@ -494,8 +495,10 @@ public class ChatController {
         Long seq = jdbc.queryForObject("SELECT seq FROM chat_messages WHERE id = ?", Long.class, (Object) id);
         boolean answered = "answered".equals(outcome);
         if (answered) {
-            jdbc.update("UPDATE chat_members SET read_seq = ? WHERE chat_id = ? AND user_id = ? AND read_seq >= ?", seq, chat, Ids.bytes(callee),
-                    before);
+            for (UUID callee : answeredBy) {
+                jdbc.update("UPDATE chat_members SET read_seq = ? WHERE chat_id = ? AND user_id = ? AND read_seq >= ?", seq, chat,
+                        Ids.bytes(callee), before);
+            }
         }
         delivered(chat, from, seq, !answered);
     }

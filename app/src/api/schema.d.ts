@@ -3327,8 +3327,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Call the other person in a 1:1 chat of mine
-         * @description Rings them on all their devices. 503 `calls_off` when calls are off; 404 for an unknown chat, one I'm not in, or when either of us blocked the other; 400 `group_call` for a chat that isn't two people; 429 `rate_limited` (20 calls in 10 minutes); 409 `in_call` if I'm in a call; 409 `busy` if they are (recorded as a missed call for them). Unanswered after 45 s it ends as missed.
+         * Call the other person in a 1:1 chat of mine, or start or join my group chat's call
+         * @description 1:1: rings them on all their devices. 503 `calls_off` when calls are off; 404 for an unknown chat, one I'm not in, or when either of us blocked the other; 429 `rate_limited` (20 calls in 10 minutes); 409 `in_call` if I'm in a call; 409 `busy` if they are (recorded as a missed call for them). Unanswered after 45 s it ends as missed. A group chat (owner 2026-12-02): starts its group call, ringing everyone in it who isn't busy or blocked either way with me, or joins the one that's on (`video` then doesn't matter); 409 `call_full` with 6 in it. Up to 6 are in a group call at once, each connected straight to each of the others; whoever joins later sends the offer to each person already in it. It ends when nobody's in it, or one is and nobody's being rung (ringing stops after 45 s), with one message from whoever started it ("Group voice call · 12:04", or "Missed group voice call").
          */
         post: {
             parameters: {
@@ -3369,6 +3369,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chats/{chatId}/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My group chat's call, if one is on (to join it with POST /v1/calls) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    chatId: components["parameters"]["ChatId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The call */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatCall"];
+                    };
+                };
+                /** @description No call */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/calls/current": {
         parameters: {
             query?: never;
@@ -3376,7 +3422,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The call I'm in or that rings for me (every device of mine gets it) */
+        /**
+         * The call I'm in or that rings for me (every device of mine gets it)
+         * @description A group call that rings for me is `ringing`; once I'm in it, `connected` (once two were in it).
+         */
         get: {
             parameters: {
                 query?: never;
@@ -3423,7 +3472,7 @@ export interface paths {
         put?: never;
         /**
          * Answer a call ringing for me
-         * @description 409 `not_ringing` if I'm the caller or it's already connected.
+         * @description 409 `not_ringing` if I'm the caller or it's already connected (a group call: if it doesn't ring for me); 409 `call_full` for a group call with 6 in it. My other phones stop ringing.
          */
         post: {
             parameters: {
@@ -3466,7 +3515,7 @@ export interface paths {
         put?: never;
         /**
          * Decline a call ringing for me (recorded as declined)
-         * @description 409 `not_ringing` if I'm the caller or it's already connected.
+         * @description 409 `not_ringing` if I'm the caller or it's already connected. A group call stops ringing for me and goes on (it ends, missed, when everyone has declined).
          */
         post: {
             parameters: {
@@ -3501,7 +3550,7 @@ export interface paths {
         put?: never;
         /**
          * Hang up
-         * @description Either side. Once connected it's recorded as answered with its length; while it rings, the caller ending it is a missed call and the callee ending it declines.
+         * @description Either side. Once connected it's recorded as answered with its length; while it rings, the caller ending it is a missed call and the callee ending it declines. In a group call I leave it and it goes on for the others; the last one out (or the only one left, with nobody rung) ends it.
          */
         post: {
             parameters: {
@@ -3535,7 +3584,7 @@ export interface paths {
         put?: never;
         /**
          * My app is still in the call
-         * @description Every 10 s while connected. When one side hasn't sent it for over 90 s the call ends (answered, counted to that side's last one). Calls last at most 4 hours.
+         * @description Every 10 s while connected (in a group call, from joining). When one side hasn't sent it for over 90 s the call ends (answered, counted to that side's last one); in a group call they're out of it. Calls last at most 4 hours. 404 in a group call once I've been taken out of its chat (I'm out of the call too).
          */
         post: {
             parameters: {
@@ -3565,7 +3614,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the other person sent, after `after` */
+        /** What the others sent me, after `after` (a group call counts from when I joined) */
         get: {
             parameters: {
                 query?: {
@@ -3596,7 +3645,7 @@ export interface paths {
         put?: never;
         /**
          * Send a WebRTC signal to the other person (wakes their app)
-         * @description Never logged or stored beyond the call. 400 `invalid_signal` (type), 400 `signal_too_large` (data over 64 KB), 409 `too_many_signals` (500 per call, or 2 MB in all).
+         * @description Never logged or stored beyond the call. 400 `invalid_signal` (type; a group call without `to`), 400 `signal_too_large` (data over 64 KB), 409 `too_many_signals` (500 per call, or 2 MB in all; a group call 3000, or 6 MB). In a group call, 404 when `to` isn't in it or is blocked either way with me.
          */
         post: {
             parameters: {
@@ -3614,6 +3663,8 @@ export interface paths {
                         type: "offer" | "answer" | "candidate" | "camera" | "bye";
                         /** @description Opaque to the server (for example JSON from the app); up to 64 KB */
                         data?: string;
+                        /** @description Group calls only: whom it's for */
+                        to?: components["schemas"]["Id"];
                     };
                 };
             };
@@ -5699,7 +5750,7 @@ export interface components {
             seconds: number;
             video: boolean;
         };
-        /** @description A call as I see it. `person` is the other one. */
+        /** @description A call as I see it. `person` is the other one (a group call: who started it). A group call has its `title` (the group's name, or "Ana and 2 others") and who else is in it now (`people`, minus anyone blocked either way with me). */
         Call: {
             callId: components["schemas"]["Id"];
             chatId: components["schemas"]["Id"];
@@ -5716,6 +5767,18 @@ export interface components {
              * Format: date-time
              * @description When it started ringing, or when it connected
              */
+            since: string;
+            group: boolean;
+            title?: string | null;
+            people: components["schemas"]["Person"][];
+        };
+        /** @description A group chat's call that's on, for anyone in the chat to join. */
+        ChatCall: {
+            callId: components["schemas"]["Id"];
+            video: boolean;
+            /** @description Who's in it (minus anyone blocked either way with me) */
+            people: components["schemas"]["Person"][];
+            /** Format: date-time */
             since: string;
         };
         /** @description One RTCConfiguration.iceServers entry. With TURN, `username` is `<expiry unix seconds>:<random>` (valid 5 hours, never who it's for) and `credential` base64(HMAC-SHA1(secret, username)); without, only stun: URLs and no credentials. */
@@ -5737,6 +5800,7 @@ export interface components {
             /** @enum {string} */
             type: "offer" | "answer" | "candidate" | "camera" | "bye";
             data: string;
+            from: components["schemas"]["Id"];
         };
         /** @description The message a reply answers: its sender and its first 140 characters (with "…" when there's more), or the type of its first photo, video or voice message (audio, only with `voice=1`) when it has no text. Once it's deleted, or its sender is someone I blocked, `available` is false and only `messageId` is given. */
         Quote: {

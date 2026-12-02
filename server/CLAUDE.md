@@ -48,7 +48,10 @@
   sees audio or video. TURN credentials are coturn REST ones (`IceServers`: expiring random username, HMAC-SHA1),
   never a user id. Nothing about a call is logged or stored except the chat message that records how it ended
   (`ChatController.recordCall`, `chat_messages.call_*`). Only the two people in a call see it; anyone else gets 404.
-  Setup: `docs/ops/coturn.md`. Ringing with the app closed (owner 2026-12-02): `CallRinger` pushes to each phone's call
+  Setup: `docs/ops/coturn.md`. Group calls (`GroupCalls`, owner 2026-12-02): a group chat's call, up to 6, each phone
+  connected to each other one; the server keeps who's in it and passes each signal only to its `to`, never between
+  people who blocked each other; only the people in it or rung for it see it, and anyone in the chat that it's on.
+  Ringing with the app closed (owner 2026-12-02): `CallRinger` pushes to each phone's call
   token (`devices.call_token_enc`, sealed like push tokens), with the caller's name, user id and the call and chat ids
   (the owner accepted Apple and Google seeing names); never a photo link, email or anything else.
 - Pushes (`notify.Notifier`, owner 2026-12-02): who and what kind of thing ("Ana replied to you", a group's name for a

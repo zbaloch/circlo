@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,7 +25,8 @@ import org.springframework.stereotype.Component;
  * Calls going on now, in memory only (one server instance, like {@link Signals}; a restart ends them, unrecorded). One
  * call per person at a time. The server only passes each side's WebRTC signals to the other; audio and video go
  * directly between the two phones. Nothing about a call is logged or stored, except the chat message that records
- * how it ended ({@link ChatController#recordCall}). Every change wakes both people's apps.
+ * how it ended ({@link ChatController#recordCall}). Every change wakes both people's apps. Calls in group chats are
+ * {@link GroupCalls}; someone in or rung for one of those is busy here too.
  */
 @Component
 public class LiveCalls {
@@ -47,11 +49,20 @@ public class LiveCalls {
     static final int MAX_CALL_BYTES = 2 * 1024 * 1024;
     public static final Set<String> SIGNAL_TYPES = Set.of("offer", "answer", "candidate", "camera", "bye");
 
-    /** A signal from the other person: `seq` counts from 1 for each recipient. */
-    public record Signal(long seq, String type, String data) {}
+    /** A signal from someone in the call (`from`): `seq` counts from 1 for each recipient. */
+    public record Signal(long seq, String type, String data, UUID from) {}
 
-    /** A call as one of its two people sees it. `since`: when it started ringing, or when it connected. */
-    public record Snapshot(UUID callId, UUID chatId, UUID other, boolean incoming, boolean video, boolean connected, Instant since) {}
+    /**
+     * A call as one of its people sees it. `other`: the other person (in a group call, who started it). `since`: when it
+     * started ringing, or when it connected. `group`: a group call, with its `title` and who else is in it (`people`).
+     */
+    public record Snapshot(UUID callId, UUID chatId, UUID other, boolean incoming, boolean video, boolean connected, Instant since,
+            boolean group, String title, List<UUID> people) {
+
+        Snapshot(UUID callId, UUID chatId, UUID other, boolean incoming, boolean video, boolean connected, Instant since) {
+            this(callId, chatId, other, incoming, video, connected, since, false, null, List.of());
+        }
+    }
 
     private static final class Call {
         final UUID id = Ids.newId();
@@ -100,6 +111,8 @@ public class LiveCalls {
     private final Map<UUID, Call> calls = new HashMap<>();
     private final Map<UUID, Call> byPerson = new HashMap<>();
     private volatile Clock clock = Clock.systemUTC();
+    /** Busy on a group call (or rung for one); set by {@link GroupCalls}. */
+    private volatile Predicate<UUID> busyElsewhere = u -> false;
 
     public LiveCalls(ChatController chats, Signals signals, CallsProperties props, CallRinger ringer) {
         this.chats = chats;
@@ -117,6 +130,20 @@ public class LiveCalls {
         return clock.instant();
     }
 
+    void alsoBusy(Predicate<UUID> elsewhere) {
+        this.busyElsewhere = elsewhere;
+    }
+
+    /** On a 1:1 call, or rung for one. */
+    public synchronized boolean busy(UUID person) {
+        return byPerson.containsKey(person);
+    }
+
+    /** A live 1:1 call. */
+    public synchronized boolean has(UUID callId) {
+        return calls.containsKey(callId);
+    }
+
     /**
      * Rings `callee`. 409 `in_call` if the caller is in a call; 409 `busy` if the callee is, which is recorded as a
      * missed call for them.
@@ -124,11 +151,14 @@ public class LiveCalls {
     public Snapshot start(UUID chatId, UUID caller, UUID callee, boolean video) {
         Snapshot view;
         Call started = null;
+        // Asked before taking this lock (GroupCalls asks here from inside its own).
+        boolean callerElsewhere = busyElsewhere.test(caller);
+        boolean calleeElsewhere = busyElsewhere.test(callee);
         synchronized (this) {
-            if (byPerson.containsKey(caller)) {
+            if (callerElsewhere || byPerson.containsKey(caller)) {
                 throw ApiException.conflict("in_call");
             }
-            if (byPerson.containsKey(callee)) {
+            if (calleeElsewhere || byPerson.containsKey(callee)) {
                 view = null;
             } else {
                 Call c = new Call(chatId, caller, callee, video, now());
@@ -239,7 +269,7 @@ public class LiveCalls {
                 throw ApiException.conflict("too_many_signals");
             }
             List<Signal> queue = me.equals(c.caller) ? c.toCallee : c.toCaller;
-            queue.add(new Signal(queue.size() + 1, type, body));
+            queue.add(new Signal(queue.size() + 1, type, body, me));
             c.bytes += size;
             other = c.other(me);
         }
@@ -318,7 +348,7 @@ public class LiveCalls {
     /** Records how a call ended in its chat and wakes both apps. */
     private void finish(Finished f) {
         try {
-            chats.recordCall(f.chatId(), f.caller(), f.callee(), f.outcome(), f.seconds(), f.video(),
+            chats.recordCall(f.chatId(), f.caller(), List.of(f.callee()), f.outcome(), f.seconds(), f.video(),
                     CallTexts.text(f.outcome(), f.seconds(), f.video()));
         } catch (RuntimeException e) {
             log.warn("recording a call failed ({})", e.getClass().getSimpleName());

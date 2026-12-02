@@ -6,16 +6,20 @@ import { callClock } from '@/lib/calls';
 import type { ChatCall } from '@/lib/messaging';
 import { usePalette } from '@/theme/use-palette';
 
-/** "Missed voice call", "Declined video call", "Voice call · 4:12": what the row says (`mine`: I made the call). Pure. */
-export function callLine(call: ChatCall, mine: boolean): string {
-  const kind = call.video ? 'video call' : 'voice call';
-  if (call.outcome === 'answered') return `${call.video ? 'Video' : 'Voice'} call · ${callClock((call.seconds ?? 0) * 1000)}`;
+/**
+ * "Missed voice call", "Declined video call", "Voice call · 4:12", "Group voice call · 12:04": what the row says
+ * (`mine`: I made the call; `group`: in a group chat, so a group call). Pure.
+ */
+export function callLine(call: ChatCall, mine: boolean, group = false): string {
+  const kind = `${group ? 'group ' : ''}${call.video ? 'video call' : 'voice call'}`;
+  if (call.outcome === 'answered') return `${kind.charAt(0).toUpperCase()}${kind.slice(1)} · ${callClock((call.seconds ?? 0) * 1000)}`;
   if (call.outcome === 'declined') return `Declined ${kind}`;
-  return mine ? `No answer · ${kind}` : `Missed ${kind}`;
+  if (mine) return group ? `No one joined · ${kind}` : `No answer · ${kind}`;
+  return `Missed ${kind}`;
 }
 
 /** A call in the chat: its icon and line (a missed call to me in red), and Call back. */
-export function CallRow({ call, mine, onCallBack }: { call: ChatCall; mine: boolean; onCallBack?: () => void }) {
+export function CallRow({ call, mine, group = false, onCallBack }: { call: ChatCall; mine: boolean; group?: boolean; onCallBack?: () => void }) {
   const palette = usePalette();
   const missed = !mine && call.outcome !== 'answered';
   return (
@@ -26,7 +30,7 @@ export function CallRow({ call, mine, onCallBack }: { call: ChatCall; mine: bool
       <View className="shrink gap-0.5">
         <Text
           className={`text-base ${mine ? 'text-on-primary dark:text-on-primary-dark' : missed ? 'font-semibold text-danger dark:text-danger-dark' : 'text-ink dark:text-ink-dark'}`}>
-          {callLine(call, mine)}
+          {callLine(call, mine, group)}
         </Text>
         {onCallBack ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Call back" hitSlop={8} onPress={onCallBack} className="self-start active:opacity-60">

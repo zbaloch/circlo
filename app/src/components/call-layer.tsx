@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { answerCall, callStatus, declineCall, inCall, useCall, watchCalls } from '@/lib/calls';
+import { answerCall, callName, callStatus, declineCall, inCall, useCall, watchCalls } from '@/lib/calls';
 import { showAlert } from '@/lib/dialog';
 import { CALLS_ENABLED } from '@/lib/features';
 import { useSession } from '@/lib/session';
@@ -28,7 +28,10 @@ export function CallLayer() {
   return null;
 }
 
-/** Someone's calling: photo, name, voice or video, Decline and Accept. The phone rings and vibrates meanwhile. */
+/**
+ * Someone's calling: photo, name, voice or video, Decline and Accept. The phone rings and vibrates meanwhile. A group
+ * call: the group's title, and who's calling.
+ */
 function IncomingCall() {
   const call = useCall();
   const person = call.person;
@@ -42,8 +45,10 @@ function IncomingCall() {
         <View className="flex-1 items-center justify-between py-16">
           <View className="items-center gap-4 px-6">
             <Avatar size="xl" id={person?.userId} name={person?.name} uri={person?.avatarUrl} />
-            <Text className="text-center text-3xl font-bold text-white">{person?.name ?? ''}</Text>
-            <Text className="text-lg text-white/80">{call.video ? 'Circlo video call' : 'Circlo voice call'}</Text>
+            <Text className="text-center text-3xl font-bold text-white">{callName(call)}</Text>
+            <Text className="text-center text-lg text-white/80">
+              {call.group ? `${person?.name ?? 'Someone'} · Group ${call.video ? 'video' : 'voice'} call` : call.video ? 'Circlo video call' : 'Circlo voice call'}
+            </Text>
           </View>
           <View className="w-full gap-6 px-10">
             <View className="flex-row items-start justify-between">
@@ -80,7 +85,7 @@ function IncomingCall() {
   );
 }
 
-/** On a call, somewhere else in the app: "On a call with Sara · 1:12"; tap to go back to it. */
+/** On a call, somewhere else in the app: "On a call with Sara · 1:12" (or a group's title); tap to go back to it. */
 function CallBar() {
   const call = useCall();
   const [now, setNow] = useState(() => Date.now());
@@ -93,7 +98,7 @@ function CallBar() {
       <Pressable accessibilityRole="button" accessibilityLabel="Back to the call" onPress={() => router.push('/call')} className="flex-row items-center justify-center gap-2 py-2 active:opacity-80">
         <Icon name="call" size={16} color="#FFFFFF" />
         <Text numberOfLines={1} className="text-sm font-semibold text-white">
-          {`On a call with ${call.person?.name ?? ''} · ${callStatus(call, now)}`}
+          {`On a call with ${callName(call)} · ${callStatus(call, now)}`}
         </Text>
       </Pressable>
     </SafeAreaView>

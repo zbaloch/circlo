@@ -391,9 +391,11 @@ class CallsIT extends IntegrationTest {
         sam.befriend(uma);
         var group = sam.call("POST", "/v1/chats", Map.of("userIds", List.of(tia.userId.toString(), uma.userId.toString())));
         String groupId = (String) group.getBody().get("chatId");
+        // A group chat's call is a group call (GroupCallsIT).
         var g = sam.call("POST", "/v1/calls", Map.of("chatId", groupId, "video", false));
-        assertThat(g.getStatusCode().value()).isEqualTo(400);
-        assertThat(g.getBody()).containsEntry("error", "group_call");
+        assertThat(g.getStatusCode().value()).isEqualTo(201);
+        assertThat(callOf(g)).containsEntry("group", true);
+        assertThat(sam.status("POST", "/v1/calls/" + callOf(g).get("callId") + "/end", null)).isEqualTo(200);
 
         String st = chatWith(sam, tia);
         String su = chatWith(sam, uma);

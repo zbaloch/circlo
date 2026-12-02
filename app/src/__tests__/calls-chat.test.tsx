@@ -48,10 +48,14 @@ jest.mock('@/components/voice-message', () => ({
 }));
 jest.mock('@/lib/voice-player', () => ({ stopVoice: jest.fn() }));
 const mockStartCall = jest.fn(async () => null);
+const mockStartGroupCall = jest.fn(async () => null);
+let mockChatCall: unknown = null;
 jest.mock('@/lib/calls', () => ({
   ...jest.requireActual('@/lib/calls'),
   useCallsEnabled: () => true,
   startCall: (...a: unknown[]) => mockStartCall(...(a as [])),
+  startGroupCall: (...a: unknown[]) => mockStartGroupCall(...(a as [])),
+  useChatCall: () => mockChatCall,
 }));
 jest.mock('@/components/swipe-to-reply', () => ({ SwipeToReply: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/components/ui/dialog-host', () => ({ DialogHost: () => null }));
@@ -110,6 +114,13 @@ describe('calling from a chat', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockHeader = undefined;
+    mockChatCall = null;
+  });
+  const group = (messages: ChatMessage[]): Conversation => ({
+    ...conversation(messages),
+    name: 'Lunch',
+    members: ['bo', 'cy'],
+    people: { bo: { name: 'Bo', handle: 'bo' }, cy: { name: 'Cy', handle: 'cy' } },
   });
 
   it('a 1:1 chat has voice and video call in its header, in place of the people icon', async () => {
@@ -123,12 +134,38 @@ describe('calling from a chat', () => {
     expect(mockStartCall).toHaveBeenLastCalledWith('g1', expect.objectContaining({ userId: 'bo' }), true);
   });
 
-  it('a group chat keeps the people icon and has no call buttons', async () => {
-    mockConv = { ...conversation([message(1, 'bo', 'Hi')]), members: ['bo', 'cy'], people: { bo: { name: 'Bo', handle: 'bo' }, cy: { name: 'Cy', handle: 'cy' } } };
+  // Owner 2026-12-02: "group calls can be made too".
+  it('a group chat has a group call in its header, beside the people icon', async () => {
+    mockConv = group([message(1, 'bo', 'Hi')]);
     await render(<ChatScreen />);
     const header = await render(mockHeader!()!);
     expect(header.getByLabelText('People in this chat')).toBeTruthy();
-    expect(header.queryByLabelText('Voice call')).toBeNull();
+    await fireEvent.press(header.getByLabelText('Group voice call'));
+    expect(mockStartGroupCall).toHaveBeenCalledWith('g1', 'Lunch', false);
+    await fireEvent.press(header.getByLabelText('Group video call'));
+    expect(mockStartGroupCall).toHaveBeenLastCalledWith('g1', 'Lunch', true);
+    expect(mockStartCall).not.toHaveBeenCalled();
+  });
+
+  it('a group call that’s on shows who’s in it, and Join', async () => {
+    mockConv = group([message(1, 'bo', 'Hi')]);
+    mockChatCall = { callId: 'c9', video: true, since: '2026-12-02T10:00:00Z', people: [{ userId: 'bo', name: 'Bo', username: 'bo', avatarUrl: null }, { userId: 'cy', name: 'Cy', username: 'cy', avatarUrl: null }] };
+    await render(<ChatScreen />);
+    expect(screen.getByText('Group video call')).toBeTruthy();
+    expect(screen.getByText('Bo and Cy')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Join the group call'));
+    expect(mockStartGroupCall).toHaveBeenCalledWith('g1', 'Lunch', true);
+  });
+
+  it('a group’s calls say so, with no call back', async () => {
+    mockConv = group([
+      message(1, 'bo', 'Group voice call · 12:04', { call: { outcome: 'answered', seconds: 724, video: false } }),
+      message(2, 'cy', 'Missed group video call', { call: { outcome: 'missed', video: true } }),
+    ]);
+    await render(<ChatScreen />);
+    expect(screen.getByText('Group voice call · 12:04')).toBeTruthy();
+    expect(screen.getByText('Missed group video call')).toBeTruthy();
+    expect(screen.queryByLabelText('Call back')).toBeNull();
   });
 
   it('shows calls as rows, with call back', async () => {

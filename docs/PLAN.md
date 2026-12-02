@@ -372,7 +372,27 @@ there is), encrypted in transit (DTLS-SRTP). The VPS only helps the two find eac
 Ringing when Circlo is closed or the phone is locked: iOS CallKit with VoIP pushes, Android's own incoming-call
 screen (Jetpack Core-Telecom), through `expo-callkit-telecom`; needs the Apple and Play Console declarations (built
 2026-12-02, v1.3: see "Calls, stage 2" in PROGRESS.md). 3) Group calls: peer-to-peer, up to 6 (owner 2026-12-02, v1.3;
-no SFU).
+no SFU; built, see "Group calls" below).
+
+#### Group calls (owner 2026-12-02, v1.3: "group calls can be made too"; chose peer-to-peer, up to 6)
+
+- A group chat's call (`GroupCalls`, in memory like `LiveCalls`): `POST /v1/calls {chatId, video}` in a group chat
+  starts it, ringing everyone in the chat who isn't busy or blocked either way with the starter (call pushes show the
+  group's name, or "Ana and 2 others"), or joins the one that's on. Up to 6 in it at once (409 `call_full`); one call
+  per person across 1:1 and group calls (`in_call`, `busy`). Anyone in the chat sees it's on with
+  `GET /v1/chats/{chatId}/call` (who's in it) and can join while it lasts.
+- **A mesh**: each phone connects straight to each of the others (5 links at most), so the VPS still carries nothing
+  but signals and the odd TURN relay. Whoever joins later sends the offer to each person already in, so two never
+  offer to each other at once. Signals carry `to` (whom for) and `from`; the server passes each only to that person,
+  never between two people who blocked each other (who don't see each other in the call either).
+- Decline stops it ringing for me; end leaves it; it ends when nobody's in it, or one is and nobody's being rung
+  (ringing stops after 45 s); someone silent for 90 s, or taken out of the chat, is out of it. One message from
+  whoever started it records it: "Group voice call · 12:04" (from when two were first in it until fewer than two
+  were), or "Missed group voice call" when nobody joined.
+- App: video and voice call buttons beside the people icon in a group's header, a "Group voice call · Bo and Cy ·
+  Join" bar in the chat while one is on, the others as tiles on the call screen (1 full, 2 stacked, 2×2, 2×3), the
+  group's title on the incoming screen and the phone's own call screen. Sending video to five people at once is heavy
+  on a phone's upload: worth watching in device tests.
 
 #### Server (`calls` package)
 
@@ -381,8 +401,8 @@ no SFU).
   `CIRCLO_CALLS_TURN_SECRET` (coturn's `static-auth-secret`). `GET /v1/calls/config` → `{enabled}`.
 - **Live calls in memory** (`LiveCalls`, one server instance, like `Signals`; a restart ends them). One call per
   person at a time.
-- `POST /v1/calls {chatId, video}` → 201 `{call, iceServers}`. Only a member of a 1:1 chat (a group is 400
-  `group_call`); unknown chat, not a member, or blocked either way → 404. 409 `in_call` if I'm in a call; 409 `busy`
+- `POST /v1/calls {chatId, video}` → 201 `{call, iceServers}`. A member of a 1:1 chat (a group chat: its group call,
+  below); unknown chat, not a member, or blocked either way → 404. 409 `in_call` if I'm in a call; 409 `busy`
   if they are (it's recorded as a missed call for them). 20 calls in 10 minutes.
 - `GET /v1/calls/current` → `{call, iceServers}` or 204. `call`: `{callId, chatId, person: Person, direction: in|out,
   video, state: ringing|connected, since}`. Every device of the person gets it; the app rings on the callee's devices

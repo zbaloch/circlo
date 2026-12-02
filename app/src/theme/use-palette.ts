@@ -19,5 +19,6 @@ export function usePalette() {
     muted: dark ? night.muted : colors.muted.DEFAULT,
     border: dark ? night.border : colors.border.DEFAULT,
     danger: dark ? colors.danger.dark : colors.danger.DEFAULT,
+    success: dark ? colors.success.dark : colors.success.DEFAULT,
   };
 }

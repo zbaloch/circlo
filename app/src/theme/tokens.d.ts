@@ -8,6 +8,7 @@ export declare const colors: {
   muted: Shade & { DEFAULT: string; dark: string };
   border: Shade & { DEFAULT: string; dark: string };
   danger: Shade & { DEFAULT: string; dark: string };
+  success: { DEFAULT: string; dark: string };
   brand: { ink: string; accent: string; 'accent-dark': string };
 };
 

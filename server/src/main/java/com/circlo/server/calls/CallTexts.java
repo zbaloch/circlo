@@ -1,16 +1,23 @@
 package com.circlo.server.calls;
 
-/** The fixed text of a call's chat message, so older apps and the export read it ("Voice call · 4:12"). */
+/**
+ * The fixed text of a call's chat message, so older apps and the export read it ("Voice call · 4:12", "Missed group
+ * video call").
+ */
 public final class CallTexts {
 
     private CallTexts() {}
 
     public static String text(String outcome, int seconds, boolean video) {
-        String kind = video ? "video call" : "voice call";
+        return text(outcome, seconds, video, false);
+    }
+
+    public static String text(String outcome, int seconds, boolean video, boolean group) {
+        String kind = (group ? "group " : "") + (video ? "video call" : "voice call");
         return switch (outcome) {
             case "missed" -> "Missed " + kind;
             case "declined" -> "Declined " + kind;
-            default -> (video ? "Video call" : "Voice call") + " · " + duration(seconds);
+            default -> Character.toUpperCase(kind.charAt(0)) + kind.substring(1) + " · " + duration(seconds);
         };
     }
 

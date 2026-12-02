@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Redirect, router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 
 import { CALLS_ENABLED, CHAT_ENABLED } from '@/lib/features';
-import { startCall, useCallsEnabled } from '@/lib/calls';
+import { type ChatCall, startCall, startGroupCall, useCallsEnabled, useChatCall } from '@/lib/calls';
 import { CallRow } from '@/components/call-row';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Modal, Platform, Pressable, ScrollView, View, type TextInputInstance } from 'react-native';
@@ -68,6 +68,29 @@ export default function ChatScreenRoute() {
   return CHAT_ENABLED ? <ChatScreen /> : <Redirect href="/" />;
 }
 
+/** A group call is on in this chat and I'm not in it: who's in it, and Join. */
+function GroupCallBar({ call, onJoin }: { call: ChatCall; onJoin: () => void }) {
+  const palette = usePalette();
+  const names = call.people.map((p) => p.name);
+  const who = names.length === 0 ? '' : names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  return (
+    <View className="flex-row items-center gap-3 border-b border-border bg-surface-raised px-4 py-2 dark:border-border-dark dark:bg-surface-raised-dark">
+      <Icon name={call.video ? 'videocam' : 'call'} size={20} color={palette.success} />
+      <View className="flex-1">
+        <Text className="text-base font-semibold text-ink dark:text-ink-dark">{call.video ? 'Group video call' : 'Group voice call'}</Text>
+        {who ? (
+          <Text numberOfLines={1} className="text-sm text-muted dark:text-muted-dark">
+            {who}
+          </Text>
+        ) : null}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Join the group call" onPress={onJoin} className="rounded-full bg-success px-4 py-1.5 active:opacity-80 dark:bg-success-dark">
+        <Text className="text-sm font-bold text-white">Join</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const session = useSession();
@@ -91,15 +114,23 @@ export function ChatScreen() {
     },
     [],
   );
-  // Calls (1:1 chats, when the server takes them).
+  // Calls, when the server takes them: a 1:1 chat calls the other person; a group starts its group call, or joins the
+  // one that's on (owner 2026-12-02).
   const callsOn = useCallsEnabled() && CALLS_ENABLED;
+  const groupChat = !!conv && conv.members.length > 1;
+  const groupCall = useChatCall(conv?.groupId, callsOn && groupChat && !!conv?.active);
   const call = (video: boolean) => {
     const other = conv?.members[0];
     if (!conv || !account || !other) return;
-    const p = conv.people[other];
-    void startCall(conv.groupId, { userId: other, name: memberName(conv, other, account), avatarUrl: p?.avatarUrl }, video).then((problem) => {
+    const told = (problem: string | null) => {
       if (problem) showAlert('Call', problem);
-    });
+    };
+    if (conv.members.length > 1) {
+      void startGroupCall(conv.groupId, title, video).then(told);
+      return;
+    }
+    const p = conv.people[other];
+    void startCall(conv.groupId, { userId: other, name: memberName(conv, other, account), avatarUrl: p?.avatarUrl }, video).then(told);
   };
   // Recording a voice message: the composer becomes the recording bar.
   const [recording, setRecording] = useState(false);
@@ -149,21 +180,27 @@ export function ChatScreen() {
       title,
       // Their photo and name; tapping opens their profile (or, in a group, who's in it).
       headerTitle: account && conv ? () => <ChatTitle conv={conv} account={account} onGroup={() => setMembers(true)} /> : undefined,
-      // A 1:1 chat: video and voice call (owner 2026-12-01: in place of the people icon). A group: who's in it.
+      // Video and voice call (owner 2026-12-01: in place of the people icon in a 1:1 chat; 2026-12-02: a group call in a
+      // group). A group: who's in it too.
       headerRight: () =>
-        conv && conv.members.length === 1 && callsOn ? (
+        conv ? (
           <View className="flex-row items-center pr-2">
-            <Pressable accessibilityRole="button" accessibilityLabel="Video call" hitSlop={6} onPress={() => call(true)} className="px-3 py-1 active:opacity-60">
-              <Icon name="videocam" size={24} color={palette.ink} />
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Voice call" hitSlop={6} onPress={() => call(false)} className="px-3 py-1 active:opacity-60">
-              <Icon name="call" size={22} color={palette.ink} />
-            </Pressable>
+            {callsOn && conv.active ? (
+              <>
+                <Pressable accessibilityRole="button" accessibilityLabel={groupChat ? 'Group video call' : 'Video call'} hitSlop={6} onPress={() => call(true)} className="px-3 py-1 active:opacity-60">
+                  <Icon name="videocam" size={24} color={palette.ink} />
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={groupChat ? 'Group voice call' : 'Voice call'} hitSlop={6} onPress={() => call(false)} className="px-3 py-1 active:opacity-60">
+                  <Icon name="call" size={22} color={palette.ink} />
+                </Pressable>
+              </>
+            ) : null}
+            {groupChat ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="People in this chat" onPress={() => setMembers(true)} className="px-3 py-1 active:opacity-60">
+                <Icon name="people-outline" size={22} color={palette.ink} />
+              </Pressable>
+            ) : null}
           </View>
-        ) : conv && conv.members.length > 1 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="People in this chat" onPress={() => setMembers(true)} className="px-4">
-            <Icon name="people-outline" size={22} color={palette.ink} />
-          </Pressable>
         ) : null,
     });
     // `call` reads the chat, which is in the list.
@@ -369,6 +406,7 @@ export function ChatScreen() {
   return (
     <SafeAreaView edges={['bottom']} className="flex-1 bg-surface dark:bg-surface-dark">
       <PasteListener onImages={stage} />
+      {groupCall ? <GroupCallBar call={groupCall} onJoin={() => void startGroupCall(conv.groupId, title, groupCall.video).then((p) => p && showAlert('Call', p))} /> : null}
       <View className="flex-1">
         <FlatList
           ref={list}
@@ -433,7 +471,7 @@ export function ChatScreen() {
                     {item.showName ? <Text className="px-2 pb-0.5 text-xs text-muted dark:text-muted-dark">{memberName(conv, item.msg.senderUser, account)}</Text> : null}
                     {item.msg.replyTo ? <Quote quote={item.msg.replyTo} nameOf={nameOf} mine={item.msg.mine} onPress={() => jump(item.msg.replyTo!)} /> : null}
                     {item.msg.call ? (
-                      <CallRow call={item.msg.call} mine={item.msg.mine} onCallBack={callsOn && canSend && conv.members.length === 1 ? () => call(item.msg.call!.video) : undefined} />
+                      <CallRow call={item.msg.call} mine={item.msg.mine} group={groupChat} onCallBack={callsOn && canSend && conv.members.length === 1 ? () => call(item.msg.call!.video) : undefined} />
                     ) : item.msg.media[0]?.type === 'audio' ? (
                       <View className="mb-1">
                         <VoiceMessage

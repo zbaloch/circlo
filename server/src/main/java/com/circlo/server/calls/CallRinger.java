@@ -21,7 +21,8 @@ import tools.jackson.databind.node.ObjectNode;
  * call token (devices.call_token_enc), whether or not activity notifications are on. iPhones get a VoIP push and show
  * CallKit's incoming-call screen; Android phones get a data message and show their own. The push carries the caller's
  * name (owner 2026-12-02: "show the name of the user who is calling"), their user id and the call and chat ids; never a
- * photo link or anything else. When a call stops ringing, Android phones are told (iPhones learn it from the app, which
+ * photo link or anything else; a group call shows the group's name, or who started it "and 2 others". When a call
+ * stops ringing, Android phones are told (iPhones learn it from the app, which
  * the VoIP push woke). Sent off the request thread; nothing about it is logged.
  */
 @Component
@@ -62,6 +63,11 @@ public class CallRinger {
     /** `callee`'s phones ring for a call from `caller`. */
     public void ring(UUID callId, UUID chatId, UUID caller, UUID callee, boolean video, Instant startedAt) {
         People.Person who = people.person(caller);
+        ring(callId, chatId, caller, callee, video, startedAt, who != null && who.name() != null && !who.name().isBlank() ? who.name() : "Someone");
+    }
+
+    /** `callee`'s phones ring for a call from `caller`, shown as `title` (a group call: the group's name). */
+    public void ring(UUID callId, UUID chatId, UUID caller, UUID callee, boolean video, Instant startedAt, String title) {
         ObjectNode event = JSON.createObjectNode();
         // The call id doubles as the event id, so the push and the open app reporting the same call ring only once.
         event.put("eventId", callId.toString());
@@ -70,7 +76,7 @@ public class CallRinger {
         event.put("startedAt", startedAt.toString());
         ObjectNode from = event.putObject("caller");
         from.put("id", caller.toString());
-        from.put("displayName", who != null && who.name() != null && !who.name().isBlank() ? who.name() : "Someone");
+        from.put("displayName", title);
         event.putObject("metadata").put("chatId", chatId.toString());
         PushSender.CallMessage message = new PushSender.CallMessage("incomingCall", JSON.writeValueAsString(event));
         pool.execute(() -> send(callee, null, false, message));

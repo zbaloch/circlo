@@ -4,12 +4,13 @@ import { AccessibilityInfo, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { CallGrid, showsPicture } from '@/components/call-grid';
 import { CallSound, CallVideo } from '@/components/call-video';
 import { SelfView } from '@/components/self-view';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { callAudio } from '@/lib/call-audio';
-import { callStatus, endCall, switchCamera, toggleCamera, toggleMute, toggleSpeaker, useCall } from '@/lib/calls';
+import { callName, callStatus, endCall, switchCamera, toggleCamera, toggleMute, toggleSpeaker, useCall } from '@/lib/calls';
 import { showAlert } from '@/lib/dialog';
 import { callChromeHidesItself } from '@/lib/pip';
 
@@ -21,7 +22,8 @@ import { callChromeHidesItself } from '@/lib/pip';
  *
  * Owner 2026-12-02: once their picture shows, their name moves out of the middle to a small line at the top, and a
  * tap on the picture hides the buttons and the name (they hide by themselves after a few seconds; never with a
- * screen reader on).
+ * screen reader on). A group call (owner 2026-12-02) shows the others as tiles, each with their picture or photo
+ * (components/call-grid), and the group's title at the top.
  */
 export default function CallScreen() {
   const call = useCall();
@@ -39,7 +41,8 @@ export default function CallScreen() {
   }, [call.phase]);
 
   const person = call.person;
-  const theirVideo = !!(call.remoteCamera && call.remote && call.remote.getVideoTracks().length > 0);
+  const tiles = call.group && call.people.length > 0;
+  const theirVideo = call.group ? call.people.some(showsPicture) : !!(call.remoteCamera && call.remote && call.remote.getVideoTracks().length > 0);
   const over = call.phase === 'ended';
   const [screenReader, setScreenReader] = useState(false);
   useEffect(() => {
@@ -65,18 +68,22 @@ export default function CallScreen() {
     void toggleCamera().then((problem) => {
       if (problem) showAlert('Camera', problem);
     });
+  const name = callName(call);
+  // The name and the time go small, at the top, once there's something to look at.
+  const small = theirVideo || tiles;
 
   return (
     <View className="flex-1 bg-black">
-      <CallSound stream={call.remote} />
-      {theirVideo && call.remote ? (
+      {call.group ? null : <CallSound stream={call.remote} />}
+      {tiles ? <CallGrid people={call.people} /> : null}
+      {!call.group && theirVideo && call.remote ? <CallVideo stream={call.remote} className="absolute inset-0 h-full w-full" /> : null}
+      {theirVideo ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={shown ? 'Hide the buttons' : 'Show the buttons'}
           onPress={() => setChrome((c) => !c)}
-          className="absolute inset-0">
-          <CallVideo stream={call.remote} className="h-full w-full" />
-        </Pressable>
+          className="absolute inset-0"
+        />
       ) : null}
       <SafeAreaView className="pointer-events-box-none flex-1 justify-between">
         <View className={`pointer-events-box-none flex-row items-center gap-1 px-4 pt-2 ${shown ? '' : 'opacity-0'}`}>
@@ -89,23 +96,26 @@ export default function CallScreen() {
             className="p-2 active:opacity-60">
             <Icon name="chevron-down" size={26} color="#FFFFFF" />
           </Pressable>
-          {theirVideo ? (
-            // Their picture is on: the name and the time sit up here, small, out of the way.
+          {small ? (
             <View className="flex-shrink flex-row items-center gap-2 rounded-full bg-black/40 px-3 py-1">
               <Text numberOfLines={1} className="flex-shrink text-base font-semibold text-white">
-                {person?.name ?? ''}
+                {name}
               </Text>
               <Text className="text-sm text-white/80">{callStatus(call, now)}</Text>
             </View>
           ) : null}
         </View>
 
-        {theirVideo ? (
+        {small ? (
           <View className="pointer-events-none" />
         ) : (
           <View className="items-center gap-4 px-6">
-            <Avatar size="xl" id={person?.userId} name={person?.name} uri={person?.avatarUrl} />
-            <Text className="text-center text-3xl font-bold text-white">{person?.name ?? ''}</Text>
+            {call.group ? (
+              <Avatar size="xl" id={call.chatId ?? undefined} name={name} />
+            ) : (
+              <Avatar size="xl" id={person?.userId} name={person?.name} uri={person?.avatarUrl} />
+            )}
+            <Text className="text-center text-3xl font-bold text-white">{name}</Text>
             <Text accessibilityLiveRegion="polite" className="text-lg text-white/80">
               {callStatus(call, now)}
             </Text>
@@ -124,7 +134,7 @@ export default function CallScreen() {
           <View className="items-center">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="End call"
+              accessibilityLabel={call.group ? 'Leave call' : 'End call'}
               disabled={over}
               onPress={endCall}
               className={`h-16 w-16 items-center justify-center rounded-full bg-danger-fill active:opacity-80 ${over ? 'opacity-40' : ''}`}>

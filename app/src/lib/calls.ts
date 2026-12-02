@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { api } from '@/api/client';
@@ -10,25 +10,31 @@ import { callAudio } from './call-audio';
 import { onLiveChange } from './live';
 import { allowedAlready, ensureCamera, ensureMicrophone } from './microphone';
 import { getMedia, newPeer, newStream } from './rtc';
-import type { CandidateInit, Facing, IceServer, Peer, SessionInit, Sender, Stream, Track } from './rtc-types';
+import type { CandidateInit, Facing, IceServer, Peer, PeerEvent, SessionInit, Sender, Stream, Track } from './rtc-types';
 import { type SystemCallEnd, systemCalls } from './system-calls';
 
 /**
- * Calls (PLAN.md "Calls", owner 2026-12-01): one-to-one voice and video, peer-to-peer WebRTC. The Circlo server only
- * introduces the two phones (signals over the API, woken by the live long-poll) and hands out short-lived TURN
- * credentials for coturn, which relays only when the two can't reach each other directly. One call at a time.
+ * Calls (PLAN.md "Calls", owner 2026-12-01): voice and video, peer-to-peer WebRTC. The Circlo server only introduces
+ * the phones (signals over the API, woken by the live long-poll) and hands out short-lived TURN credentials for coturn,
+ * which relays only when two can't reach each other directly. One call at a time.
+ *
+ * A 1:1 chat's call rings the other person; a group chat's call (owner 2026-12-02, up to 6 in it) rings everyone in
+ * the group, and anyone in it can join while it's on. In a group call each phone connects straight to each of the
+ * others (one link per person); whoever joins later sends the offer, so two never offer to each other at once.
  *
  * Every device of the person being called rings; the call goes on on the device that answers (the others stop ringing).
- * Only the device that started or answered a call takes part in it (`mine`).
+ * Only the device that started, answered or joined a call takes part in it (`mine`).
  *
  * On phones with the native module, every call is also a call to the phone (lib/system-calls, owner 2026-12-02): it
  * rings on the phone's own screen (with Circlo closed too, from the server's call push), keeps going in the background,
  * and the phone's buttons answer, decline, mute and hang up. `onPhone` says the phone knows this call.
  */
 type ServerCall = components['schemas']['Call'];
-type CallAnswer = components['schemas']['CallResponse'];
+type ServerPerson = components['schemas']['Person'];
 
 export type CallPerson = { userId: string; name: string; avatarUrl?: string | null };
+/** Someone else in a group call: their picture and sound (once connected) and whether their camera is on. */
+export type CallMember = CallPerson & { stream: Stream | null; camera: boolean; connected: boolean };
 export type CallPhase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'connected' | 'ended';
 /** Why a call ended, for the last line on the call screen. */
 export type CallEnd = 'ended' | 'declined' | 'unanswered' | 'failed' | 'busy';
@@ -37,6 +43,7 @@ export type CallState = {
   phase: CallPhase;
   callId: string | null;
   chatId: string | null;
+  /** The other person (a group call: who started it). */
   person: CallPerson | null;
   /** Started as a video call. */
   video: boolean;
@@ -45,16 +52,20 @@ export type CallState = {
   /** My camera is on (sending video). */
   cameraOn: boolean;
   facing: Facing;
-  /** Their camera is on. */
+  /** Their camera is on (1:1). */
   remoteCamera: boolean;
-  /** When the two connected (ms), for the timer. */
+  /** When the call connected (ms), for the timer. */
   connectedAt: number | null;
   ended: CallEnd | null;
-  /** My camera's picture (video only), and what they send. */
+  /** My camera's picture (video only), and what they send (1:1). */
   localVideo: Stream | null;
   remote: Stream | null;
   /** The phone's own call screen has this call (it rings there, not over the app). */
   onPhone: boolean;
+  /** A group call: its title (the group's name, or "Ana and 2 others") and the others in it now. */
+  group: boolean;
+  title: string | null;
+  people: CallMember[];
 };
 
 const IDLE: CallState = {
@@ -73,6 +84,9 @@ const IDLE: CallState = {
   localVideo: null,
   remote: null,
   onPhone: false,
+  group: false,
+  title: null,
+  people: [],
 };
 
 let state: CallState = IDLE;
@@ -102,22 +116,36 @@ export function inCall(s: CallState = state): boolean {
   return s.phase === 'outgoing' || s.phase === 'connecting' || s.phase === 'connected';
 }
 
+/** Who the call is with, in a few words: the other person, or a group call's title. */
+export function callName(s: Pick<CallState, 'group' | 'title' | 'person'>): string {
+  return (s.group ? s.title : s.person?.name) ?? '';
+}
+
 // ---------- the call on this device ----------
 
-let peer: Peer | null = null;
+/** The connection with one other person: sound and pictures go straight between the two phones. */
+type Link = {
+  userId: string;
+  peer: Peer;
+  /** Their network candidates that came before their description. */
+  early: CandidateInit[];
+  videoSender: Sender | null;
+  dropTimer: ReturnType<typeof setTimeout> | null;
+};
+
+/** One per other person: a 1:1 call has one, a group call one for each of the others. */
+const links = new Map<string, Link>();
+let iceServers: IceServer[] = [];
 let audioTrack: Track | null = null;
 let videoTrack: Track | null = null;
-let videoSender: Sender | null = null;
-/** Started or answered here. */
+/** Started, answered or joined here. */
 let mine = false;
-/** The last signal read from the other side. */
+/** My microphone (and camera) are set up: signals can be read. */
+let ready = false;
+/** The last signal read. */
 let seq = 0;
-/** Their network candidates that came before their description. */
-let early: CandidateInit[] = [];
-let offer: SessionInit | null = null;
 let poll: ReturnType<typeof setInterval> | null = null;
 let heartbeat: ReturnType<typeof setInterval> | null = null;
-let dropTimer: ReturnType<typeof setTimeout> | null = null;
 let ringTimer: ReturnType<typeof setTimeout> | null = null;
 /** Incoming calls declined or missed here: they don't ring again. */
 const dismissed = new Set<string>();
@@ -126,32 +154,79 @@ const FOCUS = 'call';
 // An account gone inactive shows as "Someone".
 const personOf = (c: ServerCall): CallPerson => ({ userId: c.person?.userId ?? '', name: c.person?.name ?? 'Someone', avatarUrl: c.person?.avatarUrl });
 
-async function send(type: 'offer' | 'answer' | 'candidate' | 'camera' | 'bye', data: string): Promise<void> {
+type SignalType = 'offer' | 'answer' | 'candidate' | 'camera' | 'bye';
+
+/** A signal for the other person; in a group call, for `to`. */
+async function send(type: SignalType, data: string, to?: string): Promise<void> {
   const callId = state.callId;
   if (!callId) return;
-  await api.POST('/v1/calls/{callId}/signals', { params: { path: { callId } }, body: { type, data } }).catch(() => undefined);
+  const body = state.group && to ? { type, data, to } : { type, data };
+  await api.POST('/v1/calls/{callId}/signals', { params: { path: { callId } }, body }).catch(() => undefined);
 }
 
-/** My microphone (and camera), and the connection with their two lines: sound, and pictures (empty until a camera is on). */
-async function setUp(iceServers: IceServer[], camera: boolean, offering: boolean): Promise<void> {
+/** A signal for everyone I'm connected with. */
+function sendAll(type: SignalType, data: string) {
+  if (!state.group) {
+    void send(type, data);
+    return;
+  }
+  for (const id of links.keys()) void send(type, data, id);
+}
+
+/** My microphone (and camera). */
+async function setUpMedia(camera: boolean): Promise<void> {
   const media = await getMedia(true, camera ? state.facing : null);
   audioTrack = media.getAudioTracks()[0] ?? null;
   videoTrack = media.getVideoTracks()[0] ?? null;
-  peer = newPeer(iceServers);
+  emit({ cameraOn: !!videoTrack, localVideo: videoTrack ? streamOf(videoTrack) : null, speaker: !!videoTrack });
+}
+
+/** The connection with `userId`: two lines, sound and pictures (empty until a camera is on). `offering`: I offer them. */
+function newLink(userId: string, offering: boolean): Link {
+  const peer = newPeer(iceServers);
+  const link: Link = { userId, peer, early: [], videoSender: null, dropTimer: null };
+  links.set(userId, link);
   peer.addEventListener('icecandidate', (e) => {
-    if (e.candidate?.candidate) void send('candidate', JSON.stringify(e.candidate));
+    if (e.candidate?.candidate && links.get(userId) === link) void send('candidate', JSON.stringify(e.candidate), userId);
   });
-  peer.addEventListener('track', (e) => {
+  peer.addEventListener('track', (e) => onTrack(link, e));
+  peer.addEventListener('connectionstatechange', () => onConnection(link));
+  if (offering) {
+    peer.addTransceiver(audioTrack ?? 'audio', { direction: 'sendrecv' });
+    link.videoSender = peer.addTransceiver(videoTrack ?? 'video', { direction: 'sendrecv' }).sender;
+  }
+  return link;
+}
+
+function closeLink(link: Link) {
+  if (link.dropTimer) clearTimeout(link.dropTimer);
+  link.dropTimer = null;
+  link.peer.close();
+  if (links.get(link.userId) === link) links.delete(link.userId);
+}
+
+/** The one link of a 1:1 call. */
+function onlyLink(): Link | null {
+  return links.values().next().value ?? null;
+}
+
+function onTrack(link: Link, e: PeerEvent) {
+  if (links.get(link.userId) !== link) return;
+  if (!state.group) {
     const remote = e.streams?.[0] ?? state.remote ?? newStream();
     if (e.track && !remote.getTracks().some((t) => t.id === e.track!.id)) remote.addTrack(e.track);
     emit({ remote });
-  });
-  peer.addEventListener('connectionstatechange', () => onConnection(peer?.connectionState ?? 'closed'));
-  if (offering) {
-    peer.addTransceiver(audioTrack ?? 'audio', { direction: 'sendrecv' });
-    videoSender = peer.addTransceiver(videoTrack ?? 'video', { direction: 'sendrecv' }).sender;
+    return;
   }
-  emit({ cameraOn: !!videoTrack, localVideo: videoTrack ? streamOf(videoTrack) : null, speaker: !!videoTrack });
+  const member = state.people.find((p) => p.userId === link.userId);
+  const stream = e.streams?.[0] ?? member?.stream ?? newStream();
+  if (e.track && !stream.getTracks().some((t) => t.id === e.track!.id)) stream.addTrack(e.track);
+  updateMember(link.userId, { stream });
+}
+
+function updateMember(userId: string, patch: Partial<CallMember>) {
+  if (!state.people.some((p) => p.userId === userId)) return;
+  emit({ people: state.people.map((p) => (p.userId === userId ? { ...p, ...patch } : p)) });
 }
 
 /** Loudspeaker or earpiece: the phone routes a call it knows; otherwise Circlo does. */
@@ -171,9 +246,9 @@ function streamOf(track: Track): Stream {
   return s;
 }
 
-/** Callee: their offer arrived; my lines join theirs and the answer goes back. */
-async function answerOffer(o: SessionInit): Promise<void> {
-  if (!peer) return;
+/** Their offer arrived: my lines join theirs and the answer goes back. */
+async function answerOffer(link: Link, o: SessionInit): Promise<void> {
+  const peer = link.peer;
   await peer.setRemoteDescription(o);
   for (const t of peer.getTransceivers()) {
     const kind = t.receiver.track?.kind;
@@ -181,43 +256,56 @@ async function answerOffer(o: SessionInit): Promise<void> {
     if (kind === 'audio') {
       await t.sender.replaceTrack(audioTrack);
     } else if (kind === 'video') {
-      videoSender = t.sender;
+      link.videoSender = t.sender;
       await t.sender.replaceTrack(videoTrack);
     }
   }
   const answer = await peer.createAnswer();
   await peer.setLocalDescription(answer);
-  await send('answer', JSON.stringify(answer));
-  await flushEarly();
-  void send('camera', state.cameraOn ? 'on' : 'off');
+  await send('answer', JSON.stringify(answer), link.userId);
+  await flushEarly(link);
+  void send('camera', state.cameraOn ? 'on' : 'off', link.userId);
 }
 
-async function flushEarly() {
-  const waiting = early;
-  early = [];
-  for (const c of waiting) await peer?.addIceCandidate(c).catch(() => undefined);
+/** I offer to `userId` (a group call: I joined after them). */
+async function offerTo(userId: string): Promise<void> {
+  const link = newLink(userId, true);
+  const o = await link.peer.createOffer();
+  await link.peer.setLocalDescription(o);
+  await send('offer', JSON.stringify(o), userId);
 }
 
-/** Reads what the other side sent since last time. */
+async function flushEarly(link: Link) {
+  const waiting = link.early;
+  link.early = [];
+  for (const c of waiting) await link.peer.addIceCandidate(c).catch(() => undefined);
+}
+
+/** Reads what the others sent since last time. */
 async function pull(): Promise<void> {
   const callId = state.callId;
-  if (!callId || !mine) return;
+  if (!callId || !mine || !ready) return;
   const res = await api.GET('/v1/calls/{callId}/signals', { params: { path: { callId }, query: { after: seq } } }).catch(() => null);
   if (!res?.data || state.callId !== callId) return;
   for (const s of res.data.signals) {
     seq = Math.max(seq, s.seq);
     try {
+      if (state.group) {
+        await groupSignal(s);
+        continue;
+      }
+      const link = onlyLink();
+      if (!link) continue;
       if (s.type === 'offer') {
-        offer = JSON.parse(s.data) as SessionInit;
-        if (state.phase === 'connecting') await answerOffer(offer);
+        await answerOffer(link, JSON.parse(s.data) as SessionInit);
       } else if (s.type === 'answer') {
-        await peer?.setRemoteDescription(JSON.parse(s.data) as SessionInit);
-        await flushEarly();
+        await link.peer.setRemoteDescription(JSON.parse(s.data) as SessionInit);
+        await flushEarly(link);
         void send('camera', state.cameraOn ? 'on' : 'off');
       } else if (s.type === 'candidate') {
         const c = JSON.parse(s.data) as CandidateInit;
-        if (peer?.remoteDescription) await peer.addIceCandidate(c).catch(() => undefined);
-        else early.push(c);
+        if (link.peer.remoteDescription) await link.peer.addIceCandidate(c).catch(() => undefined);
+        else link.early.push(c);
       } else if (s.type === 'camera') {
         emit({ remoteCamera: s.data === 'on' });
       } else if (s.type === 'bye') {
@@ -230,11 +318,58 @@ async function pull(): Promise<void> {
   }
 }
 
-function onConnection(c: string) {
-  if (!inCall()) return;
+/** A signal in a group call, from one of the others. */
+async function groupSignal(s: { type: string; data: string; from?: string }): Promise<void> {
+  const from = s.from;
+  if (!from) return;
+  if (s.type === 'offer') {
+    // They joined after me (or again): a fresh connection with them.
+    const old = links.get(from);
+    if (old) closeLink(old);
+    // Before the server's list has them: a place now, their name with the next look.
+    if (!state.people.some((p) => p.userId === from)) {
+      emit({ people: [...state.people, { userId: from, name: 'Someone', stream: null, camera: false, connected: false }] });
+    }
+    await answerOffer(newLink(from, false), JSON.parse(s.data) as SessionInit);
+    return;
+  }
+  const link = links.get(from);
+  if (!link) return;
+  if (s.type === 'answer') {
+    await link.peer.setRemoteDescription(JSON.parse(s.data) as SessionInit);
+    await flushEarly(link);
+    void send('camera', state.cameraOn ? 'on' : 'off', from);
+  } else if (s.type === 'candidate') {
+    const c = JSON.parse(s.data) as CandidateInit;
+    if (link.peer.remoteDescription) await link.peer.addIceCandidate(c).catch(() => undefined);
+    else link.early.push(c);
+  } else if (s.type === 'camera') {
+    updateMember(from, { camera: s.data === 'on' });
+  } else if (s.type === 'bye') {
+    closeLink(link);
+    updateMember(from, { stream: null, connected: false, camera: false });
+  }
+}
+
+/** The people in a group call, as the server says now: newcomers get a place (they'll offer), leavers are let go. */
+function syncPeople(people: ServerPerson[]) {
+  const ids = new Set(people.map((p) => p.userId));
+  for (const link of [...links.values()]) if (!ids.has(link.userId)) closeLink(link);
+  const next = people.map((p): CallMember => {
+    const was = state.people.find((m) => m.userId === p.userId);
+    return { userId: p.userId, name: p.name ?? 'Someone', avatarUrl: p.avatarUrl, stream: was?.stream ?? null, camera: was?.camera ?? false, connected: was?.connected ?? false };
+  });
+  const same = next.length === state.people.length && next.every((m, i) => state.people[i].userId === m.userId && state.people[i].name === m.name);
+  if (!same) emit({ people: next });
+}
+
+function onConnection(link: Link) {
+  if (!inCall() || links.get(link.userId) !== link) return;
+  const c = link.peer.connectionState;
   if (c === 'connected') {
-    if (dropTimer) clearTimeout(dropTimer);
-    dropTimer = null;
+    if (link.dropTimer) clearTimeout(link.dropTimer);
+    link.dropTimer = null;
+    if (state.group) updateMember(link.userId, { connected: true });
     if (state.phase !== 'connected') {
       callAudio.connected();
       if (state.callId && state.onPhone) systemCalls.connected(state.callId);
@@ -242,14 +377,24 @@ function onConnection(c: string) {
       startHeartbeat();
     }
   } else if (c === 'failed') {
-    finish('failed', true);
-  } else if (c === 'disconnected' && !dropTimer) {
+    lost(link);
+  } else if (c === 'disconnected' && !link.dropTimer) {
     // A moment without a network (a lift, a tunnel) is waited out; 15 s isn't.
-    dropTimer = setTimeout(() => {
-      dropTimer = null;
-      if (peer?.connectionState !== 'connected') finish('failed', true);
+    link.dropTimer = setTimeout(() => {
+      link.dropTimer = null;
+      if (link.peer.connectionState !== 'connected') lost(link);
     }, 15_000);
   }
+}
+
+/** The connection with one of them dropped: a 1:1 call is over; in a group call they're gone from here. */
+function lost(link: Link) {
+  if (!state.group) {
+    finish('failed', true);
+    return;
+  }
+  closeLink(link);
+  updateMember(link.userId, { stream: null, connected: false });
 }
 
 function startHeartbeat() {
@@ -288,22 +433,19 @@ function finish(reason: CallEnd, tellThem: boolean, byPhone = false) {
     else systemCalls.ended(callId, phoneReason(reason));
   }
   if (tellThem && callId && mine) {
-    void send('bye', reason === 'failed' ? 'failed' : 'ended');
+    // A group call's others learn it from the server.
+    if (!state.group) void send('bye', reason === 'failed' ? 'failed' : 'ended');
     void api.POST('/v1/calls/{callId}/end', { params: { path: { callId } } }).catch(() => undefined);
   }
   stopPolling();
   if (heartbeat) clearInterval(heartbeat);
-  if (dropTimer) clearTimeout(dropTimer);
   if (ringTimer) clearTimeout(ringTimer);
-  heartbeat = dropTimer = ringTimer = null;
-  peer?.close();
-  peer = null;
+  heartbeat = ringTimer = null;
+  for (const link of [...links.values()]) closeLink(link);
   audioTrack?.stop();
   videoTrack?.stop();
   audioTrack = videoTrack = null;
-  videoSender = null;
-  offer = null;
-  early = [];
+  ready = false;
   seq = 0;
   const wasMine = mine;
   const onPhone = state.onPhone;
@@ -316,7 +458,7 @@ function finish(reason: CallEnd, tellThem: boolean, byPhone = false) {
     emit(IDLE);
     return;
   }
-  emit({ phase: 'ended', ended: reason, localVideo: null, remote: null, cameraOn: false, onPhone: false });
+  emit({ phase: 'ended', ended: reason, localVideo: null, remote: null, cameraOn: false, onPhone: false, people: [] });
   setTimeout(() => {
     if (state.phase === 'ended' && state.callId === callId) emit(IDLE);
   }, 2_500);
@@ -341,11 +483,11 @@ export async function startCall(chatId: string, person: CallPerson, video: boole
     if (code === 'calls_off') return 'Calls aren’t available yet.';
     return `Couldn’t call ${person.name}. Try again.`;
   }
-  const started: CallAnswer = res.data;
   mine = true;
   seq = 0;
+  iceServers = res.data.iceServers;
   claimAudio(FOCUS, () => {});
-  const callId = started.call.callId;
+  const callId = res.data.call.callId;
   emit({ ...IDLE, phase: 'outgoing', callId, chatId, person, video });
   router.push('/call');
   if (systemCalls.available) {
@@ -355,16 +497,71 @@ export async function startCall(chatId: string, person: CallPerson, video: boole
   callAudio.begin(video, true, state.onPhone);
   if (state.onPhone) systemCalls.speaker(video);
   try {
-    await setUp(started.iceServers, camera, true);
-    if (!peer) return null;
-    const o = await peer.createOffer();
-    await peer.setLocalDescription(o);
+    await setUpMedia(camera);
+    if (state.callId !== callId) return null;
+    const link = newLink(person.userId, true);
+    ready = true;
+    const o = await link.peer.createOffer();
+    await link.peer.setLocalDescription(o);
     await send('offer', JSON.stringify(o));
   } catch {
     finish('failed', true);
     return 'Couldn’t start the call. Check the microphone and try again.';
   }
   startPolling();
+  return null;
+}
+
+/**
+ * Starts my group chat's call, ringing everyone in it, or joins the one that's on (owner 2026-12-02: "group calls can
+ * be made too"). `title`: what to call it until the server says.
+ */
+export async function startGroupCall(chatId: string, title: string, video: boolean): Promise<StartProblem> {
+  if (inCall() || state.phase === 'incoming') return 'You’re already on a call.';
+  const mic = await ensureMicrophone();
+  if (mic !== 'granted') return mic === 'blocked' ? 'Turn on the microphone for Circlo in Settings to make calls.' : null;
+  const camera = video ? (await ensureCamera()) === 'granted' : false;
+  const res = await api.POST('/v1/calls', { body: { chatId, video } });
+  if (!res.data) {
+    const code = (res.error as { error?: string } | undefined)?.error;
+    if (code === 'call_full') return 'This call is full: six people are on it.';
+    if (code === 'in_call') return 'You’re already on a call.';
+    if (code === 'calls_off') return 'Calls aren’t available yet.';
+    return 'Couldn’t start the call. Try again.';
+  }
+  const c = res.data.call;
+  const joining = c.people.length > 0;
+  mine = true;
+  seq = 0;
+  iceServers = res.data.iceServers;
+  claimAudio(FOCUS, () => {});
+  emit({ ...IDLE, phase: joining ? 'connecting' : 'outgoing', callId: c.callId, chatId, person: personOf(c), video: c.video, group: true, title: c.title ?? title });
+  syncPeople(c.people);
+  router.push('/call');
+  if (systemCalls.available) {
+    await systemCalls.outgoing(c.callId, { userId: chatId, name: callName(state) }, c.video);
+    if (state.callId === c.callId) emit({ onPhone: systemCalls.has(c.callId) });
+  }
+  // My camera on (a video call, or joining with it): the loudspeaker.
+  callAudio.begin(c.video || camera, !joining, state.onPhone);
+  if (state.onPhone) systemCalls.speaker(c.video || camera);
+  return joinMesh(c.callId, camera);
+}
+
+/** In a group call now: my microphone (and camera), then an offer to each person already in it. */
+async function joinMesh(callId: string, camera: boolean): Promise<StartProblem> {
+  try {
+    await setUpMedia(camera);
+    if (state.callId !== callId) return null;
+    ready = true;
+    for (const p of state.people) await offerTo(p.userId);
+  } catch {
+    finish('failed', true);
+    return 'Couldn’t connect the call. Check the microphone and try again.';
+  }
+  startHeartbeat();
+  startPolling();
+  await pull();
   return null;
 }
 
@@ -387,18 +584,26 @@ export async function answerCall(camera = true, fromPhone = false): Promise<Star
   const res = await api.POST('/v1/calls/{callId}/answer', { params: { path: { callId } } }).catch(() => null);
   if (!res?.data) {
     if (fromPhone) systemCalls.failedToAnswer(callId);
+    const full = (res?.error as { error?: string } | undefined)?.error === 'call_full';
     finish('ended', false, fromPhone);
-    return 'The call has ended.';
+    return full ? 'This call is full: six people are on it.' : 'The call has ended.';
   }
   mine = true;
+  iceServers = res.data.iceServers;
   claimAudio(FOCUS, () => {});
   emit({ phase: 'connecting' });
   router.push('/call');
   callAudio.begin(state.video, false, state.onPhone);
+  if (state.group) {
+    syncPeople(res.data.call.people);
+    return joinMesh(callId, withCamera);
+  }
   try {
-    await setUp(res.data.iceServers, withCamera, false);
+    await setUpMedia(withCamera);
+    if (state.callId !== callId) return null;
+    newLink(state.person?.userId ?? '', false);
+    ready = true;
     await pull();
-    if (offer && !peer?.remoteDescription) await answerOffer(offer);
   } catch {
     finish('failed', true);
     return 'Couldn’t connect the call.';
@@ -414,12 +619,14 @@ export function declineCall(byPhone = false): void {
   dismissed.add(callId);
   callAudio.stopRinging();
   if (state.onPhone && !byPhone) systemCalls.hangUp(callId);
-  void api.POST('/v1/calls/{callId}/signals', { params: { path: { callId } }, body: { type: 'bye', data: 'declined' } }).catch(() => undefined);
+  if (!state.group) {
+    void api.POST('/v1/calls/{callId}/signals', { params: { path: { callId } }, body: { type: 'bye', data: 'declined' } }).catch(() => undefined);
+  }
   void api.POST('/v1/calls/{callId}/decline', { params: { path: { callId } } }).catch(() => undefined);
   emit(IDLE);
 }
 
-/** Hangs up (or cancels while it rings). */
+/** Hangs up (or cancels while it rings). A group call goes on for the others. */
 export function endCall(): void {
   if (!inCall()) return;
   finish('ended', true);
@@ -445,15 +652,21 @@ export function toggleSpeaker(): void {
   emit({ speaker });
 }
 
+/** My picture on every connection (or none). */
+async function sendPicture(track: Track | null): Promise<void> {
+  for (const link of links.values()) await link.videoSender?.replaceTrack(track);
+}
+
 /** Turns my camera on (asking first) or off; they see it at once. A voice call can become a video call this way. */
 export async function toggleCamera(): Promise<StartProblem> {
-  if (!inCall() || !videoSender) return null;
+  if (!inCall()) return null;
+  if (!state.group && !onlyLink()?.videoSender) return null;
   if (state.cameraOn && videoTrack) {
-    await videoSender.replaceTrack(null);
+    await sendPicture(null);
     videoTrack.stop();
     videoTrack = null;
     emit({ cameraOn: false, localVideo: null });
-    void send('camera', 'off');
+    sendAll('camera', 'off');
     if (state.callId && state.onPhone) systemCalls.video(state.callId, false);
     return null;
   }
@@ -462,12 +675,12 @@ export async function toggleCamera(): Promise<StartProblem> {
   try {
     const track = (await getMedia(false, state.facing)).getVideoTracks()[0];
     if (!track) return null;
-    await videoSender.replaceTrack(track);
+    await sendPicture(track);
     videoTrack = track;
     // Video goes to the loudspeaker, as on any video call.
     route(true);
     emit({ cameraOn: true, localVideo: streamOf(track), speaker: true });
-    void send('camera', 'on');
+    sendAll('camera', 'on');
     if (state.callId && state.onPhone) systemCalls.video(state.callId, true);
   } catch {
     return 'Couldn’t turn on the camera.';
@@ -477,12 +690,12 @@ export async function toggleCamera(): Promise<StartProblem> {
 
 /** Front camera ↔ back camera. */
 export async function switchCamera(): Promise<void> {
-  if (!state.cameraOn || !videoSender || !videoTrack) return;
+  if (!state.cameraOn || !videoTrack) return;
   const facing: Facing = state.facing === 'user' ? 'environment' : 'user';
   try {
     const track = (await getMedia(false, facing)).getVideoTracks()[0];
     if (!track) return;
-    await videoSender.replaceTrack(track);
+    await sendPicture(track);
     videoTrack.stop();
     videoTrack = track;
     emit({ facing, localVideo: streamOf(track) });
@@ -521,6 +734,7 @@ export async function refresh(): Promise<void> {
     return;
   }
   if (mine) {
+    if (state.group) syncPeople(current.people);
     if (state.phase === 'outgoing' && current.state === 'connected') emit({ phase: 'connecting' });
     await pull();
   }
@@ -528,9 +742,12 @@ export async function refresh(): Promise<void> {
 
 async function ringFor(c: ServerCall) {
   const person = personOf(c);
-  emit({ ...IDLE, phase: 'incoming', callId: c.callId, chatId: c.chatId, person, video: c.video });
+  const group = !!c.group;
+  const title = c.title ?? null;
+  emit({ ...IDLE, phase: 'incoming', callId: c.callId, chatId: c.chatId, person, video: c.video, group, title });
   // The phone's own screen rings when it can (it may already, from the push); otherwise Circlo's, over the app.
-  const onPhone = systemCalls.available && (await systemCalls.incoming({ callId: c.callId, chatId: c.chatId, person, video: c.video, since: c.since }));
+  const shown = group ? { userId: person.userId, name: title ?? person.name } : person;
+  const onPhone = systemCalls.available && (await systemCalls.incoming({ callId: c.callId, chatId: c.chatId, person: shown, video: c.video, since: c.since }));
   if (state.phase !== 'incoming' || state.callId !== c.callId) return;
   if (onPhone) emit({ onPhone: true });
   else callAudio.ring();
@@ -573,7 +790,7 @@ export function watchCalls(): () => void {
   const sub = AppState.addEventListener('change', (s) => {
     if (s === 'active') tick();
     // Going to the background mid-call: tell the server at once that this side is still here.
-    else if (inCall() && state.callId && mine && state.phase === 'connected') {
+    else if (inCall() && state.callId && mine && (state.phase === 'connected' || state.group)) {
       void api.POST('/v1/calls/{callId}/alive', { params: { path: { callId: state.callId } } }).catch(() => undefined);
     }
   });
@@ -600,6 +817,48 @@ export function stopCalls(): void {
   else if (state.phase === 'incoming') callAudio.stopRinging();
   emit(IDLE);
   dismissed.clear();
+}
+
+// ---------- a group chat's call ----------
+
+export type ChatCall = components['schemas']['ChatCall'];
+
+/**
+ * The call that's on in a group chat (to join it), kept current: on every live change and when my own call changes.
+ * Null when there's none, or when I'm in it here.
+ */
+export function useChatCall(chatId: string | undefined, enabled: boolean): ChatCall | null {
+  const [found, setFound] = useState<{ chatId: string; call: ChatCall | null } | null>(null);
+  const call = useCall();
+  const myCallId = call.callId;
+  const myPhase = call.phase;
+  useEffect(() => {
+    if (!chatId || !enabled) return;
+    let alive = true;
+    const look = () => {
+      let asked: Promise<{ data?: ChatCall; response: { status: number } }>;
+      try {
+        asked = api.GET('/v1/chats/{chatId}/call', { params: { path: { chatId } } });
+      } catch {
+        return;
+      }
+      asked.then(
+        (r) => {
+          if (alive) setFound({ chatId, call: r.response.status === 200 && r.data ? r.data : null });
+        },
+        () => undefined,
+      );
+    };
+    look();
+    const off = onLiveChange(look);
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [chatId, enabled, myCallId, myPhase]);
+  if (!found || found.chatId !== chatId || !found.call) return null;
+  if (found.call.callId === myCallId && inCall(call)) return null;
+  return found.call;
 }
 
 // ---------- calls on or off ----------
@@ -642,6 +901,8 @@ export function useCallsEnabled(): boolean {
 export function resetCallsForTests(): void {
   enabled = null;
   mine = false;
+  ready = false;
+  for (const link of [...links.values()]) closeLink(link);
   dismissed.clear();
   emit(IDLE);
 }

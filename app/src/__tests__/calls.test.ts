@@ -4,6 +4,7 @@ import { callLine } from '@/components/call-row';
 import {
   answerCall,
   callClock,
+  callName,
   callStatus,
   declineCall,
   endCall,
@@ -11,6 +12,7 @@ import {
   refresh,
   resetCallsForTests,
   startCall,
+  startGroupCall,
   toggleCamera,
   toggleMute,
   watchCalls,
@@ -135,7 +137,7 @@ jest.mock('@/lib/live', () => ({ onLiveChange: () => () => {} }));
 const sara = { userId: 'sara', name: 'Sara', username: 'sara', avatarUrl: null };
 const ice = [{ urls: ['turn:turn.example.com:3478?transport=udp'], username: '1:abc', credential: 'x' }];
 const call = (extra: object) => ({ callId: 'c1', chatId: 'g1', person: sara, direction: 'out', video: false, state: 'ringing', since: '2026-12-01T10:00:00Z', ...extra });
-const signals = (list: { seq: number; type: string; data: string }[]) => ({ status: 200, data: { signals: list } });
+const signals = (list: { seq: number; type: string; data: string; from?: string }[]) => ({ status: 200, data: { signals: list } });
 const sent = (type: string) => mockCalls.filter((c) => c.path === '/v1/calls/{callId}/signals' && c.method === 'POST' && (c.body as { type: string }).type === type);
 
 beforeEach(() => {
@@ -449,5 +451,138 @@ describe('the phone’s own call screens (calls ring with Circlo closed)', () =>
     mockReplies['GET /v1/calls/{callId}/signals'] = signals([]);
     await act(async () => refresh());
     expect(mockSystem.ended).toHaveBeenCalledWith('c3', 'unanswered');
+  });
+});
+
+// Owner 2026-12-02: "group calls can be made too" (chose peer-to-peer, up to six): each phone connects to each of the others.
+describe('group calls', () => {
+  const ben = { userId: 'ben', name: 'Ben', username: 'ben', avatarUrl: null };
+  const cy = { userId: 'cy', name: 'Cy', username: 'cy', avatarUrl: null };
+  const groupCall = (extra: object) => call({ group: true, title: 'Lunch', people: [], ...extra });
+  const offerFrom = (seq: number, from: string) => ({ seq, type: 'offer', data: JSON.stringify({ type: 'offer', sdp: `o-${from}` }), from });
+  const to = (type: string) => sent(type).map((c) => (c.body as { to?: string }).to);
+  beforeEach(() => {
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([]);
+  });
+
+  it('rings the group; whoever joins offers to me, and I answer each of them', async () => {
+    mockReplies['POST /v1/calls'] = { status: 201, data: { call: groupCall({}), iceServers: ice } };
+    await act(async () => {
+      expect(await startGroupCall('g1', 'Lunch', false)).toBeNull();
+    });
+    expect(getCall()).toMatchObject({ phase: 'outgoing', group: true, title: 'Lunch', people: [] });
+    expect(callName(getCall())).toBe('Lunch');
+    expect(mockAudio.begin).toHaveBeenCalledWith(false, true, false);
+    // Nobody to offer to yet.
+    expect(sent('offer')).toHaveLength(0);
+
+    // Ben joins and offers.
+    mockReplies['GET /v1/calls/current'] = { status: 200, data: { call: groupCall({ state: 'connected', people: [ben] }), iceServers: ice } };
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([offerFrom(1, 'ben'), { seq: 2, type: 'candidate', data: JSON.stringify({ candidate: 'c-ben' }), from: 'ben' }]);
+    await act(async () => refresh());
+    expect(getCall().phase).toBe('connecting');
+    expect(getCall().people.map((p) => p.name)).toEqual(['Ben']);
+    expect(mockPeers[0].setRemoteDescription).toHaveBeenCalledWith({ type: 'offer', sdp: 'o-ben' });
+    expect(mockPeers[0].addIceCandidate).toHaveBeenCalledWith({ candidate: 'c-ben' });
+    expect(to('answer')).toEqual(['ben']);
+
+    // Then Cy.
+    mockReplies['GET /v1/calls/current'] = { status: 200, data: { call: groupCall({ state: 'connected', people: [ben, cy] }), iceServers: ice } };
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([offerFrom(3, 'cy')]);
+    await act(async () => refresh());
+    expect(mockPeers).toHaveLength(2);
+    expect(to('answer')).toEqual(['ben', 'cy']);
+    await act(async () => {
+      mockPeers[0].connectionState = 'connected';
+      mockPeers[0].fire('connectionstatechange');
+    });
+    expect(getCall().phase).toBe('connected');
+    expect(getCall().people.find((p) => p.userId === 'ben')?.connected).toBe(true);
+
+    // My camera goes to both, and each is told.
+    await act(async () => {
+      await toggleCamera();
+    });
+    expect(getCall().cameraOn).toBe(true);
+    for (const p of mockPeers) expect(p.transceivers[1].sender.replaceTrack).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'video' }));
+    expect(sent('camera').filter((c) => (c.body as { data: string }).data === 'on').map((c) => (c.body as { to?: string }).to)).toEqual(['ben', 'cy']);
+    // Cy's camera.
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([{ seq: 4, type: 'camera', data: 'on', from: 'cy' }]);
+    await act(async () => refresh());
+    expect(getCall().people.find((p) => p.userId === 'cy')?.camera).toBe(true);
+
+    // Ben leaves: his connection goes; it goes on with Cy.
+    mockReplies['GET /v1/calls/current'] = { status: 200, data: { call: groupCall({ state: 'connected', people: [cy] }), iceServers: ice } };
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([]);
+    await act(async () => refresh());
+    expect(mockPeers[0].close).toHaveBeenCalled();
+    expect(mockPeers[1].close).not.toHaveBeenCalled();
+    expect(getCall().people.map((p) => p.userId)).toEqual(['cy']);
+
+    // I leave: the server tells the others (no signal to each).
+    act(() => endCall());
+    expect(mockCalls.some((c) => c.path === '/v1/calls/{callId}/end')).toBe(true);
+    expect(sent('bye')).toHaveLength(0);
+    expect(mockPeers[1].close).toHaveBeenCalled();
+    expect(getCall()).toMatchObject({ phase: 'ended', people: [] });
+  });
+
+  it('joining one that’s on: I offer to everyone in it', async () => {
+    mockReplies['POST /v1/calls'] = { status: 201, data: { call: groupCall({ state: 'connected', direction: 'in', people: [sara, ben] }), iceServers: ice } };
+    await act(async () => {
+      expect(await startGroupCall('g1', 'Lunch', true)).toBeNull();
+    });
+    expect(getCall()).toMatchObject({ phase: 'connecting', cameraOn: true });
+    // No ringing tone when joining.
+    expect(mockAudio.begin).toHaveBeenCalledWith(true, false, false);
+    expect(to('offer')).toEqual(['sara', 'ben']);
+    expect(mockPeers).toHaveLength(2);
+    mockReplies['GET /v1/calls/current'] = { status: 200, data: { call: groupCall({ state: 'connected', direction: 'in', people: [sara, ben] }), iceServers: ice } };
+    // My heartbeat starts at once.
+    await act(async () => {
+      jest.advanceTimersByTime(10_000);
+    });
+    expect(mockCalls.some((c) => c.path === '/v1/calls/{callId}/alive')).toBe(true);
+
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([{ seq: 1, type: 'answer', data: JSON.stringify({ type: 'answer', sdp: 'a-sara' }), from: 'sara' }]);
+    await act(async () => refresh());
+    expect(mockPeers[0].setRemoteDescription).toHaveBeenCalledWith({ type: 'answer', sdp: 'a-sara' });
+    expect(mockPeers[1].setRemoteDescription).not.toHaveBeenCalled();
+  });
+
+  it('says when it’s full', async () => {
+    mockReplies['POST /v1/calls'] = { status: 409, error: { error: 'call_full' } };
+    expect(await startGroupCall('g1', 'Lunch', false)).toBe('This call is full: six people are on it.');
+    expect(getCall().phase).toBe('idle');
+  });
+
+  it('rings with the group’s title (on the phone’s screen too), and answering offers to those in it', async () => {
+    mockSystem.available = true;
+    mockReplies['GET /v1/calls/current'] = { status: 200, data: { call: groupCall({ direction: 'in', people: [sara] }), iceServers: ice } };
+    await act(async () => refresh());
+    expect(getCall()).toMatchObject({ phase: 'incoming', group: true, title: 'Lunch', person: { name: 'Sara' } });
+    expect(mockSystem.incoming).toHaveBeenCalledWith(expect.objectContaining({ person: expect.objectContaining({ name: 'Lunch' }) }));
+
+    mockReplies['POST /v1/calls/{callId}/answer'] = { status: 200, data: { call: groupCall({ direction: 'in', state: 'connected', people: [sara, ben] }), iceServers: ice } };
+    mockReplies['GET /v1/calls/{callId}/signals'] = signals([]);
+    await act(async () => {
+      expect(await answerCall(false)).toBeNull();
+    });
+    expect(to('offer')).toEqual(['sara', 'ben']);
+    expect(getCall().people.map((p) => p.name)).toEqual(['Sara', 'Ben']);
+  });
+
+  it('declining a group call doesn’t signal anyone', async () => {
+    mockReplies['GET /v1/calls/current'] = { status: 200, data: { call: groupCall({ direction: 'in' }), iceServers: ice } };
+    await act(async () => refresh());
+    act(() => declineCall());
+    expect(mockCalls.some((c) => c.path === '/v1/calls/{callId}/decline')).toBe(true);
+    expect(sent('bye')).toHaveLength(0);
+  });
+
+  it('says how a group call went', () => {
+    expect(callLine({ outcome: 'answered', seconds: 724, video: false }, false, true)).toBe('Group voice call · 12:04');
+    expect(callLine({ outcome: 'missed', video: true }, false, true)).toBe('Missed group video call');
+    expect(callLine({ outcome: 'missed', video: false }, true, true)).toBe('No one joined · group voice call');
   });
 });

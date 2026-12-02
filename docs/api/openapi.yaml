@@ -1351,12 +1351,16 @@ paths:
               schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } }
   /v1/calls:
     post:
-      summary: Call the other person in a 1:1 chat of mine
+      summary: Call the other person in a 1:1 chat of mine, or start or join my group chat's call
       description: >-
-        Rings them on all their devices. 503 `calls_off` when calls are off; 404 for an unknown chat, one I'm not in,
-        or when either of us blocked the other; 400 `group_call` for a chat that isn't two people; 429 `rate_limited`
-        (20 calls in 10 minutes); 409 `in_call` if I'm in a call; 409 `busy` if they are (recorded as a missed call for
-        them). Unanswered after 45 s it ends as missed.
+        1:1: rings them on all their devices. 503 `calls_off` when calls are off; 404 for an unknown chat, one I'm not
+        in, or when either of us blocked the other; 429 `rate_limited` (20 calls in 10 minutes); 409 `in_call` if I'm
+        in a call; 409 `busy` if they are (recorded as a missed call for them). Unanswered after 45 s it ends as missed.
+        A group chat (owner 2026-12-02): starts its group call, ringing everyone in it who isn't busy or blocked either
+        way with me, or joins the one that's on (`video` then doesn't matter); 409 `call_full` with 6 in it. Up to 6 are
+        in a group call at once, each connected straight to each of the others; whoever joins later sends the offer to
+        each person already in it. It ends when nobody's in it, or one is and nobody's being rung (ringing stops after
+        45 s), with one message from whoever started it ("Group voice call · 12:04", or "Missed group voice call").
       requestBody:
         required: true
         content:
@@ -1378,9 +1382,23 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /v1/chats/{chatId}/call:
+    get:
+      summary: My group chat's call, if one is on (to join it with POST /v1/calls)
+      parameters:
+        - { $ref: "#/components/parameters/ChatId" }
+      responses:
+        "200":
+          description: The call
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatCall" }
+        "204": { description: No call }
+        "404": { $ref: "#/components/responses/Error" }
   /v1/calls/current:
     get:
       summary: The call I'm in or that rings for me (every device of mine gets it)
+      description: A group call that rings for me is `ringing`; once I'm in it, `connected` (once two were in it).
       responses:
         "200":
           description: My call
@@ -1391,7 +1409,9 @@ paths:
   /v1/calls/{callId}/answer:
     post:
       summary: Answer a call ringing for me
-      description: 409 `not_ringing` if I'm the caller or it's already connected.
+      description: >-
+        409 `not_ringing` if I'm the caller or it's already connected (a group call: if it doesn't ring for me); 409
+        `call_full` for a group call with 6 in it. My other phones stop ringing.
       parameters:
         - { $ref: "#/components/parameters/CallId" }
       responses:
@@ -1405,7 +1425,9 @@ paths:
   /v1/calls/{callId}/decline:
     post:
       summary: Decline a call ringing for me (recorded as declined)
-      description: 409 `not_ringing` if I'm the caller or it's already connected.
+      description: >-
+        409 `not_ringing` if I'm the caller or it's already connected. A group call stops ringing for me and goes on (it
+        ends, missed, when everyone has declined).
       parameters:
         - { $ref: "#/components/parameters/CallId" }
       responses:
@@ -1417,7 +1439,8 @@ paths:
       summary: Hang up
       description: >-
         Either side. Once connected it's recorded as answered with its length; while it rings, the caller ending it
-        is a missed call and the callee ending it declines.
+        is a missed call and the callee ending it declines. In a group call I leave it and it goes on for the others;
+        the last one out (or the only one left, with nobody rung) ends it.
       parameters:
         - { $ref: "#/components/parameters/CallId" }
       responses:
@@ -1427,8 +1450,9 @@ paths:
     post:
       summary: My app is still in the call
       description: >-
-        Every 10 s while connected. When one side hasn't sent it for over 90 s the call ends (answered, counted to that
-        side's last one). Calls last at most 4 hours.
+        Every 10 s while connected (in a group call, from joining). When one side hasn't sent it for over 90 s the call
+        ends (answered, counted to that side's last one); in a group call they're out of it. Calls last at most 4 hours.
+        404 in a group call once I've been taken out of its chat (I'm out of the call too).
       parameters:
         - { $ref: "#/components/parameters/CallId" }
       responses:
@@ -1438,8 +1462,9 @@ paths:
     post:
       summary: Send a WebRTC signal to the other person (wakes their app)
       description: >-
-        Never logged or stored beyond the call. 400 `invalid_signal` (type), 400 `signal_too_large` (data over 64 KB),
-        409 `too_many_signals` (500 per call, or 2 MB in all).
+        Never logged or stored beyond the call. 400 `invalid_signal` (type; a group call without `to`), 400
+        `signal_too_large` (data over 64 KB), 409 `too_many_signals` (500 per call, or 2 MB in all; a group call 3000,
+        or 6 MB). In a group call, 404 when `to` isn't in it or is blocked either way with me.
       parameters:
         - { $ref: "#/components/parameters/CallId" }
       requestBody:
@@ -1452,13 +1477,14 @@ paths:
               properties:
                 type: { type: string, enum: [offer, answer, candidate, camera, bye] }
                 data: { type: string, description: "Opaque to the server (for example JSON from the app); up to 64 KB" }
+                to: { $ref: "#/components/schemas/Id", description: "Group calls only: whom it's for" }
       responses:
         "200": { $ref: "#/components/responses/Status" }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
     get:
-      summary: What the other person sent, after `after`
+      summary: What the others sent me, after `after` (a group call counts from when I joined)
       parameters:
         - { $ref: "#/components/parameters/CallId" }
         - { name: after, in: query, schema: { type: integer, format: int64, default: 0 } }
@@ -2524,8 +2550,11 @@ components:
         video: { type: boolean }
     Call:
       type: object
-      description: A call as I see it. `person` is the other one.
-      required: [callId, chatId, person, direction, video, state, since]
+      description: >-
+        A call as I see it. `person` is the other one (a group call: who started it). A group call has its `title` (the
+        group's name, or "Ana and 2 others") and who else is in it now (`people`, minus anyone blocked either way with
+        me).
+      required: [callId, chatId, person, direction, video, state, since, group, people]
       properties:
         callId: { $ref: "#/components/schemas/Id" }
         chatId: { $ref: "#/components/schemas/Id" }
@@ -2537,6 +2566,21 @@ components:
         video: { type: boolean }
         state: { type: string, enum: [ringing, connected] }
         since: { type: string, format: date-time, description: "When it started ringing, or when it connected" }
+        group: { type: boolean }
+        title:
+          oneOf:
+            - { type: string }
+            - { type: "null" }
+        people: { type: array, items: { $ref: "#/components/schemas/Person" } }
+    ChatCall:
+      type: object
+      description: A group chat's call that's on, for anyone in the chat to join.
+      required: [callId, video, people, since]
+      properties:
+        callId: { $ref: "#/components/schemas/Id" }
+        video: { type: boolean }
+        people: { type: array, items: { $ref: "#/components/schemas/Person" }, description: "Who's in it (minus anyone blocked either way with me)" }
+        since: { type: string, format: date-time }
     IceServer:
       type: object
       description: >-
@@ -2556,11 +2600,12 @@ components:
         iceServers: { type: array, items: { $ref: "#/components/schemas/IceServer" } }
     CallSignal:
       type: object
-      required: [seq, type, data]
+      required: [seq, type, data, from]
       properties:
         seq: { type: integer, format: int64, description: "Counts from 1 for each recipient" }
         type: { type: string, enum: [offer, answer, candidate, camera, bye] }
         data: { type: string }
+        from: { $ref: "#/components/schemas/Id" }
     Quote:
       type: object
       description: >-
