@@ -1,20 +1,27 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { CallSound, CallVideo } from '@/components/call-video';
+import { SelfView } from '@/components/self-view';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { callAudio } from '@/lib/call-audio';
 import { callStatus, endCall, switchCamera, toggleCamera, toggleMute, toggleSpeaker, useCall } from '@/lib/calls';
 import { showAlert } from '@/lib/dialog';
+import { callChromeHidesItself } from '@/lib/pip';
 
 /**
  * The call screen (PLAN.md "Calls"), WhatsApp/FaceTime style: their picture full screen when their camera is on (else
- * their photo and name), mine small in a corner, the status (Calling…, 0:42, Call ended), and Speaker, Camera, Switch
- * camera, Mute and End. Going back keeps the call going (a bar on top brings you back here).
+ * their photo and name, large, in the middle), mine small in a corner that can be dragged out of the way, the status
+ * (Calling…, 0:42, Call ended), and Speaker, Camera, Switch camera, Mute and End. Going back keeps the call going (a
+ * bar on top brings you back here).
+ *
+ * Owner 2026-12-02: once their picture shows, their name moves out of the middle to a small line at the top, and a
+ * tap on the picture hides the buttons and the name (they hide by themselves after a few seconds; never with a
+ * screen reader on).
  */
 export default function CallScreen() {
   const call = useCall();
@@ -32,8 +39,28 @@ export default function CallScreen() {
   }, [call.phase]);
 
   const person = call.person;
-  const theirVideo = call.remoteCamera && call.remote && call.remote.getVideoTracks().length > 0;
+  const theirVideo = !!(call.remoteCamera && call.remote && call.remote.getVideoTracks().length > 0);
   const over = call.phase === 'ended';
+  const [screenReader, setScreenReader] = useState(false);
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled().then(setScreenReader, () => undefined);
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setScreenReader);
+    return () => sub.remove();
+  }, []);
+  const hides = callChromeHidesItself({ phase: call.phase, theirVideo }) && !screenReader;
+  const [chrome, setChrome] = useState(true);
+  // Their picture just came on (or went): the buttons show again, and hide after a moment.
+  const [hidesBefore, setHidesBefore] = useState(hides);
+  if (hides !== hidesBefore) {
+    setHidesBefore(hides);
+    setChrome(true);
+  }
+  useEffect(() => {
+    if (!hides || !chrome) return;
+    const timer = setTimeout(() => setChrome(false), 5_000);
+    return () => clearTimeout(timer);
+  }, [hides, chrome]);
+  const shown = chrome || !hides;
   const camera = () =>
     void toggleCamera().then((problem) => {
       if (problem) showAlert('Camera', problem);
@@ -42,20 +69,39 @@ export default function CallScreen() {
   return (
     <View className="flex-1 bg-black">
       <CallSound stream={call.remote} />
-      {theirVideo && call.remote ? <CallVideo stream={call.remote} className="absolute inset-0" /> : null}
-      <SafeAreaView className="flex-1 justify-between">
-        <View className="flex-row items-center px-4 pt-2">
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to Circlo (the call goes on)" hitSlop={10} onPress={() => router.back()} className="p-2 active:opacity-60">
+      {theirVideo && call.remote ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={shown ? 'Hide the buttons' : 'Show the buttons'}
+          onPress={() => setChrome((c) => !c)}
+          className="absolute inset-0">
+          <CallVideo stream={call.remote} className="h-full w-full" />
+        </Pressable>
+      ) : null}
+      <SafeAreaView className="pointer-events-box-none flex-1 justify-between">
+        <View className={`pointer-events-box-none flex-row items-center gap-1 px-4 pt-2 ${shown ? '' : 'opacity-0'}`}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to Circlo (the call goes on)"
+            hitSlop={10}
+            disabled={!shown}
+            onPress={() => router.back()}
+            className="p-2 active:opacity-60">
             <Icon name="chevron-down" size={26} color="#FFFFFF" />
           </Pressable>
-          <View className="flex-1" />
+          {theirVideo ? (
+            // Their picture is on: the name and the time sit up here, small, out of the way.
+            <View className="flex-shrink flex-row items-center gap-2 rounded-full bg-black/40 px-3 py-1">
+              <Text numberOfLines={1} className="flex-shrink text-base font-semibold text-white">
+                {person?.name ?? ''}
+              </Text>
+              <Text className="text-sm text-white/80">{callStatus(call, now)}</Text>
+            </View>
+          ) : null}
         </View>
 
         {theirVideo ? (
-          <View className="items-center gap-1 px-6">
-            <Text className="text-xl font-bold text-white">{person?.name ?? ''}</Text>
-            <Text className="text-base text-white/80">{callStatus(call, now)}</Text>
-          </View>
+          <View className="pointer-events-none" />
         ) : (
           <View className="items-center gap-4 px-6">
             <Avatar size="xl" id={person?.userId} name={person?.name} uri={person?.avatarUrl} />
@@ -66,12 +112,7 @@ export default function CallScreen() {
           </View>
         )}
 
-        <View className="gap-6 px-6 pb-6">
-          {call.cameraOn && call.localVideo ? (
-            <View className="absolute -top-56 right-4 h-48 w-32 overflow-hidden rounded-2xl border border-white/30">
-              <CallVideo stream={call.localVideo} mirror={call.facing === 'user'} onTop className="h-full w-full" />
-            </View>
-          ) : null}
+        <View className={`gap-6 px-6 pb-6 ${shown ? 'pointer-events-box-none' : 'pointer-events-none opacity-0'}`}>
           <View className="flex-row items-center justify-center gap-5">
             {callAudio.hasSpeakerChoice ? (
               <Round icon="volume-high" label={call.speaker ? 'Speaker on' : 'Speaker off'} on={call.speaker} disabled={over} onPress={toggleSpeaker} />
@@ -92,6 +133,7 @@ export default function CallScreen() {
           </View>
         </View>
       </SafeAreaView>
+      {call.cameraOn && call.localVideo ? <SelfView stream={call.localVideo} mirror={call.facing === 'user'} buttons={shown} /> : null}
     </View>
   );
 }
