@@ -225,6 +225,13 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
     someone wants may not be among them; it isn't offered before a search (owner 2026-11-30). A kind whose catalogue
     has no key, or fails, finds nothing, so it's add by name only (`searchable: false`). Not used: Google
     Books (its terms forbid ever charging users), Steam (undocumented endpoints, PC games only).
+  - **Facts** (owner 2026-12-02, `GET /v1/shelf/facts`, v1.3): shown under an item where it's opened (mine, a
+    connection's, and before adding). Films and series: TMDB's age rating in the phone's region (expo-localization),
+    else the US one marked "(US)", and TMDB's audience score (10 votes or more; IMDb and Rotten Tomatoes scores need
+    paid licences, so not those). Books: Open Library readers' star rating (`/works/<id>/ratings.json`, 3 or more).
+    Albums and songs: "Explicit" when Deezer's public search (no key) has the same title by the same artist marked
+    explicit; nothing is said when it's clean or unknown. Asked by the server and cached a day, shared by everyone; the
+    region never leaves Circlo (TMDB answers for every country at once). Deezer is credited in Settings → About.
   - **Covers** go through Circlo's signed image links (`ReadingImages`, `/v1/reading/image`), as in Feeds, so the
     catalogues never see who looks. Only cover addresses that came from a catalogue answer are ever signed; the
     app never sends an image address.

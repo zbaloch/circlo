@@ -4,6 +4,8 @@
  * about an item goes to its own audience. Catalogue search runs on the server, so the catalogues never see who
  * searches; covers come through Circlo's signed image links.
  */
+import { getLocales } from 'expo-localization';
+
 import { api, API_URL, ok } from '@/api/client';
 import type { components } from '@/api/schema';
 import type { IconName } from '@/components/ui/icon';
@@ -346,4 +348,96 @@ export async function moveShelfItem(itemId: string, state: ShelfState): Promise<
 
 export async function removeShelfItem(itemId: string): Promise<void> {
   ok(await api.DELETE('/v1/shelf/{itemId}', { params: { path: { itemId } } }));
+}
+
+// ---------- facts (owner 2026-12-02: age ratings, how much people liked it, explicit) ----------
+
+/** What the catalogues say about an entry; any part null when they don't. */
+export type ShelfFacts = {
+  ageRating: string | null;
+  /** Whose rating it is: mine, or the US one when my country has none. */
+  ratingCountry: string | null;
+  score: { value: number; outOf: number; votes: number; source: 'tmdb' | 'openlibrary' } | null;
+  explicit: boolean | null;
+};
+
+/** One badge under an entry: the words shown, and what a screen reader says. */
+export type FactBadge = { key: 'rating' | 'score' | 'explicit'; text: string; label: string; star?: boolean };
+
+/** 1200 → "1.2k", 2_400_000 → "2.4M" (pure). */
+export function compactCount(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0).replace(/\.0$/, '')}k`;
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+}
+
+/**
+ * The badges for an entry's facts (pure): its age rating ("PG-13", with "(US)" when it isn't my country's), how much
+ * people liked it ("★ 8.2/10 · TMDB"), and "Explicit". Nothing is said about a clean album: only explicit is marked.
+ */
+export function factBadges(f: ShelfFacts | null | undefined, myCountry: string | null): FactBadge[] {
+  if (!f) return [];
+  const out: FactBadge[] = [];
+  if (f.ageRating) {
+    const elsewhere = f.ratingCountry && f.ratingCountry !== myCountry?.toUpperCase() ? f.ratingCountry : null;
+    out.push({
+      key: 'rating',
+      text: elsewhere ? `${f.ageRating} (${elsewhere})` : f.ageRating,
+      label: `Rated ${f.ageRating}${elsewhere ? ` in ${elsewhere === 'US' ? 'the US' : elsewhere}` : ''}`,
+    });
+  }
+  if (f.score) {
+    const { value, outOf, votes, source } = f.score;
+    const where = source === 'tmdb' ? 'TMDB' : 'Open Library';
+    const who = source === 'tmdb' ? 'ratings' : 'readers';
+    out.push({
+      key: 'score',
+      star: true,
+      text: `${value.toFixed(1)}/${outOf} · ${compactCount(votes)} ${who} on ${where}`,
+      label: `${value.toFixed(1)} out of ${outOf} from ${votes} ${who} on ${where}`,
+    });
+  }
+  if (f.explicit) out.push({ key: 'explicit', text: 'Explicit', label: 'Explicit' });
+  return out;
+}
+
+/** This device's country (its region setting), for age ratings; null when it has none. */
+export function myCountry(): string | null {
+  try {
+    const region = getLocales()[0]?.regionCode;
+    return region && /^[A-Za-z]{2}$/.test(region) ? region.toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Only kinds the catalogues have facts for: films and series (rating, score), books (readers), albums and songs (explicit). */
+const HAS_FACTS: ShelfKind[] = ['film', 'series', 'book', 'album', 'song'];
+const knownFacts = new Map<string, ShelfFacts>();
+
+/** What the catalogues say about an entry (asked once per entry while the app runs); null for a typed or other entry. */
+export type FactsFor = { kind: ShelfKind; source?: ShelfSource | null; sourceId?: string | null; title: string; byline?: string | null };
+
+export async function fetchShelfFacts(entry: FactsFor): Promise<ShelfFacts | null> {
+  if (!entry.source || !entry.sourceId || !HAS_FACTS.includes(entry.kind)) return null;
+  const key = `${entry.source}:${entry.sourceId}`;
+  const known = knownFacts.get(key);
+  if (known) return known;
+  const country = myCountry();
+  const music = entry.kind === 'album' || entry.kind === 'song';
+  const r = ok(
+    await api.GET('/v1/shelf/facts', {
+      params: {
+        query: {
+          source: entry.source,
+          sourceId: entry.sourceId,
+          ...(music ? { title: entry.title, ...(entry.byline ? { byline: entry.byline } : {}) } : {}),
+          ...(country ? { country } : {}),
+        },
+      },
+    }),
+  );
+  const facts: ShelfFacts = { ageRating: r.ageRating ?? null, ratingCountry: r.ratingCountry ?? null, score: r.score ?? null, explicit: r.explicit ?? null };
+  knownFacts.set(key, facts);
+  return facts;
 }

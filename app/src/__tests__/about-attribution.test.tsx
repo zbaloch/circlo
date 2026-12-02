@@ -12,5 +12,7 @@ describe('About', () => {
     expect(screen.getByLabelText('TMDB')).toBeTruthy();
     expect(screen.getByText('This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.')).toBeTruthy();
     expect(screen.getByText(/Open Library.*MusicBrainz.*IGDB.*TMDB/)).toBeTruthy();
+    // Owner 2026-12-02: explicit music comes from Deezer, credited here.
+    expect(screen.getByText(/explicit from Deezer/)).toBeTruthy();
   });
 });

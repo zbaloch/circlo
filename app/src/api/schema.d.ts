@@ -4187,6 +4187,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/shelf/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Facts about a Shelf catalogue entry (owner 2026-12-02), asked by the server and cached for a day: a film's or series' age rating in country (else the US one; ratingCountry says whose) and TMDB audience score, Open Library readers' rating for a book, and whether Deezer marks an album or song explicit (looked up by title and byline). Any field null when the catalogue doesn't say or didn't answer. The country is never sent to a catalogue. 120 a minute. Errors invalid_source, invalid_request (400) */
+        get: {
+            parameters: {
+                query: {
+                    source: string;
+                    sourceId: string;
+                    title?: string;
+                    byline?: string;
+                    country?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What the catalogues say */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description As the country rates it: PG-13, 12A, TV-MA, FSK 16… */
+                            ageRating?: string | null;
+                            ratingCountry?: string | null;
+                            score?: {
+                                value: number;
+                                /** @description 10 for TMDB */
+                                outOf: number;
+                                votes: number;
+                                /** @enum {string} */
+                                source: "tmdb" | "openlibrary";
+                            } | null;
+                            explicit?: boolean | null;
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/shelf": {
         parameters: {
             query?: never;

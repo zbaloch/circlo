@@ -14,7 +14,8 @@
   strangers see none; `onlyMe` and `audience` (with the circle id) only go to me. Connections get an item's id and catalogue entry so they
   can add it to their own Shelf (`copyOf`, owner 2026-12-01), which copies only what they may see. Links to posts about an item go through
   `PostAccess.VISIBLE`. Catalogues are asked only by the server; only cover addresses that came from a catalogue
-  answer are ever signed.
+  answer are ever signed. Facts (`ShelfCatalogs.facts`, owner 2026-12-02: age rating, score, explicit) are public
+  catalogue data cached a day; the asker's country is never sent to a catalogue.
   Responses about other people use `People.Person` (name, username, photo), never their email. The only signed-out
   read of a person is `GET /v1/invites/{token}/card` (name and photo of a current link's owner, for link previews).
   `GET /v1/admin/growth` (admins by email, `growth.Admins`) returns counts only, never about one person.

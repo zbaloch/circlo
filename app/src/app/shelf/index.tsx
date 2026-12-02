@@ -8,7 +8,7 @@ import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { Sheet } from '@/components/sheet';
 import { ShelfPicker } from '@/components/shelf-picker';
-import { CoverCredit, ShelfAudienceRow, ShelfFilterChips, ShelfGrid, ShelfPostCard, StateChips } from '@/components/shelf-ui';
+import { CoverCredit, ShelfAudienceRow, ShelfFactsRow, ShelfFilterChips, ShelfGrid, ShelfPostCard, StateChips } from '@/components/shelf-ui';
 import { loadAddressBook, type AddressBook } from '@/lib/addressbook';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
@@ -209,6 +209,7 @@ export default function ShelfScreen() {
         {adding ? (
           <View className="gap-4 px-5 pb-2">
             <ShelfPostCard card={pickCard(adding.pick, adding.state)} />
+            <ShelfFactsRow entry={adding.pick} />
             <StateChips kind={adding.pick.kind} selected={adding.state} onSelect={(state) => setAdding({ ...adding, state })} />
             <ShelfAudienceRow book={book} value={adding.audience} onChange={(audience) => setAdding({ ...adding, audience })} />
             <View className="flex-row gap-3">
@@ -226,6 +227,7 @@ export default function ShelfScreen() {
       <Sheet visible={!!open} title={open?.title ?? ''} onClose={() => setOpen(null)}>
         {open ? (
           <View className="gap-1 px-5 pb-2">
+            <ShelfFactsRow entry={open} className="pb-2" />
             <StateChips kind={open.kind} selected={open.state} onSelect={(state) => move(open, state)} />
             {open.coverCredit ? (
               <View className="pt-2">

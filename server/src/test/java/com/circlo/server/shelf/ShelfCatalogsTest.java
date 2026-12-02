@@ -124,6 +124,79 @@ class ShelfCatalogsTest {
                         + "involved_companies.developer; where version_parent = null; limit 10;");
     }
 
+    // Owner 2026-12-02: "show the rating like PG, PG13, 18+… for music can there be explicit indicator… for books…
+    // some sort of ratings to show if people have generally liked it".
+
+    @Test
+    void readsAFilmsAgeRatingsAndAudienceScore() {
+        ShelfCatalogs.Screen s = ShelfCatalogs.tmdbFacts(json("""
+                {"vote_average": 8.234, "vote_count": 2104, "release_dates": {"results": [
+                  {"iso_3166_1": "US", "release_dates": [{"certification": "", "type": 1}, {"certification": "PG-13", "type": 3}]},
+                  {"iso_3166_1": "GB", "release_dates": [{"certification": "12A", "type": 3}, {"certification": "12", "type": 5}]},
+                  {"iso_3166_1": "DE", "release_dates": [{"certification": "", "type": 3}]}
+                ]}}"""), true);
+        assertThat(s.ratings()).isEqualTo(Map.of("US", "PG-13", "GB", "12A"));
+        assertThat(s.score()).isEqualTo(new ShelfCatalogs.Score(8.2, 10, 2104, "tmdb"));
+        // Mine when there is one, else the US one, saying whose it is.
+        assertThat(ShelfCatalogs.ratingFor(s.ratings(), "gb")).containsExactly("12A", "GB");
+        assertThat(ShelfCatalogs.ratingFor(s.ratings(), "DE")).containsExactly("PG-13", "US");
+        assertThat(ShelfCatalogs.ratingFor(s.ratings(), null)).containsExactly("PG-13", "US");
+        assertThat(ShelfCatalogs.ratingFor(Map.of("GB", "15"), "FR")).containsExactly(null, null);
+    }
+
+    @Test
+    void readsASeriesRatingsAndLeavesOutAScoreFromAFewVotes() {
+        ShelfCatalogs.Screen s = ShelfCatalogs.tmdbFacts(json("""
+                {"vote_average": 9.9, "vote_count": 4, "content_ratings": {"results": [
+                  {"iso_3166_1": "US", "rating": "TV-MA"}, {"iso_3166_1": "AU", "rating": "MA 15+"}
+                ]}}"""), false);
+        assertThat(s.ratings()).isEqualTo(Map.of("US", "TV-MA", "AU", "MA 15+"));
+        assertThat(s.score()).isNull();
+    }
+
+    @Test
+    void readsOpenLibraryReadersRatings() {
+        assertThat(ShelfCatalogs.openLibraryRating(json("""
+                {"summary": {"average": 4.4375, "count": 48}, "counts": {"1": 1}}""")))
+                .isEqualTo(new ShelfCatalogs.Score(4.4, 5, 48, "openlibrary"));
+        assertThat(ShelfCatalogs.openLibraryRating(json("""
+                {"summary": {"average": 5.0, "count": 1}}"""))).isNull();
+        assertThat(ShelfCatalogs.openLibraryRating(json("""
+                {"summary": {"average": null, "count": 0}}"""))).isNull();
+    }
+
+    @Test
+    void findsWhetherDeezerMarksAnAlbumOrSongExplicit() {
+        String answer = """
+                {"data": [
+                  {"title": "My Beautiful Dark Twisted Fantasy", "explicit_lyrics": false, "artist": {"name": "Kanye West"}},
+                  {"title": "My Beautiful Dark Twisted Fantasy (Deluxe)", "explicit_lyrics": true, "artist": {"name": "Kanye West"}},
+                  {"title": "My Beautiful Dark Twisted Fantasy", "explicit_lyrics": true, "artist": {"name": "Tribute Band"}}
+                ]}""";
+        // Any version by the same artist with the same title that's explicit makes it explicit.
+        assertThat(ShelfCatalogs.deezerExplicit(json(answer), "My Beautiful Dark Twisted Fantasy", "Kanye West")).isTrue();
+        assertThat(ShelfCatalogs.deezerExplicit(json("""
+                {"data": [{"title": "Abbey Road (Remastered)", "explicit_lyrics": false, "artist": {"name": "The Beatles"}}]}"""),
+                "Abbey Road", "The Beatles")).isFalse();
+        // Not there (another artist's song of the same name): unknown, not "clean".
+        assertThat(ShelfCatalogs.deezerExplicit(json(answer), "My Beautiful Dark Twisted Fantasy", "Someone Else")).isNull();
+        assertThat(ShelfCatalogs.deezerExplicit(json("{\"data\": []}"), "x", null)).isNull();
+    }
+
+    @Test
+    void matchesArtistsTheWayDeezerNamesThem() {
+        assertThat(ShelfCatalogs.firstArtist("Jay-Z & Kanye West")).isEqualTo("Jay-Z");
+        assertThat(ShelfCatalogs.firstArtist("Drake feat. Rihanna")).isEqualTo("Drake");
+        assertThat(ShelfCatalogs.firstArtist(" ")).isNull();
+        assertThat(ShelfCatalogs.sameArtist("Simon & Garfunkel", "Simon & Garfunkel")).isTrue();
+        assertThat(ShelfCatalogs.sameArtist("JAY-Z", "Jay-Z & Kanye West")).isTrue();
+        assertThat(ShelfCatalogs.sameArtist("Beyoncé", "Beyoncé")).isTrue();
+        assertThat(ShelfCatalogs.sameArtist("Jay", "Kanye West")).isFalse();
+        assertThat(ShelfCatalogs.sameArtist(null, "Kanye West")).isFalse();
+        assertThat(ShelfCatalogs.matchKey("Something - 2019 Mix")).isEqualTo("something");
+        assertThat(ShelfCatalogs.matchKey("Abbey Road [Super Deluxe]")).isEqualTo("abbeyroad");
+    }
+
     @Test
     void sourcesBelongToOneKind() {
         assertThat(ShelfCatalogs.kindOf("openlibrary", "OL1W")).isEqualTo("book");

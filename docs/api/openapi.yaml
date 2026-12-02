@@ -1661,6 +1661,42 @@ paths:
                   results: { type: array, items: { $ref: "#/components/schemas/ShelfResult" } }
         "400": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
+  /v1/shelf/facts:
+    get:
+      summary: >-
+        Facts about a Shelf catalogue entry (owner 2026-12-02), asked by the server and cached for a day: a film's or
+        series' age rating in country (else the US one; ratingCountry says whose) and TMDB audience score, Open Library
+        readers' rating for a book, and whether Deezer marks an album or song explicit (looked up by title and byline).
+        Any field null when the catalogue doesn't say or didn't answer. The country is never sent to a catalogue. 120 a
+        minute. Errors invalid_source, invalid_request (400)
+      parameters:
+        - { name: source, in: query, required: true, schema: { type: string } }
+        - { name: sourceId, in: query, required: true, schema: { type: string, maxLength: 100 } }
+        - { name: title, in: query, required: false, schema: { type: string, maxLength: 300 } }
+        - { name: byline, in: query, required: false, schema: { type: string, maxLength: 300 } }
+        - { name: country, in: query, required: false, schema: { type: string, pattern: "^[A-Za-z]{2}$" } }
+      responses:
+        "200":
+          description: What the catalogues say
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ageRating: { type: string, nullable: true, description: "As the country rates it: PG-13, 12A, TV-MA, FSK 16…" }
+                  ratingCountry: { type: string, nullable: true }
+                  score:
+                    type: object
+                    nullable: true
+                    required: [value, outOf, votes, source]
+                    properties:
+                      value: { type: number }
+                      outOf: { type: integer, description: 10 for TMDB, 5 for Open Library }
+                      votes: { type: integer }
+                      source: { type: string, enum: [tmdb, openlibrary] }
+                  explicit: { type: boolean, nullable: true }
+        "400": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /v1/shelf:
     post:
       summary: >-

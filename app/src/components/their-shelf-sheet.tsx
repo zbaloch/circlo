@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 
 import { Button } from '@/components/form';
 import { Sheet } from '@/components/sheet';
-import { ShelfAudienceRow, ShelfPostCard, StateChips } from '@/components/shelf-ui';
+import { ShelfAudienceRow, ShelfFactsRow, ShelfPostCard, StateChips } from '@/components/shelf-ui';
 import type { AddressBook } from '@/lib/addressbook';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -59,6 +59,7 @@ export function TheirShelfSheet({ entry, owner, mine, book, onClose, onAdded }: 
       {entry ? (
         <View className="gap-3 px-5 pb-2">
           <ShelfPostCard card={entry} />
+          <ShelfFactsRow entry={entry} />
           {entry.postId ? (
             <Pressable
               accessibilityRole="button"
