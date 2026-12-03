@@ -51,6 +51,8 @@
   Setup: `docs/ops/coturn.md`. Group calls (`GroupCalls`, owner 2026-12-02): a group chat's call, up to 6, each phone
   connected to each other one; the server keeps who's in it and passes each signal only to its `to`, never between
   people who blocked each other; only the people in it or rung for it see it, and anyone in the chat that it's on.
+  Only apps that send `groupcalls` in X-Circlo-Features see or start group calls; older ones get a group call's
+  message as text only (no `call`), so they offer no "Call back".
   Ringing with the app closed (owner 2026-12-02): `CallRinger` pushes to each phone's call
   token (`devices.call_token_enc`, sealed like push tokens), with the caller's name, user id and the call and chat ids
   (the owner accepted Apple and Google seeing names); never a photo link, email or anything else.

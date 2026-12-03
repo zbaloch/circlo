@@ -21,6 +21,11 @@ public final class CallTexts {
         };
     }
 
+    /** Whether a call message's text is a group call's (these texts are only ever written by {@link #text}). */
+    public static boolean isGroup(String text) {
+        return text != null && (text.startsWith("Group ") || text.contains(" group "));
+    }
+
     /** m:ss, or h:mm:ss from an hour. */
     static String duration(int seconds) {
         int h = seconds / 3600;

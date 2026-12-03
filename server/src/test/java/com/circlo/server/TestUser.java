@@ -20,6 +20,8 @@ final class TestUser {
     UUID deviceId;
     String accessToken;
     String refreshToken;
+    /** What this user's app announces in X-Circlo-Features on every call (null: nothing, like 1.2 in the stores). */
+    String features;
 
     TestUser(IntegrationTest it, String username, String email, String password) {
         this.it = it;
@@ -58,12 +60,27 @@ final class TestUser {
         return r.getBody();
     }
 
+    /** From now on this user's app announces `features` (X-Circlo-Features). */
+    TestUser app(String features) {
+        this.features = features;
+        return this;
+    }
+
     ResponseEntity<Map<String, Object>> call(String method, String path, Object body) {
-        return it.call(method, path, body, accessToken);
+        return it.call(method, path, body, accessToken, features);
+    }
+
+    /** One call from an app that announces `features`. */
+    ResponseEntity<Map<String, Object>> callWith(String features, String method, String path, Object body) {
+        return it.call(method, path, body, accessToken, features);
     }
 
     ResponseEntity<List<Map<String, Object>>> list(String method, String path, Object body) {
-        return it.list(method, path, body, accessToken);
+        return it.list(method, path, body, accessToken, features);
+    }
+
+    ResponseEntity<List<Map<String, Object>>> listWith(String features, String method, String path, Object body) {
+        return it.list(method, path, body, accessToken, features);
     }
 
     int status(String method, String path, Object body) {

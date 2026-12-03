@@ -1361,6 +1361,9 @@ paths:
         in a group call at once, each connected straight to each of the others; whoever joins later sends the offer to
         each person already in it. It ends when nobody's in it, or one is and nobody's being rung (ringing stops after
         45 s), with one message from whoever started it ("Group voice call · 12:04", or "Missed group voice call").
+        Group calls only work for apps that send `groupcalls` in X-Circlo-Features: from any other app a group chat is
+        400 `group_call`, `/v1/calls/current` never shows a group call, and a group call's message comes without `call`
+        (its text only).
       requestBody:
         required: true
         content:
@@ -1398,7 +1401,9 @@ paths:
   /v1/calls/current:
     get:
       summary: The call I'm in or that rings for me (every device of mine gets it)
-      description: A group call that rings for me is `ringing`; once I'm in it, `connected` (once two were in it).
+      description: >-
+        A group call that rings for me is `ringing`; once I'm in it, `connected` (once two were in it). Group calls
+        only to apps that send `groupcalls` in X-Circlo-Features.
       responses:
         "200":
           description: My call

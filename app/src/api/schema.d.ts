@@ -3328,7 +3328,7 @@ export interface paths {
         put?: never;
         /**
          * Call the other person in a 1:1 chat of mine, or start or join my group chat's call
-         * @description 1:1: rings them on all their devices. 503 `calls_off` when calls are off; 404 for an unknown chat, one I'm not in, or when either of us blocked the other; 429 `rate_limited` (20 calls in 10 minutes); 409 `in_call` if I'm in a call; 409 `busy` if they are (recorded as a missed call for them). Unanswered after 45 s it ends as missed. A group chat (owner 2026-12-02): starts its group call, ringing everyone in it who isn't busy or blocked either way with me, or joins the one that's on (`video` then doesn't matter); 409 `call_full` with 6 in it. Up to 6 are in a group call at once, each connected straight to each of the others; whoever joins later sends the offer to each person already in it. It ends when nobody's in it, or one is and nobody's being rung (ringing stops after 45 s), with one message from whoever started it ("Group voice call · 12:04", or "Missed group voice call").
+         * @description 1:1: rings them on all their devices. 503 `calls_off` when calls are off; 404 for an unknown chat, one I'm not in, or when either of us blocked the other; 429 `rate_limited` (20 calls in 10 minutes); 409 `in_call` if I'm in a call; 409 `busy` if they are (recorded as a missed call for them). Unanswered after 45 s it ends as missed. A group chat (owner 2026-12-02): starts its group call, ringing everyone in it who isn't busy or blocked either way with me, or joins the one that's on (`video` then doesn't matter); 409 `call_full` with 6 in it. Up to 6 are in a group call at once, each connected straight to each of the others; whoever joins later sends the offer to each person already in it. It ends when nobody's in it, or one is and nobody's being rung (ringing stops after 45 s), with one message from whoever started it ("Group voice call · 12:04", or "Missed group voice call"). Group calls only work for apps that send `groupcalls` in X-Circlo-Features: from any other app a group chat is 400 `group_call`, `/v1/calls/current` never shows a group call, and a group call's message comes without `call` (its text only).
          */
         post: {
             parameters: {
@@ -3424,7 +3424,7 @@ export interface paths {
         };
         /**
          * The call I'm in or that rings for me (every device of mine gets it)
-         * @description A group call that rings for me is `ringing`; once I'm in it, `connected` (once two were in it).
+         * @description A group call that rings for me is `ringing`; once I'm in it, `connected` (once two were in it). Group calls only to apps that send `groupcalls` in X-Circlo-Features.
          */
         get: {
             parameters: {

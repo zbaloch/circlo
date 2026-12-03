@@ -1,7 +1,9 @@
 package com.circlo.server.shelf;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -195,6 +197,25 @@ class ShelfCatalogsTest {
         assertThat(ShelfCatalogs.sameArtist(null, "Kanye West")).isFalse();
         assertThat(ShelfCatalogs.matchKey("Something - 2019 Mix")).isEqualTo("something");
         assertThat(ShelfCatalogs.matchKey("Abbey Road [Super Deluxe]")).isEqualTo("abbeyroad");
+        assertThat(ShelfCatalogs.matchKey("Help! (Remastered) (Live) - 2009 Remaster")).isEqualTo("help");
+        assertThat(ShelfCatalogs.matchKey("Open (bracket never closed")).isEqualTo("openbracketneverclosed");
+        assertThat(ShelfCatalogs.matchKey("Up-Tempo - Edit")).isEqualTo("uptempo");
+        assertThat(ShelfCatalogs.firstArtist("Kanye West x Jay-Z")).isEqualTo("Kanye West");
+        assertThat(ShelfCatalogs.firstArtist("A, B; C")).isEqualTo("A");
+    }
+
+    // CodeQL (PR #95): titles and bylines come from people and catalogues, so no pattern may take quadratic time.
+    @Test
+    void longOddTitlesAreQuick() {
+        String tabs = "\t".repeat(200_000);
+        String opens = "(".repeat(200_000);
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+            assertThat(ShelfCatalogs.matchKey("a" + tabs + "b")).isEqualTo("ab");
+            assertThat(ShelfCatalogs.matchKey("\t-\t" + tabs)).isEqualTo("-");
+            assertThat(ShelfCatalogs.matchKey(opens + "x")).isEqualTo("x");
+            assertThat(ShelfCatalogs.firstArtist("a" + tabs + "b")).isEqualTo("a" + tabs + "b");
+            assertThat(ShelfCatalogs.sameArtist("y", tabs + " x " + tabs)).isFalse();
+        });
     }
 
     @Test

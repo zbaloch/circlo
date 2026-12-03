@@ -391,11 +391,23 @@ class CallsIT extends IntegrationTest {
         sam.befriend(uma);
         var group = sam.call("POST", "/v1/chats", Map.of("userIds", List.of(tia.userId.toString(), uma.userId.toString())));
         String groupId = (String) group.getBody().get("chatId");
-        // A group chat's call is a group call (GroupCallsIT).
-        var g = sam.call("POST", "/v1/calls", Map.of("chatId", groupId, "video", false));
+        // An app that doesn't say "groupcalls" (1.2 in the stores) can't start a group's call, as before.
+        assertThat(sam.call("POST", "/v1/calls", Map.of("chatId", groupId, "video", false)).getBody()).containsEntry("error", "group_call");
+        // Today's app: a group chat's call is a group call (GroupCallsIT). Older apps never see it ring.
+        var g = sam.callWith("groupcalls", "POST", "/v1/calls", Map.of("chatId", groupId, "video", false));
         assertThat(g.getStatusCode().value()).isEqualTo(201);
         assertThat(callOf(g)).containsEntry("group", true);
-        assertThat(sam.status("POST", "/v1/calls/" + callOf(g).get("callId") + "/end", null)).isEqualTo(200);
+        assertThat(tia.callWith("groupcalls", "GET", "/v1/calls/current", null).getStatusCode().value()).isEqualTo(200);
+        assertThat(tia.status("GET", "/v1/calls/current", null)).isEqualTo(204);
+        assertThat(sam.callWith("groupcalls", "POST", "/v1/calls/" + callOf(g).get("callId") + "/end", null).getStatusCode().value())
+                .isEqualTo(200);
+        // How it ended reaches older apps as words only, so they offer no "Call back" into a group.
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> old = (List<Map<String, Object>>) (List<?>) sam.list("GET", "/v1/chats/" + groupId + "/messages", null).getBody();
+        assertThat(old.getLast()).containsEntry("text", "Missed group voice call").containsEntry("call", null);
+        List<Map<String, Object>> now = (List<Map<String, Object>>) (List<?>) sam.listWith("groupcalls", "GET", "/v1/chats/" + groupId + "/messages", null)
+                .getBody();
+        assertThat(now.getLast().get("call")).isNotNull();
 
         String st = chatWith(sam, tia);
         String su = chatWith(sam, uma);

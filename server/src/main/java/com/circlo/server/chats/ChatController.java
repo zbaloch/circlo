@@ -1,11 +1,14 @@
 package com.circlo.server.chats;
 
 import com.circlo.server.auth.TokenService;
+import com.circlo.server.calls.CallController;
+import com.circlo.server.calls.CallTexts;
 import com.circlo.server.notify.Notifier;
 import com.circlo.server.media.Attachments;
 import com.circlo.server.media.MediaSweeper;
 import com.circlo.server.social.People;
 import com.circlo.server.web.ApiException;
+import com.circlo.server.web.ClientFeatures;
 import com.circlo.server.web.Ids;
 import com.circlo.server.web.RateLimiter;
 import jakarta.validation.Valid;
@@ -151,11 +154,14 @@ public class ChatController {
                         rs.getTimestamp(6).toInstant()), args);
         Map<UUID, List<Attachments.AttachmentView>> media = attachments.of("message_id", rows.stream().map(Row::id).toList());
         Map<UUID, Quote> quotes = quotes(viewer, voice, rows.stream().map(Row::replyTo).filter(java.util.Objects::nonNull).distinct().toList());
+        boolean groupCalls = ClientFeatures.has(CallController.GROUP_CALLS);
         return rows.stream().map(r -> {
             List<Attachments.AttachmentView> files = media.getOrDefault(r.id(), List.of());
             boolean placeholder = !voice && files.stream().anyMatch(a -> a.type().equals("audio"));
+            // A group call's record goes to apps from before group calls as words only: their call row offers "Call back".
+            CallView call = r.call() != null && !groupCalls && CallTexts.isGroup(r.body()) ? null : r.call();
             return new MessageView(r.seq(), r.id(), r.sender(), placeholder ? VOICE_PLACEHOLDER : r.body(), placeholder ? List.of() : files,
-                    r.replyTo() == null ? null : quotes.getOrDefault(r.replyTo(), new Quote(r.replyTo(), false, null, null, null)), r.call(), r.at());
+                    r.replyTo() == null ? null : quotes.getOrDefault(r.replyTo(), new Quote(r.replyTo(), false, null, null, null)), call, r.at());
         }).toList();
     }
 

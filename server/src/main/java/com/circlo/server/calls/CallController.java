@@ -3,6 +3,7 @@ package com.circlo.server.calls;
 import com.circlo.server.auth.TokenService;
 import com.circlo.server.social.People;
 import com.circlo.server.web.ApiException;
+import com.circlo.server.web.ClientFeatures;
 import com.circlo.server.web.Ids;
 import com.circlo.server.web.RateLimiter;
 import jakarta.validation.Valid;
@@ -77,6 +78,16 @@ public class CallController {
         return TokenService.userOf(jwt);
     }
 
+    /**
+     * Whether the calling app knows group calls ("groupcalls" in X-Circlo-Features). Apps from before them (1.2) never
+     * see one ring and can't start one: they'd treat it as a 1:1 call that never connects.
+     */
+    static boolean knowsGroupCalls() {
+        return ClientFeatures.has(GROUP_CALLS);
+    }
+
+    public static final String GROUP_CALLS = "groupcalls";
+
     private CallResponse response(LiveCalls.Snapshot s, UUID me) {
         CallView view = new CallView(s.callId(), s.chatId(), people.person(s.other()), s.incoming() ? "in" : "out", s.video(),
                 s.connected() ? "connected" : "ringing", s.since(), s.group(), s.title(), visible(s.people(), me));
@@ -116,7 +127,8 @@ public class CallController {
     /**
      * Calls the other person in a 1:1 chat of mine, or starts my group chat's call (ringing everyone in it but anyone
      * blocked either way with me), or joins the one that's on. 503 `calls_off`; 404 for an unknown chat, one I'm not
-     * in, or (1:1) when either of us blocked the other; 429; 409 `in_call` / `busy` / `call_full`.
+     * in, or (1:1) when either of us blocked the other; 429; 409 `in_call` / `busy` / `call_full`; 400 `group_call` for a
+     * group chat from an app that doesn't know group calls.
      */
     @PostMapping("/v1/calls")
     @ResponseStatus(HttpStatus.CREATED)
@@ -133,6 +145,9 @@ public class CallController {
         if (!limiter.tryAcquire("calls", Ids.bytes(me), 20, 600_000)) {
             throw ApiException.rateLimited();
         }
+        if (members.size() > 2 && !knowsGroupCalls()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "group_call");
+        }
         if (members.size() > 2) {
             List<UUID> ring = members.stream()
                     .filter(u -> !u.equals(me) && people.isActive(Ids.bytes(u)) && !people.blockedEitherWay(Ids.bytes(me), Ids.bytes(u)))
@@ -147,12 +162,12 @@ public class CallController {
         return response(calls.start(r.chatId(), me, other, r.video()), me);
     }
 
-    /** The call I'm in or that rings for me (on every device of mine), or 204. */
+    /** The call I'm in or that rings for me (on every device of mine), or 204. A group call only to apps that know them. */
     @GetMapping("/v1/calls/current")
     public ResponseEntity<CallResponse> current(@AuthenticationPrincipal Jwt jwt) {
         UUID me = me(jwt);
         LiveCalls.Snapshot s = calls.current(me);
-        if (s == null) {
+        if (s == null && knowsGroupCalls()) {
             s = groups.current(me);
         }
         return s == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(response(s, me));

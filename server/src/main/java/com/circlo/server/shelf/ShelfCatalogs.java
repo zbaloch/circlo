@@ -304,7 +304,8 @@ public class ShelfCatalogs {
         if (byline == null || byline.isBlank()) {
             return null;
         }
-        String first = byline.split("(?i)\\s*(?:&|,|;|\\bfeat\\.|\\bft\\.| x )\\s*")[0].strip();
+        // No quantifiers, so it's linear on any byline (CodeQL); the first piece is stripped below.
+        String first = byline.split("(?i)&|,|;|\\bfeat\\.|\\bft\\.| x ")[0].strip();
         return first.isEmpty() ? byline.strip() : first;
     }
 
@@ -326,9 +327,43 @@ public class ShelfCatalogs {
 
     /** Title or name for matching: lower case, without "(Remastered)"-style notes or a " - 2009 Remaster" tail, letters and digits only. */
     static String matchKey(String s) {
-        String plain = s.toLowerCase(Locale.ROOT).replaceAll("\\s*[(\\[][^)\\]]*[)\\]]", "").replaceAll("\\s+-\\s+.*$", "");
+        String plain = beforeDashTail(withoutNotes(s.toLowerCase(Locale.ROOT)));
         String key = plain.replaceAll("[^\\p{L}\\p{N}]", "");
         return key.isEmpty() ? s.toLowerCase(Locale.ROOT).strip() : key;
+    }
+
+    /** Without "(…)" and "[…]" notes; an unclosed bracket stays. One pass, linear on any title (CodeQL: no regex). */
+    private static String withoutNotes(String s) {
+        StringBuilder out = new StringBuilder(s.length());
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (c == '(' || c == '[') {
+                int close = i + 1;
+                while (close < s.length() && s.charAt(close) != ')' && s.charAt(close) != ']') {
+                    close++;
+                }
+                if (close == s.length()) {
+                    out.append(s, i, s.length());
+                    break;
+                }
+                i = close + 1;
+                continue;
+            }
+            out.append(c);
+            i++;
+        }
+        return out.toString();
+    }
+
+    /** Up to the first " - " (space, hyphen, space: "Song - 2009 Remaster"), or all of it. */
+    private static String beforeDashTail(String s) {
+        for (int i = 1; i + 1 < s.length(); i++) {
+            if (s.charAt(i) == '-' && Character.isWhitespace(s.charAt(i - 1)) && Character.isWhitespace(s.charAt(i + 1))) {
+                return s.substring(0, i);
+            }
+        }
+        return s;
     }
 
     // ---------- answers ----------

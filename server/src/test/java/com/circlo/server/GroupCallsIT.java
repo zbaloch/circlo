@@ -32,6 +32,12 @@ import tools.jackson.databind.json.JsonMapper;
 @ExtendWith(OutputCaptureExtension.class)
 class GroupCallsIT extends IntegrationTest {
 
+    /** Everyone here is on today's app, which knows group calls (CallsIT has what 1.2 apps get). */
+    @Override
+    protected TestUser user(String username) {
+        return super.user(username).app("groupcalls");
+    }
+
     @DynamicPropertySource
     static void calls(DynamicPropertyRegistry registry) {
         registry.add("circlo.calls.enabled", () -> "true");
