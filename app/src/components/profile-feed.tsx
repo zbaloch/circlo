@@ -303,6 +303,10 @@ export function ProfileFeed({
               // A cover opens the newest post about it (with its conversation); on my own profile, my Shelf.
               // Mine: the post about it, else my Shelf. Someone else's: a sheet to see it and add it to mine.
               onPress={(e) => (own ? () => router.push(e.postId ? `/post/${e.postId}` : "/shelf") : () => setTheirs(e))}
+              onSeeAll={(kind) => {
+                setShelfFilter(kind);
+                setShelfState("all");
+              }}
             />
           ) : item.reply ? (
             <ReplyCard item={item.reply} now={now} />

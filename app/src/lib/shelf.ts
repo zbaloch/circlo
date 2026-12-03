@@ -196,6 +196,28 @@ export function shelfSections(entries: ShelfEntry[], filter: ShelfFilter = 'all'
     .filter((s) => s.entries.length > 0);
 }
 
+/** How many covers a row under All shows before See all. */
+export const SHELF_ROW_MAX = 10;
+
+export type ShelfRow = { kind: ShelfKind; title: string; entries: ShelfEntry[]; total: number };
+
+/**
+ * All, as a row per kind (owner 2026-12-03): Books, Films, TV, Games, Albums, Songs, then Things (a thing is just had,
+ * not read or watched, so it never mixes in with the rest), each newest first with up to SHELF_ROW_MAX covers and See
+ * all for the rest; kinds I have nothing of are left out. Pure.
+ */
+export function shelfRows(entries: ShelfEntry[]): ShelfRow[] {
+  return ALL_SHELF_KINDS.map((k) => {
+    const of = entries.filter((e) => e.kind === k.kind);
+    return { kind: k.kind, title: k.filter, entries: of.slice(0, SHELF_ROW_MAX), total: of.length };
+  }).filter((r) => r.total > 0);
+}
+
+/** Where an item is, on its cover ("Watched", "Want to read", "Have"); null for songs, which are just heard. Pure. */
+export function coverState(e: Pick<ShelfCard, 'kind' | 'state'>): string | null {
+  return statesFor(e.kind).length > 1 ? stateWords(e.kind, e.state) : null;
+}
+
 /** A signed cover path as a full address on this API (null stays null). Pure. */
 export function coverUri(cover: string | null | undefined, apiUrl = API_URL): string | null {
   return cover ? imageUri(cover, apiUrl) : null;

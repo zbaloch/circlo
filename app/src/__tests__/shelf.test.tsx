@@ -89,25 +89,33 @@ const pressHeaderAdd = async () => {
 };
 
 describe('my Shelf', () => {
-  it('shows covers under Now, Want to and Finished, marks what only I see, and filters by kind', async () => {
+  // Owner 2026-12-03: All is a row per kind with See all (Things their own row), and each cover says where it is.
+  it('shows a row per kind under All, with See all, marks what only I see and where each is, and filters by kind', async () => {
     shelfApi().fetchShelf.mockResolvedValue([
       entry('i1', 'Project Hail Mary', 'book', 'now', { byline: 'Andy Weir', year: 2021, postId: 'p1' }),
       entry('i2', 'Elden Ring', 'game', 'want', { onlyMe: true }),
       entry('i3', 'Arrival', 'film', 'finished'),
+      entry('i4', 'Leica Q3', 'thing', 'now'),
     ]);
     await render(<ShelfScreen />);
-    expect(await screen.findByText('Now')).toBeTruthy();
-    expect(screen.getByText('Want to')).toBeTruthy();
-    expect(screen.getByText('Finished')).toBeTruthy();
+    await screen.findByText('Project Hail Mary');
+    expect(screen.getAllByRole('header').map((h) => h.props.children)).toEqual(['Books', 'Films', 'Games', 'Things']);
+    expect(screen.queryByText('Now')).toBeNull();
+    expect(screen.queryByText('Want to')).toBeNull();
+    expect(screen.getAllByTestId('shelf-state')).toHaveLength(4);
+    expect(screen.getByText('Watched')).toBeTruthy();
+    expect(screen.getByText('Have')).toBeTruthy();
     // Each a cover with its title and byline under it; a lock on what I keep to myself.
     expect(screen.getByRole('button', { name: 'Project Hail Mary, Andy Weir · 2021, Reading' })).toBeTruthy();
     expect(screen.getByText('Andy Weir · 2021')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Elden Ring, Backlog, only you' })).toBeTruthy();
     expect(screen.getAllByTestId('shelf-only-me')).toHaveLength(1);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Games' }));
+    // See all opens the kind's tab, grouped by where things are, in its words.
+    await fireEvent.press(screen.getByRole('button', { name: 'See all games' }));
     expect(screen.queryByText('Project Hail Mary')).toBeNull();
     expect(screen.getByText('Elden Ring')).toBeTruthy();
+    expect(screen.getAllByRole('header').map((h) => h.props.children)).toEqual(['Backlog']);
 
     // A kind's own states, as a second row (owner 2026-12-01).
     await fireEvent.press(screen.getByRole('button', { name: 'Playing' }));
@@ -192,7 +200,7 @@ describe('my Shelf', () => {
       { kind: 'onlyMe' },
     );
     expect(mockToast).toHaveBeenCalledWith('Added to your Shelf');
-    expect(await screen.findByText('Want to')).toBeTruthy();
+    expect(await screen.findByRole('header', { name: 'Books' })).toBeTruthy();
   });
 
   it('adds something by name when the catalogue can’t search it', async () => {

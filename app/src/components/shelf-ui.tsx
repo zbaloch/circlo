@@ -10,11 +10,13 @@ import { audienceSize, circleDefs } from '@/lib/circles';
 import {
   audienceOf,
   bylineLine,
+  coverState,
   factBadges,
   fetchShelfFacts,
   kindInfo,
   myCountry,
   SHELF_FILTERS,
+  shelfRows,
   shelfSections,
   stateChoices,
   stateFilters,
@@ -188,8 +190,11 @@ export function StateChips({ kind, selected, onSelect }: { kind: ShelfKind; sele
   return choices.length > 1 ? <ChoiceChips label="State" options={choices} selected={selected} onSelect={onSelect} /> : null;
 }
 
-/** One entry in the grid: its cover first, then the title and byline in small type (a lock on mine kept to myself). */
-export function ShelfTile({ entry, own, onPress }: { entry: ShelfEntry; own?: boolean; onPress?: () => void }) {
+/**
+ * One entry: its cover first, with where it is on it ("Watched"; owner 2026-12-03), then the title and byline in small
+ * type (a lock on mine kept to myself). `inRow`: a fixed width, for a row that scrolls sideways.
+ */
+export function ShelfTile({ entry, own, inRow, onPress }: { entry: ShelfEntry; own?: boolean; inRow?: boolean; onPress?: () => void }) {
   const line = bylineLine(entry);
   // On my own Shelf: a lock on what I keep to myself, people on what one circle sees.
   const seen = own ? audienceOf(entry).kind : 'everyone';
@@ -200,6 +205,8 @@ export function ShelfTile({ entry, own, onPress }: { entry: ShelfEntry; own?: bo
       label={`${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}${said}`}
       onlyMe={seen === 'onlyMe'}
       circle={seen === 'circle'}
+      state={coverState(entry)}
+      inRow={inRow}
       onPress={onPress}
     />
   );
@@ -209,7 +216,7 @@ export function ShelfTile({ entry, own, onPress }: { entry: ShelfEntry; own?: bo
  * The one cover tile, a third of the row: the cover large, then the title and byline · year in small type. Used by
  * Shelf grids and by the picker's search results (owner 2026-12-01: small covers were too hard to see).
  */
-export function CoverTile({ card, label, onlyMe, circle, badge, onPress }: {
+export function CoverTile({ card, label, onlyMe, circle, badge, state, inRow, onPress }: {
   card: Pick<ShelfCard, 'kind' | 'cover' | 'title' | 'byline' | 'year'>;
   label: string;
   onlyMe?: boolean;
@@ -217,6 +224,10 @@ export function CoverTile({ card, label, onlyMe, circle, badge, onPress }: {
   circle?: boolean;
   /** A short line across the bottom of the cover ("On your Shelf · Reading"). */
   badge?: string;
+  /** Where it is ("Watched"), as a small badge at the cover's bottom right. */
+  state?: string | null;
+  /** A fixed width, for a row that scrolls sideways (else a third of the grid's row). */
+  inRow?: boolean;
   onPress?: () => void;
 }) {
   const line = bylineLine(card);
@@ -226,13 +237,20 @@ export function CoverTile({ card, label, onlyMe, circle, badge, onPress }: {
       accessibilityLabel={label}
       onPress={onPress}
       disabled={!onPress}
-      className="w-1/3 p-1.5 active:opacity-70">
+      className={`${inRow ? 'w-32' : 'w-1/3'} p-1.5 active:opacity-70`}>
       <View>
         <ShelfCover card={card} size="fill" />
         {badge ? (
           <View testID="cover-badge" className="absolute bottom-1.5 left-1.5 right-1.5 rounded-md bg-black/70 px-1.5 py-0.5">
             <Text numberOfLines={2} className="text-[11px] font-semibold leading-[13px] text-white">
               {badge}
+            </Text>
+          </View>
+        ) : null}
+        {state ? (
+          <View className="absolute bottom-1.5 right-1.5 max-w-[90%] rounded-md bg-black/70 px-1.5 py-0.5">
+            <Text testID="shelf-state" numberOfLines={1} className="text-[11px] font-semibold leading-[13px] text-white">
+              {state}
             </Text>
           </View>
         ) : null}
@@ -257,17 +275,20 @@ export function CoverTile({ card, label, onlyMe, circle, badge, onPress }: {
 }
 
 /**
- * A Shelf as covers: Now, Want to, Finished, Dropped, each a grid three across, for the chosen kind. `onPress` returns what a
- * tap does for an entry (nothing when it returns undefined).
+ * A Shelf as covers. Under All (owner 2026-12-03), a row per kind that scrolls sideways, each with See all
+ * (`onSeeAll`, which opens the kind's tab). For one kind: Now, Want to, Finished, Dropped in its words, each a grid
+ * three across. `onPress` returns what a tap does for an entry (nothing when it returns undefined).
  */
-export function ShelfGrid({ entries, filter, state = 'all', own, onPress, empty }: {
+export function ShelfGrid({ entries, filter, state = 'all', own, onPress, onSeeAll, empty }: {
   entries: ShelfEntry[];
   filter: ShelfFilter;
   state?: ShelfStateFilter;
   own?: boolean;
   onPress?: (e: ShelfEntry) => (() => void) | undefined;
+  onSeeAll?: (kind: ShelfKind) => void;
   empty: string;
 }) {
+  if (filter === 'all') return <ShelfRows entries={entries} own={own} onPress={onPress} onSeeAll={onSeeAll} empty={empty} />;
   const sections = shelfSections(entries, filter, state);
   if (sections.length === 0) {
     return <Text className="px-6 py-10 text-center text-muted dark:text-muted-dark">{empty}</Text>;
@@ -282,6 +303,43 @@ export function ShelfGrid({ entries, filter, state = 'all', own, onPress, empty 
               <ShelfTile key={e.itemId ?? `${e.kind}:${e.title}`} entry={e} own={own} onPress={onPress?.(e)} />
             ))}
           </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** All: Books, Films, TV, Games, Albums, Songs, Things, a row of covers each, newest first, with See all. */
+function ShelfRows({ entries, own, onPress, onSeeAll, empty }: {
+  entries: ShelfEntry[];
+  own?: boolean;
+  onPress?: (e: ShelfEntry) => (() => void) | undefined;
+  onSeeAll?: (kind: ShelfKind) => void;
+  empty: string;
+}) {
+  const rows = shelfRows(entries);
+  if (rows.length === 0) {
+    return <Text className="px-6 py-10 text-center text-muted dark:text-muted-dark">{empty}</Text>;
+  }
+  return (
+    <View className="pb-6">
+      {rows.map((r) => (
+        <View key={r.kind}>
+          <View className="flex-row items-center justify-between px-4 pb-1 pt-5">
+            <Text accessibilityRole="header" className="text-lg font-bold text-ink dark:text-ink-dark">
+              {r.title}
+            </Text>
+            {onSeeAll ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={`See all ${kindInfo(r.kind).plural}`} hitSlop={8} onPress={() => onSeeAll(r.kind)} className="active:opacity-60">
+                <Text className="text-sm font-semibold text-primary dark:text-primary-dark">See all</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="items-start px-2.5">
+            {r.entries.map((e) => (
+              <ShelfTile key={e.itemId ?? `${e.kind}:${e.title}`} entry={e} own={own} inRow onPress={onPress?.(e)} />
+            ))}
+          </ScrollView>
         </View>
       ))}
     </View>

@@ -186,7 +186,18 @@ export default function ShelfScreen() {
       ) : (
         <ScrollView contentContainerClassName="pb-10">
           <ShelfFilterChips value={filter} onChange={setFilter} state={stateFilter} onStateChange={setStateFilter} />
-          <ShelfGrid entries={entries} filter={filter} state={stateFilter} own empty="Nothing here yet." onPress={(e) => () => setOpen(e)} />
+          <ShelfGrid
+            entries={entries}
+            filter={filter}
+            state={stateFilter}
+            own
+            empty="Nothing here yet."
+            onPress={(e) => () => setOpen(e)}
+            onSeeAll={(kind) => {
+              setFilter(kind);
+              setStateFilter('all');
+            }}
+          />
         </ScrollView>
       )}
 

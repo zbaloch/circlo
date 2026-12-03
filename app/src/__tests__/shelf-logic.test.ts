@@ -12,6 +12,9 @@ import {
   SHELF_FILTERS,
   SHELF_KINDS,
   shelfSections,
+  shelfRows,
+  SHELF_ROW_MAX,
+  coverState,
   defaultState,
   stateChoices,
   stateFilters,
@@ -113,6 +116,34 @@ describe('Shelf sections', () => {
     expect(shelfSections(all, 'book').map((s) => s.title)).toEqual(['Want to read']);
     expect(shelfSections(all, 'song').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Something']);
     expect(shelfSections(all, 'album').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Abbey Road']);
+  });
+
+  // Owner 2026-12-03: All is a row per kind (a Thing is just had, not consumed, so it's never mixed in with media),
+  // newest first, each with See all; no Now / Want to / Finished there.
+  it('All: one row per kind, in the kinds’ order, newest first, a few covers each', () => {
+    const many = Array.from({ length: SHELF_ROW_MAX + 3 }, (_, i) => entry(`Book ${i}`, 'book', 'now'));
+    const rows = shelfRows([entry('Camera', 'thing', 'now'), ...all, ...many]);
+    expect(rows.map((r) => [r.kind, r.title])).toEqual([
+      ['book', 'Books'],
+      ['film', 'Films'],
+      ['series', 'TV'],
+      ['game', 'Games'],
+      ['album', 'Albums'],
+      ['song', 'Songs'],
+      ['thing', 'Things'],
+    ]);
+    const books = rows[0];
+    expect(books.entries).toHaveLength(SHELF_ROW_MAX);
+    expect(books.entries[0].title).toBe('Dune');
+    expect(books.total).toBe(SHELF_ROW_MAX + 4);
+    expect(shelfRows([])).toEqual([]);
+  });
+
+  it('says on a cover where it is, in its kind’s words; nothing for songs, which are just heard', () => {
+    expect(coverState(entry('Arrival', 'film', 'finished'))).toBe('Watched');
+    expect(coverState(entry('Dune', 'book', 'want'))).toBe('Want to read');
+    expect(coverState(entry('Camera', 'thing', 'now'))).toBe('Have');
+    expect(coverState(entry('Something', 'song', 'finished'))).toBeNull();
   });
 
   it('says each kind properly inside a sentence', () => {
