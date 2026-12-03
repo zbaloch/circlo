@@ -81,6 +81,7 @@ class GroupCallsIT extends IntegrationTest {
             owner.befriend(o);
             ids.add(o.userId.toString());
         }
+        owner.inMyCircle(1, others); // a group's people are in one of my circles
         Map<String, Object> body = name == null ? Map.of("userIds", ids) : Map.of("userIds", ids, "name", name);
         var r = owner.call("POST", "/v1/chats", body);
         assertThat(r.getStatusCode().value()).isEqualTo(201);

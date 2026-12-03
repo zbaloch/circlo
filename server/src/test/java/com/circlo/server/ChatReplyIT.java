@@ -14,6 +14,7 @@ class ChatReplyIT extends IntegrationTest {
 
     private static String chat(TestUser a, TestUser... others) {
         List<String> ids = java.util.Arrays.stream(others).map(u -> u.userId.toString()).toList();
+        a.inMyCircle(1, others); // a group's people are in one of my circles
         return (String) a.call("POST", "/v1/chats", Map.of("userIds", ids, "name", "Plans")).getBody().get("chatId");
     }
 

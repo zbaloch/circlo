@@ -57,6 +57,7 @@ class ChatFlowIT extends IntegrationTest {
         TestUser c = user("grp_cy");
         a.befriend(b);
         a.befriend(c);
+        a.inMyCircle(1, b, c);
         String chatId = (String) a.call("POST", "/v1/chats", Map.of("userIds", List.of(b.userId.toString()), "name", "Trip")).getBody().get("chatId");
         a.call("POST", "/v1/chats/" + chatId + "/messages", Map.of("text", "before cy"));
         assertThat(b.status("POST", "/v1/chats/" + chatId + "/members", Map.of("userIds", List.of(c.userId.toString())))).isEqualTo(400);
@@ -71,6 +72,49 @@ class ChatFlowIT extends IntegrationTest {
         assertThat(c.status("GET", "/v1/chats/" + chatId + "/messages", null)).isEqualTo(404);
         assertThat(b.status("DELETE", "/v1/chats/" + chatId + "/members/" + b.userId, null)).isEqualTo(200); // leave
         assertThat(a.get("/v1/chats").get(0).get("members")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST).isEmpty();
+    }
+
+    // Owner 2026-12-03: "I can add people from the same circle (one, two or three and leave some out), but I can't add
+    // two people from different circles in one group chat." A 1:1 chat is with any friend.
+    @Test
+    void aGroupIsPeopleFromOneOfMyCircles() {
+        TestUser a = user("one_ana");
+        TestUser bilal = user("one_bilal");
+        TestUser imran = user("one_imran");
+        TestUser cy = user("one_cy");
+        TestUser dee = user("one_dee");
+        for (TestUser f : List.of(bilal, imran, cy, dee)) {
+            a.befriend(f);
+        }
+        a.inMyCircle(1, bilal, cy); // Family
+        a.inMyCircle(4, imran); // Work
+        // Dee is in none of my circles.
+
+        assertThat(a.call("POST", "/v1/chats", Map.of("userIds", List.of(bilal.userId.toString(), imran.userId.toString()))).getBody())
+                .containsEntry("error", "not_one_circle");
+        assertThat(a.call("POST", "/v1/chats", Map.of("userIds", List.of(bilal.userId.toString(), dee.userId.toString()))).getBody())
+                .containsEntry("error", "not_one_circle");
+        // Some of a circle, leaving others out.
+        var family = a.call("POST", "/v1/chats", Map.of("userIds", List.of(bilal.userId.toString(), cy.userId.toString())));
+        assertThat(family.getStatusCode().value()).isEqualTo(201);
+        String familyId = (String) family.getBody().get("chatId");
+        // Someone in two of my circles can be with either circle's people.
+        assertThat(a.status("PUT", "/v1/friends/" + cy.userId + "/circles", Map.of("circles", List.of(1, 4)))).isEqualTo(200);
+        assertThat(a.status("POST", "/v1/chats", Map.of("userIds", List.of(cy.userId.toString(), imran.userId.toString())))).isEqualTo(201);
+        // 1:1 chats (and a named chat with one person) are with any friend.
+        assertThat(a.status("POST", "/v1/chats", Map.of("userIds", List.of(dee.userId.toString())))).isEqualTo(201);
+        String named = (String) a.call("POST", "/v1/chats", Map.of("userIds", List.of(dee.userId.toString()), "name", "Dee")).getBody().get("chatId");
+
+        // Adding people keeps everyone else in it in one of my circles.
+        assertThat(a.call("POST", "/v1/chats/" + familyId + "/members", Map.of("userIds", List.of(imran.userId.toString()))).getBody())
+                .containsEntry("error", "not_one_circle");
+        assertThat(a.call("POST", "/v1/chats/" + named + "/members", Map.of("userIds", List.of(bilal.userId.toString()))).getBody())
+                .containsEntry("error", "not_one_circle");
+        String withBilal = (String) a.call("POST", "/v1/chats", Map.of("userIds", List.of(bilal.userId.toString()))).getBody().get("chatId");
+        assertThat(a.status("POST", "/v1/chats/" + withBilal + "/members", Map.of("userIds", List.of(cy.userId.toString())))).isEqualTo(200);
+
+        // Nothing about circle groups is left in a chat's view.
+        assertThat(a.get("/v1/chats").get(0)).doesNotContainKeys("circleGroup", "circleId");
     }
 
     @Test

@@ -5,6 +5,7 @@ import { CHAT_ENABLED } from '@/lib/features';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 
+import { ApiError } from '@/api/client';
 import { Avatar } from '@/components/avatar';
 import { Button, ErrorText } from '@/components/form';
 import { authorName } from '@/components/post-actions';
@@ -14,7 +15,11 @@ import { useSession } from '@/lib/session';
 import { usePalette } from '@/theme/use-palette';
 import { Text } from '@/components/ui/text';
 
-/** Pick friends for a new chat, or (with `group`) people to add to an existing one. */
+/**
+ * Pick friends for a new chat, or (with `group`) people to add to an existing one. A group chat is people from one of
+ * my circles (owner 2026-12-03): once someone is picked, or in a group I'm adding to, only people who share one of my
+ * circles with all of them can be picked. A 1:1 chat is with anyone.
+ */
 /** Chat is hidden for now (lib/features): a direct link lands on Home. */
 export default function NewMessageScreenRoute() {
   return CHAT_ENABLED ? <NewMessageScreen /> : <Redirect href="/" />;
@@ -46,6 +51,11 @@ export function NewMessageScreen() {
     .filter(([id, c]) => !skip.has(id) && c.status === 'accepted')
     .map(([id]) => id)
     .sort((a, b) => authorName(account, book, a).name.localeCompare(authorName(account, book, b).name));
+  const circlesOf = (id: string) => book?.contacts[id]?.circles ?? [];
+  // My circles that everyone in the chat so far (already in the group, and picked) is in; null: nobody yet.
+  const together = [...(group ? [...skip] : []), ...picked];
+  const shared = together.length ? together.map(circlesOf).reduce((a, b) => a.filter((c) => b.includes(c))) : null;
+  const canPick = (id: string) => shared === null || circlesOf(id).some((c) => shared.includes(c));
 
   const go = async () => {
     setBusy(true);
@@ -59,7 +69,13 @@ export function NewMessageScreen() {
         router.replace({ pathname: '/chat/[id]', params: { id } });
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong.');
+      setError(
+        e instanceof ApiError && e.code === 'not_one_circle'
+          ? 'Everyone in a group chat needs to be in one of your circles together.'
+          : e instanceof Error
+            ? e.message
+            : 'Something went wrong.',
+      );
     } finally {
       setBusy(false);
     }
@@ -71,15 +87,25 @@ export function NewMessageScreen() {
         data={friends}
         keyExtractor={(id) => id}
         ListEmptyComponent={<Text className="p-6 text-center text-muted dark:text-muted-dark">Add people first to message them.</Text>}
+        ListHeaderComponent={
+          shared !== null && friends.length ? (
+            <Text className="border-b border-border px-4 py-3 text-sm text-muted dark:border-border-dark dark:text-muted-dark">
+              A group chat is people from one of your circles.
+            </Text>
+          ) : undefined
+        }
         renderItem={({ item }) => {
           const on = picked.includes(item);
+          const off = !on && !canPick(item);
           const { name, handle } = authorName(account, book, item);
           return (
             <Pressable
               accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
+              accessibilityLabel={name}
+              accessibilityState={{ checked: on, disabled: off }}
+              disabled={off}
               onPress={() => setPicked(on ? picked.filter((x) => x !== item) : [...picked, item])}
-              className="flex-row items-center gap-3 border-b border-border px-4 py-3 dark:border-border-dark">
+              className={`flex-row items-center gap-3 border-b border-border px-4 py-3 dark:border-border-dark ${off ? 'opacity-40' : ''}`}>
               <Avatar id={item} name={name} uri={book?.contacts[item]?.avatarUrl} />
               <View className="flex-1">
                 <Text className="text-base font-semibold text-ink dark:text-ink-dark">{name}</Text>

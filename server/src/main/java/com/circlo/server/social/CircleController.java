@@ -1,7 +1,6 @@
 package com.circlo.server.social;
 
 import com.circlo.server.auth.TokenService;
-import com.circlo.server.chats.CircleGroups;
 import com.circlo.server.web.ApiException;
 import com.circlo.server.web.Ids;
 import jakarta.validation.Valid;
@@ -79,13 +78,12 @@ public class CircleController {
         return new ArrayList<>(new LinkedHashSet<>(ids)).stream().filter(mine::contains).sorted().toList();
     }
 
-    /** Replaces the circles `member` is in among `owner`'s, and brings my circle groups in step. Silent: nobody is told. */
+    /** Replaces the circles `member` is in among `owner`'s. Silent: nobody is told. */
     static void setMemberships(JdbcTemplate jdbc, byte[] owner, byte[] member, List<Integer> ids) {
         jdbc.update("DELETE FROM circle_members WHERE owner_id = ? AND member_id = ?", owner, member);
         for (int id : existing(jdbc, owner, ids)) {
             jdbc.update("INSERT INTO circle_members (owner_id, circle_id, member_id) VALUES (?, ?, ?)", owner, id, member);
         }
-        CircleGroups.sync(jdbc, owner, member);
     }
 
     /** `membersVisible`: whether its people see each other (on my profile, without its name). */
@@ -177,8 +175,6 @@ public class CircleController {
         jdbc.update("DELETE pc FROM post_circles pc JOIN posts p ON p.id = pc.post_id WHERE p.author_id = ? AND pc.circle_id = ?", me, id);
         // Shelf items shown to it are kept to me (never shown more widely than I chose).
         jdbc.update("UPDATE shelf_items SET only_me = TRUE, circle_id = NULL WHERE user_id = ? AND circle_id = ?", me, id);
-        // Its groups carry on as ordinary groups.
-        CircleGroups.circleDeleted(jdbc, me, id);
         return Map.of("status", "deleted");
     }
 

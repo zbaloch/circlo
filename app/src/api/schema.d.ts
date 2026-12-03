@@ -2964,7 +2964,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Start a chat with friends (a 1:1 chat that exists already is reused), or with circleId a circle group (owner 2026-12-02): its people are my friends in that circle of mine and follow it as I change it; nobody can be added by hand; the circle's name and id go to me only. The one I already have for that circle is reused. Errors no_members, too_many_members (400), not_found (404, not my circle) */
+        /**
+         * Start a chat with friends (a 1:1 chat that exists already is reused)
+         * @description A 1:1 chat is with any friend. A group's people must all be in one of my circles together (owner 2026-12-03; some of a circle's people, never people from different circles): otherwise 400 `not_one_circle`.
+         */
         post: {
             parameters: {
                 query?: {
@@ -2978,10 +2981,8 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description Required without circleId */
-                        userIds?: components["schemas"]["Id"][];
+                        userIds: components["schemas"]["Id"][];
                         name?: string;
-                        circleId?: number;
                     };
                 };
             };
@@ -3055,7 +3056,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add friends to a chat. Not a circle group (error circle_group, 400) */
+        /**
+         * Add friends to a chat
+         * @description Everyone else in it, with those added, must then be in one of my circles together: otherwise 400 `not_one_circle`.
+         */
         post: {
             parameters: {
                 query?: {
@@ -3104,7 +3108,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove someone from a chat, or leave it (my own id). In a circle group only its owner removes others (error circle_group, 400), and whoever leaves or is removed stays out */
+        /** Remove someone from a chat, or leave it (my own id) */
         delete: {
             parameters: {
                 query?: never;
@@ -5821,10 +5825,6 @@ export interface components {
             readSeq: number;
             /** Format: date-time */
             updatedAt: string;
-            /** @description Its people follow one of its owner's circles (nobody can be added by hand) */
-            circleGroup?: boolean;
-            /** @description Which circle: to the circle's owner only */
-            circleId?: number | null;
         };
     };
     responses: {

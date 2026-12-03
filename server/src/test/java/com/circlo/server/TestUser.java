@@ -105,6 +105,13 @@ final class TestUser {
         befriend(other, List.of(), List.of());
     }
 
+    /** Puts these friends of mine in my circle `circle` (and only that one), as a group chat of mine needs (owner 2026-12-03). */
+    void inMyCircle(int circle, TestUser... friends) {
+        for (TestUser f : friends) {
+            assertThat(status("PUT", "/v1/friends/" + f.userId + "/circles", Map.of("circles", List.of(circle)))).isEqualTo(200);
+        }
+    }
+
     /** Creates a text post; returns its id. */
     String post(String text, String kind, List<Integer> circles) {
         ResponseEntity<Map<String, Object>> r = call("POST", "/v1/posts", Map.of("text", text, "audience", Map.of("kind", kind, "circles", circles)));

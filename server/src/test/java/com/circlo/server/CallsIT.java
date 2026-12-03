@@ -389,6 +389,7 @@ class CallsIT extends IntegrationTest {
         TestUser uma = user("call_uma");
         sam.befriend(tia);
         sam.befriend(uma);
+        sam.inMyCircle(1, tia, uma);
         var group = sam.call("POST", "/v1/chats", Map.of("userIds", List.of(tia.userId.toString(), uma.userId.toString())));
         String groupId = (String) group.getBody().get("chatId");
         // An app that doesn't say "groupcalls" (1.2 in the stores) can't start a group's call, as before.

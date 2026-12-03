@@ -88,6 +88,7 @@ class PushIT extends IntegrationTest {
         named(a, "Hal");
         a.befriend(b);
         a.befriend(c);
+        a.inMyCircle(1, b, c);
         phone(b, "android", "push-tok-ivy");
         phone(c, "android", "push-tok-jo");
         String named = (String) a.call("POST", "/v1/chats", Map.of("userIds", List.of(b.userId.toString(), c.userId.toString()), "name", "Picnic"))
