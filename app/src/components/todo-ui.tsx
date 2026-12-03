@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Animated, PanResponder, Pressable, ScrollView, View, type GestureResponderEvent } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { Button } from '@/components/form';
 import { ChoiceChips, Sheet } from '@/components/sheet';
 import { Icon } from '@/components/ui/icon';
 import { Text, TextInput } from '@/components/ui/text';
+import { DELETE_WIDTH, HOLD_MS, HOLD_SLOP, opensOnRelease, rowOffset, takesSwipe } from '@/lib/hold-swipe';
 import type { Todo, TodoList } from '@/lib/todos';
+import { isTouchWeb } from '@/lib/touch-web';
 import { usePalette } from '@/theme/use-palette';
 
 /**
@@ -66,6 +68,7 @@ export function TodoRow({ todo, listName, checked, onToggle, onOpen, onDrag, onD
 
 /** Swiping a row left shows a red Delete behind it; tapping that deletes. Phones and web alike. */
 function SwipeToDelete({ label, onDelete, children }: { label: string; onDelete: () => void; children: ReactNode }) {
+  if (isTouchWeb()) return <HoldToSwipe label={label} onDelete={onDelete}>{children}</HoldToSwipe>;
   return (
     <Swipeable
       friction={2}
@@ -86,6 +89,77 @@ function SwipeToDelete({ label, onDelete, children }: { label: string; onDelete:
       {children}
     </Swipeable>
   );
+}
+
+/**
+ * Swipe to delete in a phone's browser (owner 2026-12-03). The gesture library's swipeable row held on to every finger
+ * that touched it, so a list of them wouldn't scroll properly in Chrome on an iPhone. Here the row is swiped only after
+ * the finger holds it still for a moment (lib/hold-swipe); every other touch is a scroll, left to the browser. Built on
+ * React Native's own touch handling, which never stops the browser scrolling.
+ */
+function HoldToSwipe({ label, onDelete, children }: { label: string; onDelete: () => void; children: ReactNode }) {
+  const [swipe] = useState(holdToSwipe);
+  return (
+    <View className="overflow-hidden">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Delete ${label}`}
+        onPress={() => {
+          swipe.close();
+          onDelete();
+        }}
+        className="absolute bottom-0 right-0 top-0 w-24 items-center justify-center bg-danger-fill active:opacity-80">
+        <Text className="font-bold text-white">Delete</Text>
+      </Pressable>
+      <Animated.View {...swipe.handlers} className="select-none" style={{ transform: [{ translateX: swipe.offset }] }}>
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
+/** One row's hold-then-swipe: where it sits, and the touch handlers that move it. */
+function holdToSwipe() {
+  const offset = new Animated.Value(0);
+  let open = false;
+  let held = false;
+  let start = { x: 0, y: 0 };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const settle = (opened: boolean) => {
+    open = opened;
+    Animated.timing(offset, { toValue: opened ? -DELETE_WIDTH : 0, duration: 150, useNativeDriver: false }).start();
+  };
+  const letGo = () => clearTimeout(timer);
+  const responder = PanResponder.create({
+    // Open, the row takes the next touch (to slide it shut, or a tap to close it); closed, only a held sideways move.
+    onStartShouldSetPanResponderCapture: () => open,
+    onMoveShouldSetPanResponderCapture: (_e, g) => open || takesSwipe(held, g.dx, g.dy),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_e, g) => offset.setValue(rowOffset(g.dx, open)),
+    onPanResponderRelease: (_e, g) => settle(open && Math.abs(g.dx) <= HOLD_SLOP ? false : opensOnRelease(g.dx, open)),
+    onPanResponderTerminate: () => settle(open),
+  });
+
+  return {
+    offset,
+    close: () => settle(false),
+    handlers: {
+      ...responder.panHandlers,
+      onTouchStart: (e: GestureResponderEvent) => {
+        letGo();
+        held = false;
+        start = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+        timer = setTimeout(() => (held = true), HOLD_MS);
+      },
+      // Moving before the hold is up makes it a scroll.
+      onTouchMove: (e: GestureResponderEvent) => {
+        if (!held && Math.hypot(e.nativeEvent.pageX - start.x, e.nativeEvent.pageY - start.y) > HOLD_SLOP) letGo();
+      },
+      onTouchEnd: letGo,
+      onTouchCancel: letGo,
+    },
+  };
 }
 
 /** Quick add, pinned at the bottom: type a to-do and press return; the field stays open for the next one. */

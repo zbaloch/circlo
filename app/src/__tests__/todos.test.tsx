@@ -177,8 +177,9 @@ describe('Todos', () => {
   });
 
   // Owner 2026-12-03: in Chrome on an iPhone the list wouldn't scroll (the drag layer stops the browser scrolling), and
-  // then only slow, short scrolls worked (a quick flick drifts sideways and the row took it as a swipe to delete).
-  it('in a phone’s browser the list is plain, so a finger scrolls it: no picking up, no swiping; delete is on the to-do', async () => {
+  // then only slow, short scrolls worked (the swipeable rows held on to the finger). There nothing is picked up, and a
+  // to-do is swiped to delete only after a hold (lib/hold-swipe), so every other touch scrolls.
+  it('in a phone’s browser the list is plain, so a finger scrolls it; nothing is picked up; Delete is behind each row', async () => {
     mockTouchWeb = true;
     mockTodos = [todo('t1', 'Send invoice', { noteCount: 1 }), todo('w1', 'Quarterly report', { listId: 'w' })];
     await render(<TodosScreen />);
@@ -187,12 +188,13 @@ describe('Todos', () => {
     expect(titles()).toEqual(['Send invoice', 'Quarterly report']);
     await fireEvent.press(screen.getByRole('button', { name: 'Send invoice, has notes' }));
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/todos/[id]', params: { id: 't1' } });
-    expect(screen.queryByRole('button', { name: 'Delete Quarterly report' })).toBeNull();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Showing All' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Work' }));
     expect(titles()).toEqual(['Quarterly report']);
     expect(mockReorder).toBeUndefined();
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete Quarterly report' }));
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith('w1'));
   });
 
   it('swiping a to-do left shows Delete; one with notes asks first', async () => {
