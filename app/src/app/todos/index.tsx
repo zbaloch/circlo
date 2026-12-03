@@ -41,7 +41,8 @@ type Row = (t: Todo, showList: boolean, drag?: () => void) => ReactElement;
  * Todos (2.0; owner decisions 2026-11-27/28): my own to-do lists, like pen and paper (no dates or badges). Above
  * them, a list picker ("All" to start, or one list) and a Completed toggle. Everywhere, a long press picks a to-do up
  * to move it (in All, dropping it under another list's heading moves it there) and swiping it left deletes it. Quick add at the
- * bottom. A to-do's notes are on its own screen.
+ * bottom. A to-do's notes are on its own screen. In a phone's browser the lists are plain so a finger scrolls them:
+ * nothing to pick up or swipe there, and a to-do is deleted from its own screen.
  */
 export default function TodosScreen() {
   const navigation = useNavigation();
@@ -199,7 +200,9 @@ export default function TodosScreen() {
       onToggle={() => toggle(t)}
       onOpen={() => open(t)}
       onDrag={drag}
-      onDelete={() => remove(t)}
+      // Not in a phone's browser: a quick flick drifts sideways, and a swipeable row took it and stopped the scroll.
+      // There a to-do is deleted from its own screen.
+      onDelete={isTouchWeb() ? undefined : () => remove(t)}
     />
   );
   const name = listLabel(lists, filter.listId);
