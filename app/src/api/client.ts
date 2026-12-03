@@ -62,8 +62,10 @@ const auth: Middleware = {
     // Signup, login, refresh and password reset are public: never send the (possibly expired) session token with them.
     const publicAuth = path.startsWith('/v1/auth/') && path !== '/v1/auth/password/change' && path !== '/v1/auth/logout';
     if (accessToken && !publicAuth) request.headers.set('Authorization', `Bearer ${accessToken}`);
-    // Session calls (not login/refresh themselves) can be retried once after renewing an expired or missing token.
-    if (refresher && !path.startsWith('/v1/auth/')) retryable.set(request, request.clone());
+    // Session calls (not login/refresh themselves) can be retried once after renewing an expired or missing token. Kept
+    // even before the session has set its renewal up (owner 2026-12-03: an invite link that opened the app asked before
+    // it had, and failed): the answer uses whatever renewal there is by the time it comes.
+    if (!path.startsWith('/v1/auth/')) retryable.set(request, request.clone());
     return request;
   },
   async onResponse({ request, response }) {
