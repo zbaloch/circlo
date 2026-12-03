@@ -1,7 +1,7 @@
 import { activityHref, activityVerb } from '@/app/(drawer)/(tabs)/notifications';
 import type { ActivityItem } from '@/lib/activity';
 import { isChange } from '@/lib/live';
-import { pushRoute, pushServiceFor } from '@/lib/push-route';
+import { callServiceFor, pushRoute, pushServiceFor } from '@/lib/push-route';
 import { reportBody } from '@/lib/report';
 import { fromReplyRow, toggledReplyLike } from '@/lib/thread';
 
@@ -113,5 +113,12 @@ describe('push service per platform', () => {
     expect(pushServiceFor('ios', { pushService: 'apns_sandbox' })).toBe('apns_sandbox');
     expect(pushServiceFor('ios', { pushService: 'apns' })).toBe('apns');
     expect(pushServiceFor('ios', undefined)).toBe('apns');
+  });
+
+  it('call tokens: PushKit on iPhones (sandbox for development builds), FCM on Android', () => {
+    expect(callServiceFor('APNS_VOIP', { pushService: 'apns' })).toBe('apns_voip');
+    expect(callServiceFor('APNS_VOIP', { pushService: 'apns_sandbox' })).toBe('apns_voip_sandbox');
+    expect(callServiceFor('APNS_VOIP', undefined)).toBe('apns_voip');
+    expect(callServiceFor('FCM', { pushService: 'apns_sandbox' })).toBe('fcm');
   });
 });

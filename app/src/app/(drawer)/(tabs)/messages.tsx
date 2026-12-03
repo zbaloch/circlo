@@ -6,6 +6,8 @@ import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
 import { EmptyState } from '@/components/empty-state';
+import { LoadFailed } from '@/components/load-failed';
+import { RowsSkeleton } from '@/components/ui/skeleton';
 import { Fab } from '@/components/fab';
 import { Screen } from '@/components/screen';
 import { refreshBlocked, useBlocked, visibleConversations } from '@/lib/blocks';
@@ -70,9 +72,14 @@ export function MessagesScreen() {
         data={conversations}
         keyExtractor={(c) => c.groupId}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} />}
-        ListHeaderComponent={error ? <Text className="px-4 py-2 text-center text-sm text-danger dark:text-danger-dark">{error}</Text> : undefined}
+        ListHeaderComponent={error && conversations.length ? <Text className="px-4 py-2 text-center text-sm text-danger dark:text-danger-dark">{error}</Text> : undefined}
+        // Placeholders until the server answers; "No messages" only when it says so, not when it couldn't be reached.
         ListEmptyComponent={
-          !loaded ? undefined : (
+          !loaded ? (
+            <RowsSkeleton rows={6} label="Loading chats" />
+          ) : error ? (
+            <LoadFailed message="Couldn’t load your chats." onRetry={() => void pull()} />
+          ) : (
             <View className="h-[520px]">
               <EmptyState icon="chatbubble-outline" title="No messages" body="Only the people in a chat can see it. Start a chat with someone or a group." />
             </View>

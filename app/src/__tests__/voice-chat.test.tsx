@@ -59,6 +59,7 @@ jest.mock('@/components/swipe-to-reply', () => ({ SwipeToReply: ({ children }: {
 jest.mock('@/components/ui/dialog-host', () => ({ DialogHost: () => null }));
 const mockAlert = jest.fn();
 jest.mock('@/lib/dialog', () => ({
+  ...jest.requireActual('@/lib/dialog'),
   showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b),
   dialogOpen: () => false,
   dismissDialog: jest.fn(),
@@ -99,6 +100,8 @@ const conversation = (messages: ChatMessage[]): Conversation => ({
   members: ['bo'],
   people: { bo: { name: 'Bo', handle: 'bo' } },
   readSeq: 0,
+  loaded: true,
+  hasOlder: false,
   unread: 0,
   messages,
   active: true,

@@ -54,6 +54,25 @@ public class ShelfCatalogs {
     /** {@code searchable}: false when this kind's catalogue has no key or didn't answer (add by name instead). */
     public record Search(boolean searchable, List<Found> results) {}
 
+    /**
+     * What people want to know before picking something up (owner 2026-12-02): a film's or series' age rating in my
+     * country (US when mine has none; {@code ratingCountry} says whose), how much people liked it ({@code score}), and
+     * whether an album or song is explicit. Any of them null when the catalogue doesn't say.
+     */
+    public record Facts(String ageRating, String ratingCountry, Score score, Boolean explicit) {
+        static final Facts NONE = new Facts(null, null, null, null);
+    }
+
+    /** An average rating: {@code value} out of {@code outOf} from {@code votes} people, on {@code source} (tmdb, openlibrary). */
+    public record Score(double value, int outOf, int votes, String source) {}
+
+    /** A film's or series' age ratings by country (ISO 3166-1, upper case), and its audience score. */
+    record Screen(Map<String, String> ratings, Score score) {}
+
+    /** Fewer votes than this say little: no score is shown. */
+    static final int MIN_TMDB_VOTES = 10;
+    static final int MIN_OPEN_LIBRARY_VOTES = 3;
+
     static final int MAX_RESULTS = 10;
     private static final String USER_AGENT = "Circlo/1 (+https://www.hellocirclo.com)";
     private static final Duration TIMEOUT = Duration.ofSeconds(8);
@@ -63,6 +82,8 @@ public class ShelfCatalogs {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).followRedirects(HttpClient.Redirect.NEVER).build();
     private final Cache<String, Search> searches = Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(Duration.ofDays(1)).build();
     private final Cache<String, Found> answered = Caffeine.newBuilder().maximumSize(100_000).expireAfterWrite(Duration.ofDays(1)).build();
+    // Facts by catalogue entry, kept a day and shared by everyone like searches (empty when the catalogue doesn't say).
+    private final Cache<String, Optional<?>> facts = Caffeine.newBuilder().maximumSize(50_000).expireAfterWrite(Duration.ofDays(1)).build();
     private final Object musicBrainzTurn = new Object();
     private long musicBrainzLast;
     private volatile String twitchToken;
@@ -134,6 +155,215 @@ public class ShelfCatalogs {
             case "wikidata" -> sourceId.matches("Q\\d{1,12}") ? "thing" : null;
             default -> null;
         };
+    }
+
+    /**
+     * Facts about a catalogue entry for someone in {@code country} (two letters, or null). Albums and songs are looked up
+     * on Deezer by {@code title} and {@code byline}, as MusicBrainz doesn't say whether they're explicit. Every catalogue
+     * is asked by the server; my country never leaves Circlo (TMDB answers for all countries at once).
+     */
+    public Facts facts(String source, String sourceId, String title, String byline, String country) {
+        String kind = kindOf(source, sourceId);
+        if (kind == null) {
+            return Facts.NONE;
+        }
+        try {
+            return switch (kind) {
+                case "film", "series" -> {
+                    String id = sourceId.substring(sourceId.indexOf(':') + 1);
+                    if (props.tmdbToken().isEmpty() || !id.matches("\\d{1,12}")) {
+                        yield Facts.NONE;
+                    }
+                    boolean film = kind.equals("film");
+                    Screen s = remember("tmdb:" + sourceId, () -> tmdbFacts(get(props.tmdbUrl() + (film ? "/3/movie/" : "/3/tv/") + id
+                            + "?append_to_response=" + (film ? "release_dates" : "content_ratings"), tmdbAuth()), film));
+                    String[] rating = ratingFor(s.ratings(), country);
+                    yield new Facts(rating[0], rating[1], s.score(), null);
+                }
+                case "book" -> {
+                    if (!sourceId.matches("OL\\d{1,12}W")) {
+                        yield Facts.NONE;
+                    }
+                    yield new Facts(null, null, remember("openlibrary:" + sourceId,
+                            () -> openLibraryRating(get(props.openLibraryUrl() + "/works/" + sourceId + "/ratings.json", null))), null);
+                }
+                case "album", "song" -> {
+                    if (title == null || title.isBlank()) {
+                        yield Facts.NONE;
+                    }
+                    String artist = firstArtist(byline);
+                    String path = kind.equals("album") ? "/search/album" : "/search/track";
+                    // Plain words (Deezer's own search is forgiving); the answer is then matched on title and artist.
+                    String q = title.strip() + (artist == null ? "" : " " + artist);
+                    Boolean explicit = remember("deezer:" + kind + ":" + matchKey(title) + "|" + (byline == null ? "" : matchKey(byline)), () -> {
+                        JsonNode root = get(props.deezerUrl() + path + "?limit=25&q=" + enc(q), null);
+                        if (root.path("error").isObject()) {
+                            throw new Unavailable(); // Deezer answers its errors (and its limits) with a 200
+                        }
+                        return deezerExplicit(root, title, byline);
+                    });
+                    yield new Facts(null, null, null, explicit);
+                }
+                default -> Facts.NONE;
+            };
+        } catch (Unavailable e) {
+            return Facts.NONE; // not kept: the next look tries again
+        }
+    }
+
+    private interface Fetch<T> {
+        T get() throws Unavailable;
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T remember(String key, Fetch<T> fetch) throws Unavailable {
+        Optional<?> hit = facts.getIfPresent(key);
+        if (hit != null) {
+            return (T) hit.orElse(null);
+        }
+        T value = fetch.get();
+        facts.put(key, Optional.ofNullable(value));
+        return value;
+    }
+
+    // ---------- facts ----------
+
+    /** TMDB's age ratings by country and its audience score, from a film's release dates or a series' content ratings. */
+    static Screen tmdbFacts(JsonNode root, boolean film) {
+        Map<String, String> ratings = new HashMap<>();
+        for (JsonNode c : root.path(film ? "release_dates" : "content_ratings").path("results")) {
+            String country = string(c, "iso_3166_1");
+            if (country == null || !country.matches("[A-Za-z]{2}")) {
+                continue;
+            }
+            String best = null;
+            if (film) {
+                // A film has a certification per release: the cinema one (type 3) if there is one, else the first given.
+                for (JsonNode d : c.path("release_dates")) {
+                    String cert = string(d, "certification");
+                    if (cert != null && (best == null || d.path("type").asInt(0) == 3)) {
+                        best = cert;
+                    }
+                }
+            } else {
+                best = string(c, "rating");
+            }
+            if (best != null && best.length() <= 12) {
+                ratings.put(country.toUpperCase(Locale.ROOT), best);
+            }
+        }
+        JsonNode average = root.path("vote_average");
+        JsonNode votes = root.path("vote_count");
+        Score score = average.isNumber() && votes.isNumber() && votes.asInt() >= MIN_TMDB_VOTES && average.asDouble() > 0
+                ? new Score(Math.round(average.asDouble() * 10) / 10.0, 10, votes.asInt(), "tmdb") : null;
+        return new Screen(Map.copyOf(ratings), score);
+    }
+
+    /** {rating, its country}: mine when the catalogue has one, else the US one, else none. */
+    static String[] ratingFor(Map<String, String> ratings, String country) {
+        String mine = country == null ? null : country.toUpperCase(Locale.ROOT);
+        if (mine != null && ratings.containsKey(mine)) {
+            return new String[] {ratings.get(mine), mine};
+        }
+        return ratings.containsKey("US") ? new String[] {ratings.get("US"), "US"} : new String[] {null, null};
+    }
+
+    /** Open Library readers' star rating (out of 5) for a work. */
+    static Score openLibraryRating(JsonNode root) {
+        JsonNode summary = root.path("summary");
+        JsonNode average = summary.path("average");
+        JsonNode count = summary.path("count");
+        if (!average.isNumber() || !count.isNumber() || count.asInt() < MIN_OPEN_LIBRARY_VOTES || average.asDouble() <= 0) {
+            return null;
+        }
+        return new Score(Math.round(average.asDouble() * 10) / 10.0, 5, count.asInt(), "openlibrary");
+    }
+
+    /**
+     * Whether Deezer marks this album or song explicit: true when any version with the same title by the same artist
+     * is, false when versions were found and none is, null when Deezer doesn't have it.
+     */
+    static Boolean deezerExplicit(JsonNode root, String title, String byline) {
+        Boolean found = null;
+        String want = matchKey(title);
+        for (JsonNode d : root.path("data")) {
+            String t = string(d, "title");
+            if (t == null || !matchKey(t).equals(want) || !sameArtist(string(d.path("artist"), "name"), byline)) {
+                continue;
+            }
+            if (d.path("explicit_lyrics").asBoolean(false)) {
+                return true;
+            }
+            found = false;
+        }
+        return found;
+    }
+
+    /** The first artist of a byline ("Jay-Z & Kanye West" → "Jay-Z"), or null. */
+    static String firstArtist(String byline) {
+        if (byline == null || byline.isBlank()) {
+            return null;
+        }
+        // No quantifiers, so it's linear on any byline (CodeQL); the first piece is stripped below.
+        String first = byline.split("(?i)&|,|;|\\bfeat\\.|\\bft\\.| x ")[0].strip();
+        return first.isEmpty() ? byline.strip() : first;
+    }
+
+    /**
+     * Whether Deezer's artist is the byline's: the whole of it ("Simon & Garfunkel"), its first artist, or the start of
+     * it ("JAY-Z" for "Jay-Z & Kanye West"). Without a byline any artist will do.
+     */
+    static boolean sameArtist(String deezer, String byline) {
+        if (byline == null || byline.isBlank()) {
+            return true;
+        }
+        if (deezer == null) {
+            return false;
+        }
+        String d = matchKey(deezer);
+        String all = matchKey(byline);
+        return d.equals(all) || d.equals(matchKey(firstArtist(byline))) || (d.length() >= 3 && all.startsWith(d));
+    }
+
+    /** Title or name for matching: lower case, without "(Remastered)"-style notes or a " - 2009 Remaster" tail, letters and digits only. */
+    static String matchKey(String s) {
+        String plain = beforeDashTail(withoutNotes(s.toLowerCase(Locale.ROOT)));
+        String key = plain.replaceAll("[^\\p{L}\\p{N}]", "");
+        return key.isEmpty() ? s.toLowerCase(Locale.ROOT).strip() : key;
+    }
+
+    /** Without "(…)" and "[…]" notes; an unclosed bracket stays. One pass, linear on any title (CodeQL: no regex). */
+    private static String withoutNotes(String s) {
+        StringBuilder out = new StringBuilder(s.length());
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (c == '(' || c == '[') {
+                int close = i + 1;
+                while (close < s.length() && s.charAt(close) != ')' && s.charAt(close) != ']') {
+                    close++;
+                }
+                if (close == s.length()) {
+                    out.append(s, i, s.length());
+                    break;
+                }
+                i = close + 1;
+                continue;
+            }
+            out.append(c);
+            i++;
+        }
+        return out.toString();
+    }
+
+    /** Up to the first " - " (space, hyphen, space: "Song - 2009 Remaster"), or all of it. */
+    private static String beforeDashTail(String s) {
+        for (int i = 1; i + 1 < s.length(); i++) {
+            if (s.charAt(i) == '-' && Character.isWhitespace(s.charAt(i - 1)) && Character.isWhitespace(s.charAt(i + 1))) {
+                return s.substring(0, i);
+            }
+        }
+        return s;
     }
 
     // ---------- answers ----------

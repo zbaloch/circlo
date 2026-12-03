@@ -13,6 +13,7 @@ import { listSignIns, type SignIn } from '@/lib/security-events';
 import { relativeTime } from '@/lib/time';
 import { useNow } from '@/lib/use-now';
 import { displayName, markRequestsSeen, useConnections } from '@/lib/use-connections';
+import { clearDelivered } from '@/lib/delivered';
 import { usePalette } from '@/theme/use-palette';
 
 /** Pure: replies, likes and sign-ins in one newest-first list. Exported for tests. */
@@ -69,6 +70,8 @@ export default function NotificationsScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
+      // Seeing this tab catches me up: replies, requests and the daily note leave the phone's notifications.
+      void clearDelivered({ kind: 'notifications' });
     }, [load]),
   );
 

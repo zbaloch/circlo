@@ -1,5 +1,6 @@
 package com.circlo.server.notify;
 
+import com.circlo.server.social.People;
 import com.circlo.server.web.Ids;
 import com.circlo.server.web.RateLimiter;
 import java.nio.ByteBuffer;
@@ -20,9 +21,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * Tells people something happened for them, once the change is committed: their open apps wake up at once (live
  * signal), and replies, messages, friend requests and new friends are counted towards their calm daily note
- * (DailyDigests). Each is also pushed to my phones at once (owner decision 2026-11-18), content-free: a fixed text and
- * random ids so a tap opens the right screen, at most once a minute per chat, post or kind, unless I turned that kind
- * off (Settings, Notifications). New posts I can see only count towards the evening reminder. Someone I blocked is
+ * (DailyDigests). Each is also pushed to my phones at once (owner decision 2026-11-18): who did it and what kind of thing
+ * ("Sara replied to you"; owner 2026-12-02: "show the name… do the same for other push notifications", accepting that
+ * Apple and Google see names), never what they wrote; and random ids so a tap opens the right screen. At most once a
+ * minute per chat, post or kind, unless I turned that kind off (Settings, Notifications). New posts I can see only count towards the evening reminder. Someone I blocked is
  * never counted or pushed for me.
  */
 @Component
@@ -38,14 +40,35 @@ public class Notifier {
     private final DailyDigests daily;
     private final PhonePush phones;
     private final RateLimiter limiter;
+    private final People people;
     private final ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
 
-    public Notifier(JdbcTemplate jdbc, Signals signals, DailyDigests daily, PhonePush phones, RateLimiter limiter) {
+    public Notifier(JdbcTemplate jdbc, Signals signals, DailyDigests daily, PhonePush phones, RateLimiter limiter, People people) {
         this.jdbc = jdbc;
         this.signals = signals;
         this.daily = daily;
         this.phones = phones;
         this.limiter = limiter;
+        this.people = people;
+    }
+
+    /** The name people know someone by (their username without one); "Someone" for an account that's gone. */
+    private String nameOf(byte[] user) {
+        People.Person p = people.person(Ids.uuid(user));
+        return p == null || p.name() == null || p.name().isBlank() ? "Someone" : p.name();
+    }
+
+    /** "Ana sent you a message", or in a group, "Ana sent a message in Picnic" (its name, which all its people see). */
+    private String messageLine(byte[] sender, UUID chatId) {
+        String who = nameOf(sender);
+        List<Map<String, Object>> chat = jdbc.queryForList(
+                "SELECT c.name AS name, (SELECT COUNT(*) FROM chat_members m WHERE m.chat_id = c.id) AS members FROM chats c WHERE c.id = ?",
+                (Object) Ids.bytes(chatId));
+        if (chat.isEmpty() || ((Number) chat.get(0).get("members")).intValue() <= 2 && chat.get(0).get("name") == null) {
+            return who + " sent you a message";
+        }
+        Object name = chat.get(0).get("name");
+        return who + " sent a message in " + (name == null ? "a group" : name);
     }
 
     /** Wakes these people's open apps (and my own other devices when I'm one of them). */
@@ -60,32 +83,32 @@ public class Notifier {
 
     /** A reply on my post, or to my reply. */
     public void reply(byte[] postAuthor, byte[] replier, UUID postId, UUID replyId) {
-        count(postAuthor, replier, "reply", () -> push(postAuthor, "reply", postId,
-                new PushSender.Message("New reply", Map.of("type", "reply", "postId", postId.toString(), "replyId", replyId.toString()))));
+        count(postAuthor, replier, "reply", () -> push(postAuthor, "reply", postId, () ->
+                new PushSender.Message(nameOf(replier) + " replied to you", Map.of("type", "reply", "postId", postId.toString(), "replyId", replyId.toString()))));
     }
 
     /** A message in one of my chats. */
     public void message(byte[] recipient, byte[] sender, UUID chatId) {
-        count(recipient, sender, "message", () -> push(recipient, "message", chatId,
-                new PushSender.Message("New message", Map.of("type", "message", "chatId", chatId.toString()))));
+        count(recipient, sender, "message", () -> push(recipient, "message", chatId, () ->
+                new PushSender.Message(messageLine(sender, chatId), Map.of("type", "message", "chatId", chatId.toString()))));
     }
 
     /** Someone asked to connect. */
     public void request(byte[] recipient, byte[] requester) {
-        count(recipient, requester, "request", () -> push(recipient, "request", null,
-                new PushSender.Message("New friend request", Map.of("type", "request"))));
+        count(recipient, requester, "request", () -> push(recipient, "request", null, () ->
+                new PushSender.Message(nameOf(requester) + " sent you a friend request", Map.of("type", "request"))));
     }
 
     /** Someone accepted my friend request: a new friend. */
     public void accepted(byte[] requester, byte[] accepter) {
-        count(requester, accepter, "joined", () -> push(requester, "friend", null,
-                new PushSender.Message("Your friend request was accepted", Map.of("type", "friend"))));
+        count(requester, accepter, "joined", () -> push(requester, "friend", null, () ->
+                new PushSender.Message(nameOf(accepter) + " accepted your friend request", Map.of("type", "friend"))));
     }
 
     /** Someone joined with my invite link (we're connected; I may want to choose their circles). */
     public void joined(byte[] owner, byte[] joiner) {
-        count(owner, joiner, "joined", () -> push(owner, "friend", null,
-                new PushSender.Message("Someone joined with your invite link", Map.of("type", "friend"))));
+        count(owner, joiner, "joined", () -> push(owner, "friend", null, () ->
+                new PushSender.Message(nameOf(joiner) + " joined with your invite link", Map.of("type", "friend"))));
     }
 
     /** A new post: counted towards the evening reminder of everyone who may see it (`readers`, never the author). */
@@ -97,7 +120,7 @@ public class Notifier {
     }
 
     /** Pushes to my phones unless I turned this kind off, at most once a minute per kind and chat or post (a burst is one push; the app shows the rest). */
-    private void push(byte[] recipient, String kind, UUID about, PushSender.Message message) {
+    private void push(byte[] recipient, String kind, UUID about, java.util.function.Supplier<PushSender.Message> message) {
         ByteBuffer key = ByteBuffer.allocate(32).put(recipient);
         if (about != null) {
             key.putLong(about.getMostSignificantBits()).putLong(about.getLeastSignificantBits());
@@ -107,7 +130,7 @@ public class Notifier {
             return;
         }
         if (limiter.tryAcquire(kind + "-push", key.array(), 1, 60_000)) {
-            phones.send(recipient, message);
+            phones.send(recipient, message.get());
         }
     }
 

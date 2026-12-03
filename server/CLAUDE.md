@@ -9,12 +9,16 @@
   another user can fetch. The one exception is `social.CircleMates` (owner decision 2026-11-20): people in a circle
   with `members_visible` on see each other on the owner's profile, as one list sorted by name with no circle id,
   name or grouping, minus people with `show_in_circles` off and blocks; they may send each other friend requests.
+  Circle groups (`chats.CircleGroups`, owner 2026-12-02): a group chat whose people are its owner's friends in one of
+  their circles, kept in step whenever circle memberships or friendships change (`setMemberships`, accept, invite
+  link, `People.disconnect`); `circleId` goes to the owner only, `circleGroup` to its people.
   Shelf (`shelf.*`, owner 2026-12-01): my connections (current friends) see my items except those marked
   `only_me`, and an item with a `circle_id` only the people in that circle of mine now (`ShelfItems.IN_CIRCLE`);
   strangers see none; `onlyMe` and `audience` (with the circle id) only go to me. Connections get an item's id and catalogue entry so they
   can add it to their own Shelf (`copyOf`, owner 2026-12-01), which copies only what they may see. Links to posts about an item go through
   `PostAccess.VISIBLE`. Catalogues are asked only by the server; only cover addresses that came from a catalogue
-  answer are ever signed.
+  answer are ever signed. Facts (`ShelfCatalogs.facts`, owner 2026-12-02: age rating, score, explicit) are public
+  catalogue data cached a day; the asker's country is never sent to a catalogue.
   Responses about other people use `People.Person` (name, username, photo), never their email. The only signed-out
   read of a person is `GET /v1/invites/{token}/card` (name and photo of a current link's owner, for link previews).
   `GET /v1/admin/growth` (admins by email, `growth.Admins`) returns counts only, never about one person.
@@ -44,7 +48,16 @@
   sees audio or video. TURN credentials are coturn REST ones (`IceServers`: expiring random username, HMAC-SHA1),
   never a user id. Nothing about a call is logged or stored except the chat message that records how it ended
   (`ChatController.recordCall`, `chat_messages.call_*`). Only the two people in a call see it; anyone else gets 404.
-  Setup: `docs/ops/coturn.md`.
+  Setup: `docs/ops/coturn.md`. Group calls (`GroupCalls`, owner 2026-12-02): a group chat's call, up to 6, each phone
+  connected to each other one; the server keeps who's in it and passes each signal only to its `to`, never between
+  people who blocked each other; only the people in it or rung for it see it, and anyone in the chat that it's on.
+  Only apps that send `groupcalls` in X-Circlo-Features see or start group calls; older ones get a group call's
+  message as text only (no `call`), so they offer no "Call back".
+  Ringing with the app closed (owner 2026-12-02): `CallRinger` pushes to each phone's call
+  token (`devices.call_token_enc`, sealed like push tokens), with the caller's name, user id and the call and chat ids
+  (the owner accepted Apple and Google seeing names); never a photo link, email or anything else.
+- Pushes (`notify.Notifier`, owner 2026-12-02): who and what kind of thing ("Ana replied to you", a group's name for a
+  group message), never what anyone wrote, no counts, photos or emails; a tap opens the screen from random ids.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.

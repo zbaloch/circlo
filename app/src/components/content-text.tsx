@@ -13,13 +13,15 @@ export function runClass(className: string, run: Run): string {
 /**
  * What people wrote (posts, replies, messages, bios), each paragraph in its own direction (lib/script): a Sindhi verse
  * right-aligned, English as before. Latin, Greek and Cyrillic are in Inter; any other script in the phone's own fonts.
- * Links are tappable.
+ * Links are tappable and underlined, in the brand colour, or in `linkClassName` where the background is the brand colour
+ * (my own chat bubbles: owner 2026-12-02, the links there were invisible).
  */
-export function ContentText({ text, className, links = true, numberOfLines }: {
+export function ContentText({ text, className, links = true, numberOfLines, linkClassName = 'text-primary dark:text-primary-dark' }: {
   text: string;
   className: string;
   links?: boolean;
   numberOfLines?: number;
+  linkClassName?: string;
 }) {
   const parts = runs(text);
   // A paragraph ending in a blank line keeps it: a trailing line break alone draws nothing, so add a zero-width space.
@@ -28,7 +30,7 @@ export function ContentText({ text, className, links = true, numberOfLines }: {
     return links
       ? linkParts(t).map((part, i) =>
           part.url ? (
-            <Text key={i} accessibilityRole="link" onPress={() => Linking.openURL(part.url!)} className="text-primary dark:text-primary-dark">
+            <Text key={i} accessibilityRole="link" onPress={() => Linking.openURL(part.url!)} className={`underline ${linkClassName}`}>
               {part.text}
             </Text>
           ) : (

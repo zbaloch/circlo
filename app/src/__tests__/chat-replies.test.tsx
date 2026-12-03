@@ -46,6 +46,7 @@ jest.mock('@/components/swipe-to-reply', () => ({
 jest.mock('@/components/ui/dialog-host', () => ({ DialogHost: () => null }));
 const mockAlert = jest.fn();
 jest.mock('@/lib/dialog', () => ({
+  ...jest.requireActual('@/lib/dialog'),
   showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b),
   dialogOpen: () => false,
   dismissDialog: jest.fn(),
@@ -88,6 +89,8 @@ const conversation = (messages: ChatMessage[]): Conversation => ({
   members: ['bo'],
   people: { bo: { name: 'Bo', handle: 'bo' } },
   readSeq: 0,
+  loaded: true,
+  hasOlder: false,
   unread: 0,
   messages,
   active: true,
@@ -124,7 +127,7 @@ describe('replying to a message in a chat', () => {
   it('Reply in a message’s menu shows what I’m replying to, and sends the reply with it', async () => {
     mockConv = conversation([message(1, 'bo', 'Dinner at 8?'), message(2, 'bo', 'Or 9')]);
     await render(<ChatScreen />);
-    await fireEvent.press(screen.getAllByLabelText('Message options')[0]);
+    await fireEvent.press(screen.getAllByLabelText('Message options').at(-1)!);
     const buttons: Btn[] = mockAlert.mock.calls[0][2];
     expect(buttons[0].text).toBe('Reply');
     await fireEvent(screen.getByLabelText('Message'), 'changeText', '8 works');
@@ -176,7 +179,8 @@ describe('replying to a message in a chat', () => {
     await render(<ChatScreen />);
     const swipes = mockSwipes.slice(-2);
     expect(swipes.every((s) => s.enabled)).toBe(true);
-    await act(async () => swipes[1].onReply());
+    // The list is newest first: [0] is "Or 9".
+    await act(async () => swipes[0].onReply());
     expect(await screen.findByText('Replying to Bo')).toBeTruthy();
     expect(screen.getAllByText('Or 9')).toHaveLength(2);
   });

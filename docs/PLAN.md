@@ -13,7 +13,7 @@ and there is a web app.
 | Data | Sent over HTTPS (TLS), stored as sent. The **server enforces who sees what** (THREAT_MODEL.md v2.0) |
 | Circles | Kept on the server: up to 8 per person (starters Family, Close Friends, School, Work, Acquaintances since 2026-11-03). Names, memberships and a post's audience are returned only to the owner, except that people in a circle the owner lets see each other (Family and Close Friends by default) see each other on the owner's profile, never the circle's name (owner decision 2026-11-20) |
 | Post audience | Only me; Everyone (all current friends); or circles: the people in them **now** (owner decision 2026-11-01: taking someone out of a circle closes its posts to them, earlier ones too; putting them back reopens them; deleting a circle leaves posts shared only with it to the author). Unfriend/block removes access to everything |
-| Chats | Server-stored 1:1 and group chats between friends; read state per person, so it's the same on every device |
+| Chats | Server-stored 1:1 and group chats between friends; read state per person, so it's the same on every device. Circle groups (owner 2026-12-02, v1.3, V53): a group tied to one of my circles, opened from the circle's screen; its people are my friends in that circle and join and leave as I change it; nobody is added by hand, only I take people out, and whoever leaves or is taken out stays out (`chat_left`); its people never see the circle's name or id. Deleting the circle, or my leaving, leaves an ordinary group |
 | Media | Metadata removed on the device, then presigned upload to a private bucket; presigned downloads (1 hour) |
 | Clients | iOS, Android and the **web app at app.hellocirclo.com**, all one Expo codebase (`app/`, `.web.ts` siblings for native-only modules) |
 | Email | SMTP (`CIRCLO_MAIL_*`); the local profile prints codes to the console |
@@ -225,6 +225,13 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
     someone wants may not be among them; it isn't offered before a search (owner 2026-11-30). A kind whose catalogue
     has no key, or fails, finds nothing, so it's add by name only (`searchable: false`). Not used: Google
     Books (its terms forbid ever charging users), Steam (undocumented endpoints, PC games only).
+  - **Facts** (owner 2026-12-02, `GET /v1/shelf/facts`, v1.3): shown under an item where it's opened (mine, a
+    connection's, and before adding). Films and series: TMDB's age rating in the phone's region (expo-localization),
+    else the US one marked "(US)", and TMDB's audience score (10 votes or more; IMDb and Rotten Tomatoes scores need
+    paid licences, so not those). Books: Open Library readers' star rating (`/works/<id>/ratings.json`, 3 or more).
+    Albums and songs: "Explicit" when Deezer's public search (no key) has the same title by the same artist marked
+    explicit; nothing is said when it's clean or unknown. Asked by the server and cached a day, shared by everyone; the
+    region never leaves Circlo (TMDB answers for every country at once). Deezer is credited in Settings → About.
   - **Covers** go through Circlo's signed image links (`ReadingImages`, `/v1/reading/image`), as in Feeds, so the
     catalogues never see who looks. Only cover addresses that came from a catalogue answer are ever signed; the
     app never sends an image address.
@@ -321,7 +328,7 @@ store it and isn't configured to. **Nothing is recorded**: no call audio, no tra
   `wrong_media_type`. **The next migration**: `attachments.type` adds `'audio'`, and `preview_key` becomes NULL-able (only audio
   leaves it empty). `AttachmentView.previewKey/previewUrl` are null for audio. Deleting the message releases the
   file (`MediaSweeper`), as for photos. Reports, blocks, the data export and account deletion treat it like a chat
-  photo. The usual content-free "New message" push.
+  photo. The usual message push.
 - **Older apps**: they draw anything that isn't a video as a photo, so the app asks for voice messages with
   `?voice=1` on `GET /v1/chats` and `GET /v1/chats/{id}/messages` (as `?replies=all` does). Without it, a voice
   message comes back with no attachments and the text "Voice message. Update Circlo to play it."
@@ -363,8 +370,29 @@ there is), encrypted in transit (DTLS-SRTP). The VPS only helps the two find eac
 
 **Stages.** 1) Audio and video calls that ring while Circlo is open on the phone or in a browser (this PR). 2)
 Ringing when Circlo is closed or the phone is locked: iOS CallKit with VoIP pushes, Android's own incoming-call
-screen (Jetpack Core-Telecom), through `expo-callkit-telecom`; needs the Apple and Play Console declarations. 3) Group
-calls (an SFU) later.
+screen (Jetpack Core-Telecom), through `expo-callkit-telecom`; needs the Apple and Play Console declarations (built
+2026-12-02, v1.3: see "Calls, stage 2" in PROGRESS.md). 3) Group calls: peer-to-peer, up to 6 (owner 2026-12-02, v1.3;
+no SFU; built, see "Group calls" below).
+
+#### Group calls (owner 2026-12-02, v1.3: "group calls can be made too"; chose peer-to-peer, up to 6)
+
+- A group chat's call (`GroupCalls`, in memory like `LiveCalls`): `POST /v1/calls {chatId, video}` in a group chat
+  starts it, ringing everyone in the chat who isn't busy or blocked either way with the starter (call pushes show the
+  group's name, or "Ana and 2 others"), or joins the one that's on. Up to 6 in it at once (409 `call_full`); one call
+  per person across 1:1 and group calls (`in_call`, `busy`). Anyone in the chat sees it's on with
+  `GET /v1/chats/{chatId}/call` (who's in it) and can join while it lasts.
+- **A mesh**: each phone connects straight to each of the others (5 links at most), so the VPS still carries nothing
+  but signals and the odd TURN relay. Whoever joins later sends the offer to each person already in, so two never
+  offer to each other at once. Signals carry `to` (whom for) and `from`; the server passes each only to that person,
+  never between two people who blocked each other (who don't see each other in the call either).
+- Decline stops it ringing for me; end leaves it; it ends when nobody's in it, or one is and nobody's being rung
+  (ringing stops after 45 s); someone silent for 90 s, or taken out of the chat, is out of it. One message from
+  whoever started it records it: "Group voice call · 12:04" (from when two were first in it until fewer than two
+  were), or "Missed group voice call" when nobody joined.
+- App: video and voice call buttons beside the people icon in a group's header, a "Group voice call · Bo and Cy ·
+  Join" bar in the chat while one is on, the others as tiles on the call screen (1 full, 2 stacked, 2×2, 2×3), the
+  group's title on the incoming screen and the phone's own call screen. Sending video to five people at once is heavy
+  on a phone's upload: worth watching in device tests.
 
 #### Server (`calls` package)
 
@@ -373,8 +401,8 @@ calls (an SFU) later.
   `CIRCLO_CALLS_TURN_SECRET` (coturn's `static-auth-secret`). `GET /v1/calls/config` → `{enabled}`.
 - **Live calls in memory** (`LiveCalls`, one server instance, like `Signals`; a restart ends them). One call per
   person at a time.
-- `POST /v1/calls {chatId, video}` → 201 `{call, iceServers}`. Only a member of a 1:1 chat (a group is 400
-  `group_call`); unknown chat, not a member, or blocked either way → 404. 409 `in_call` if I'm in a call; 409 `busy`
+- `POST /v1/calls {chatId, video}` → 201 `{call, iceServers}`. A member of a 1:1 chat (a group chat: its group call,
+  below); unknown chat, not a member, or blocked either way → 404. 409 `in_call` if I'm in a call; 409 `busy`
   if they are (it's recorded as a missed call for them). 20 calls in 10 minutes.
 - `GET /v1/calls/current` → `{call, iceServers}` or 204. `call`: `{callId, chatId, person: Person, direction: in|out,
   video, state: ringing|connected, since}`. Every device of the person gets it; the app rings on the callee's devices
@@ -386,11 +414,11 @@ calls (an SFU) later.
   per call) queues it for the other person and wakes their app; `GET /v1/calls/{id}/signals?after=n` → `{signals:
   [{seq, type, data}]}`, what the other person sent. Participants only. Never logged or stored.
 - **Ends by itself**: unanswered after 45 s → missed. While connected each app posts `POST /v1/calls/{id}/alive`
-  every 10 s; nothing from one side for 40 s → ended. At most 4 hours.
+  every 10 s; nothing from one side for 90 s → ended (40 s until 2026-12-02). At most 4 hours.
 - **The record**: every finished call adds a chat message from the caller. Migration: `chat_messages.call_outcome
   ENUM('missed','declined','answered') NULL`, `call_seconds INT NULL`, `call_video BOOLEAN NULL`. Its text is a fixed
   line ("Missed voice call", "Declined video call", "Voice call · 4:12") so older apps and the export read it; message
-  views add `call: {outcome, seconds, video}`. Missed and declined are unread for the callee (the usual "New message"
+  views add `call: {outcome, seconds, video}`. Missed and declined are unread for the callee (the usual message
   push); answered is read for both.
 - **ICE servers**: `[{urls, username, credential}]`, username `<expiry>:<random>`, credential
   base64(HMAC-SHA1(secret, username)), valid 5 hours. Without a secret, `stun:` URLs only.

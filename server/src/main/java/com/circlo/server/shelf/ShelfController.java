@@ -69,6 +69,28 @@ public class ShelfController {
                 .toList());
     }
 
+    /**
+     * Facts about a catalogue entry (owner 2026-12-02): age rating in my `country` (else the US one), audience or
+     * readers' score, explicit for albums and songs (looked up by `title` and `byline`). Public catalogue facts, about
+     * no one; nothing about the request is kept.
+     */
+    @GetMapping("/v1/shelf/facts")
+    public ShelfCatalogs.Facts facts(@AuthenticationPrincipal Jwt jwt, @RequestParam("source") String source,
+            @RequestParam("sourceId") String sourceId, @RequestParam(value = "title", required = false) String title,
+            @RequestParam(value = "byline", required = false) String byline, @RequestParam(value = "country", required = false) String country) {
+        if (!source.matches(ShelfItems.SOURCES) || !sourceId.matches("[A-Za-z0-9:_-]{1,100}") || ShelfCatalogs.kindOf(source, sourceId) == null) {
+            throw ApiException.badRequest("invalid_source");
+        }
+        if ((title != null && title.length() > 300) || (byline != null && byline.length() > 300)
+                || (country != null && !country.isEmpty() && !country.matches("[A-Za-z]{2}"))) {
+            throw ApiException.badRequest("invalid_request");
+        }
+        if (!limiter.tryAcquire("shelf-facts", me(jwt), 120, 60_000)) {
+            throw ApiException.rateLimited();
+        }
+        return catalogs.facts(source, sourceId, title, byline, country == null || country.isEmpty() ? null : country);
+    }
+
     /** A person's Shelf: all of mine; a connection's, without what they keep to themselves. A stranger's is empty. */
     @GetMapping("/v1/users/{userId}/shelf")
     public Map<String, List<?>> shelf(@AuthenticationPrincipal Jwt jwt, @PathVariable("userId") UUID userId) {

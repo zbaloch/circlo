@@ -61,6 +61,17 @@ class ShelfIT extends IntegrationTest {
                 case "/ws/2/recording" -> """
                         {"recordings": [{"id": "rec-something", "title": "Something", "first-release-date": "1969-09-26",
                           "artist-credit": [{"name": "The Beatles"}], "releases": [{"release-group": {"id": "rg-abbey"}}]}]}""";
+                // Facts (owner 2026-12-02): a film's ratings for every country, a book's readers, Deezer's explicit flag.
+                case "/3/movie/687163" -> """
+                        {"vote_average": 8.24, "vote_count": 1200, "release_dates": {"results": [
+                          {"iso_3166_1": "US", "release_dates": [{"certification": "PG-13", "type": 3}]},
+                          {"iso_3166_1": "GB", "release_dates": [{"certification": "12A", "type": 3}]}]}}""";
+                case "/works/OL21745884W/ratings.json" -> """
+                        {"summary": {"average": 4.38, "count": 310}}""";
+                case "/search/album" -> """
+                        {"data": [{"title": "Abbey Road", "explicit_lyrics": false, "artist": {"name": "The Beatles"}}]}""";
+                case "/search/track" -> """
+                        {"data": [{"title": "Something", "explicit_lyrics": true, "artist": {"name": "The Beatles"}}]}""";
                 case "/ws/2/release-group" -> """
                         {"release-groups": [{"id": "rg-abbey", "title": "Abbey Road", "first-release-date": "1969-09-26",
                           "artist-credit": [{"name": "The Beatles"}]}]}""";
@@ -90,6 +101,7 @@ class ShelfIT extends IntegrationTest {
         registry.add("circlo.shelf.igdb-client-id", () -> "");
         registry.add("circlo.shelf.wikidata-url", () -> base);
         registry.add("circlo.shelf.commons-url", () -> base);
+        registry.add("circlo.shelf.deezer-url", () -> base);
         registry.add("circlo.shelf.igdb-client-secret", () -> "");
     }
 
@@ -137,6 +149,34 @@ class ShelfIT extends IntegrationTest {
     }
 
     // ---------- helpers ----------
+
+    private static Map<String, Object> facts(TestUser u, String query) {
+        ResponseEntity<Map<String, Object>> res = u.call("GET", "/v1/shelf/facts?" + query, null);
+        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        return res.getBody();
+    }
+
+    @Test
+    void factsSayTheAgeRatingHowLikedAndWhetherExplicit() {
+        TestUser me = user("sh_facts");
+        // My country's rating when the catalogue has one, else the US one, saying whose.
+        assertThat(facts(me, "source=tmdb&sourceId=movie:687163&country=gb")).containsEntry("ageRating", "12A").containsEntry("ratingCountry", "GB")
+                .containsEntry("score", Map.of("value", 8.2, "outOf", 10, "votes", 1200, "source", "tmdb"));
+        assertThat(facts(me, "source=tmdb&sourceId=movie:687163&country=PK")).containsEntry("ageRating", "PG-13").containsEntry("ratingCountry", "US");
+        // TMDB was asked once for every country; my country was never sent to it.
+        assertThat(HITS.get("/3/movie/687163").get()).isEqualTo(1);
+        assertThat(facts(me, "source=openlibrary&sourceId=OL21745884W"))
+                .containsEntry("score", Map.of("value", 4.4, "outOf", 5, "votes", 310, "source", "openlibrary"));
+        Map<String, Object> album = facts(me, "source=musicbrainz&sourceId=rg-abbey&title=Abbey Road&byline=The Beatles");
+        assertThat(album).containsEntry("explicit", false);
+        assertThat(facts(me, "source=musicbrainz&sourceId=recording:rec-something&title=Something&byline=The Beatles"))
+                .containsEntry("explicit", true);
+        // A catalogue that doesn't answer (none for this series here): nothing, not an error.
+        assertThat(facts(me, "source=tmdb&sourceId=tv:1399")).containsEntry("ageRating", null).containsEntry("score", null);
+        // Not a Shelf catalogue entry, or not a country.
+        assertThat(me.status("GET", "/v1/shelf/facts?source=tmdb&sourceId=person:1", null)).isEqualTo(400);
+        assertThat(me.status("GET", "/v1/shelf/facts?source=tmdb&sourceId=movie:687163&country=GBR", null)).isEqualTo(400);
+    }
 
     private static Map<String, Object> body(Object... kv) {
         Map<String, Object> m = new HashMap<>();
@@ -440,6 +480,31 @@ class ShelfIT extends IntegrationTest {
 
         assertThat(me.status("DELETE", "/v1/shelf/" + film, null)).isEqualTo(200);
         assertThat(shelf(me, me)).extracting(i -> i.get("kind")).containsExactly("book");
+    }
+
+    @Test
+    void anythingOnMyShelfCanBeRemoved() throws Exception {
+        // Owner 2026-12-02: "there is an error when trying to remove a thing from the shelf".
+        TestUser me = user("sh_remove");
+        TestUser friend = user("sh_remove_friend");
+        me.befriend(friend, List.of(FAMILY), List.of());
+        Map<String, Object> watch = add(me, body("kind", "thing", "state", "now", "title", "Grandad's watch", "photoKey",
+                uploadPhoto(me, "watch".getBytes())));
+        String post = postAbout(me, "", body("itemId", watch.get("itemId"), "state", "now"), "everyone", List.of());
+        Map<String, Object> inCircle = add(me, body("kind", "book", "state", "want", "title", "Cookbook",
+                "audience", body("kind", "circle", "circle", FAMILY)));
+        Map<String, Object> secret = add(me, body("kind", "song", "state", "finished", "title", "Hum", "onlyMe", true));
+        Map<String, Object> theirs = add(friend, body("kind", "game", "state", "now", "title", "Chess"));
+        Map<String, Object> copied = add(me, body("kind", "game", "state", "want", "copyOf", theirs.get("itemId")));
+
+        for (Map<String, Object> item : List.of(watch, inCircle, secret, copied)) {
+            ResponseEntity<Map<String, Object>> r = newApp(me, "DELETE", "/v1/shelf/" + item.get("itemId"), null);
+            assertThat(r.getStatusCode().value()).as(item.get("kind") + ": " + r.getBody()).isEqualTo(200);
+        }
+        assertThat(shelf(me, me)).isEmpty();
+        // The post stays, with the photo it was posted with; the friend's own item is untouched.
+        assertThat(newApp(friend, "GET", "/v1/posts/" + post, null).getStatusCode().value()).isEqualTo(200);
+        assertThat(shelf(friend, friend)).hasSize(1);
     }
 
     // ---------- posts ----------

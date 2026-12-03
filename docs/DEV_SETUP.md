@@ -137,8 +137,8 @@ for uploads and downloads from the browser: `mc admin config set local api cors_
 
 ## 8A. Push notifications (iPhone and Android)
 
-Pushes are content-free ("New reply", "New message", "New friend request" plus random ids for opening the right
-screen) and go from the server straight to Apple (APNs) and Google (FCM); no Expo or other push service in between.
+Pushes say who and what kind of thing, never what anyone wrote ("Sara replied to you", "Sara sent you a message",
+"Sara sent you a friend request", plus random ids for opening the right screen) and go from the server straight to Apple (APNs) and Google (FCM); no Expo or other push service in between.
 Both platforms get the same pushes and taps open the same screens.
 
 ### iPhone (APNs)
@@ -182,7 +182,7 @@ Both platforms get the same pushes and taps open the same screens.
 
 ### Testing push (locally and in production)
 
-What pushes: a chat message at once ("New message", at most one per chat a minute; a tap opens the chat), security
+What pushes: a chat message at once ("Sara sent you a message", at most one per chat a minute; a tap opens the chat), security
 alerts at once, and the calm daily note at about 6pm. Replies and requests are only in the daily note.
 
 1. **Is push on?** The server logs at startup `Push: iPhone (APNs) on|OFF, Android (FCM) on|OFF`.

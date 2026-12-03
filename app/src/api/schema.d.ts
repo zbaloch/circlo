@@ -970,7 +970,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Register this device's push token (content-free pushes; forgotten on sign-out or revoke) */
+        /** Register this device's push token (pushes name who, never what they wrote; forgotten on sign-out or revoke) */
         put: {
             parameters: {
                 query?: never;
@@ -994,6 +994,55 @@ export interface paths {
         };
         post?: never;
         /** Stop pushes to this device */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Status"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/current/call-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Register this phone's call token, so calls ring with Circlo closed: a PushKit (VoIP) token on iPhones (apns_voip, or apns_voip_sandbox for development builds), the FCM token on Android. Calls ring with it even when activity notifications are off. The call push carries the caller's name, their user id and the call and chat ids. Forgotten on sign-out or revoke. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        token: string;
+                        /** @enum {string} */
+                        service: "apns_voip" | "apns_voip_sandbox" | "fcm";
+                    };
+                };
+            };
+            responses: {
+                200: components["responses"]["Status"];
+                400: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        /** Stop calls ringing on this phone while Circlo is closed */
         delete: {
             parameters: {
                 query?: never;
@@ -2915,7 +2964,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Start a chat with friends (a 1:1 chat that exists already is reused) */
+        /** Start a chat with friends (a 1:1 chat that exists already is reused), or with circleId a circle group (owner 2026-12-02): its people are my friends in that circle of mine and follow it as I change it; nobody can be added by hand; the circle's name and id go to me only. The one I already have for that circle is reused. Errors no_members, too_many_members (400), not_found (404, not my circle) */
         post: {
             parameters: {
                 query?: {
@@ -2929,8 +2978,10 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        userIds: components["schemas"]["Id"][];
+                        /** @description Required without circleId */
+                        userIds?: components["schemas"]["Id"][];
                         name?: string;
+                        circleId?: number;
                     };
                 };
             };
@@ -3004,7 +3055,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add friends to a chat */
+        /** Add friends to a chat. Not a circle group (error circle_group, 400) */
         post: {
             parameters: {
                 query?: {
@@ -3053,7 +3104,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove someone from a chat, or leave it (my own id) */
+        /** Remove someone from a chat, or leave it (my own id). In a circle group only its owner removes others (error circle_group, 400), and whoever leaves or is removed stays out */
         delete: {
             parameters: {
                 query?: never;
@@ -3276,8 +3327,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Call the other person in a 1:1 chat of mine
-         * @description Rings them on all their devices. 503 `calls_off` when calls are off; 404 for an unknown chat, one I'm not in, or when either of us blocked the other; 400 `group_call` for a chat that isn't two people; 429 `rate_limited` (20 calls in 10 minutes); 409 `in_call` if I'm in a call; 409 `busy` if they are (recorded as a missed call for them). Unanswered after 45 s it ends as missed.
+         * Call the other person in a 1:1 chat of mine, or start or join my group chat's call
+         * @description 1:1: rings them on all their devices. 503 `calls_off` when calls are off; 404 for an unknown chat, one I'm not in, or when either of us blocked the other; 429 `rate_limited` (20 calls in 10 minutes); 409 `in_call` if I'm in a call; 409 `busy` if they are (recorded as a missed call for them). Unanswered after 45 s it ends as missed. A group chat (owner 2026-12-02): starts its group call, ringing everyone in it who isn't busy or blocked either way with me, or joins the one that's on (`video` then doesn't matter); 409 `call_full` with 6 in it. Up to 6 are in a group call at once, each connected straight to each of the others; whoever joins later sends the offer to each person already in it. It ends when nobody's in it, or one is and nobody's being rung (ringing stops after 45 s), with one message from whoever started it ("Group voice call · 12:04", or "Missed group voice call"). Group calls only work for apps that send `groupcalls` in X-Circlo-Features: from any other app a group chat is 400 `group_call`, `/v1/calls/current` never shows a group call, and a group call's message comes without `call` (its text only).
          */
         post: {
             parameters: {
@@ -3318,6 +3369,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chats/{chatId}/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My group chat's call, if one is on (to join it with POST /v1/calls) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    chatId: components["parameters"]["ChatId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The call */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatCall"];
+                    };
+                };
+                /** @description No call */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/calls/current": {
         parameters: {
             query?: never;
@@ -3325,7 +3422,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The call I'm in or that rings for me (every device of mine gets it) */
+        /**
+         * The call I'm in or that rings for me (every device of mine gets it)
+         * @description A group call that rings for me is `ringing`; once I'm in it, `connected` (once two were in it). Group calls only to apps that send `groupcalls` in X-Circlo-Features.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -3372,7 +3472,7 @@ export interface paths {
         put?: never;
         /**
          * Answer a call ringing for me
-         * @description 409 `not_ringing` if I'm the caller or it's already connected.
+         * @description 409 `not_ringing` if I'm the caller or it's already connected (a group call: if it doesn't ring for me); 409 `call_full` for a group call with 6 in it. My other phones stop ringing.
          */
         post: {
             parameters: {
@@ -3415,7 +3515,7 @@ export interface paths {
         put?: never;
         /**
          * Decline a call ringing for me (recorded as declined)
-         * @description 409 `not_ringing` if I'm the caller or it's already connected.
+         * @description 409 `not_ringing` if I'm the caller or it's already connected. A group call stops ringing for me and goes on (it ends, missed, when everyone has declined).
          */
         post: {
             parameters: {
@@ -3450,7 +3550,7 @@ export interface paths {
         put?: never;
         /**
          * Hang up
-         * @description Either side. Once connected it's recorded as answered with its length; while it rings, the caller ending it is a missed call and the callee ending it declines.
+         * @description Either side. Once connected it's recorded as answered with its length; while it rings, the caller ending it is a missed call and the callee ending it declines. In a group call I leave it and it goes on for the others; the last one out (or the only one left, with nobody rung) ends it.
          */
         post: {
             parameters: {
@@ -3484,7 +3584,7 @@ export interface paths {
         put?: never;
         /**
          * My app is still in the call
-         * @description Every 10 s while connected. When one side hasn't sent it for over 40 s the call ends (answered, counted to that side's last one). Calls last at most 4 hours.
+         * @description Every 10 s while connected (in a group call, from joining). When one side hasn't sent it for over 90 s the call ends (answered, counted to that side's last one); in a group call they're out of it. Calls last at most 4 hours. 404 in a group call once I've been taken out of its chat (I'm out of the call too).
          */
         post: {
             parameters: {
@@ -3514,7 +3614,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the other person sent, after `after` */
+        /** What the others sent me, after `after` (a group call counts from when I joined) */
         get: {
             parameters: {
                 query?: {
@@ -3545,7 +3645,7 @@ export interface paths {
         put?: never;
         /**
          * Send a WebRTC signal to the other person (wakes their app)
-         * @description Never logged or stored beyond the call. 400 `invalid_signal` (type), 400 `signal_too_large` (data over 64 KB), 409 `too_many_signals` (500 per call, or 2 MB in all).
+         * @description Never logged or stored beyond the call. 400 `invalid_signal` (type; a group call without `to`), 400 `signal_too_large` (data over 64 KB), 409 `too_many_signals` (500 per call, or 2 MB in all; a group call 3000, or 6 MB). In a group call, 404 when `to` isn't in it or is blocked either way with me.
          */
         post: {
             parameters: {
@@ -3563,6 +3663,8 @@ export interface paths {
                         type: "offer" | "answer" | "candidate" | "camera" | "bye";
                         /** @description Opaque to the server (for example JSON from the app); up to 64 KB */
                         data?: string;
+                        /** @description Group calls only: whom it's for */
+                        to?: components["schemas"]["Id"];
                     };
                 };
             };
@@ -4123,6 +4225,63 @@ export interface paths {
                         "application/json": {
                             searchable: boolean;
                             results: components["schemas"]["ShelfResult"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shelf/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Facts about a Shelf catalogue entry (owner 2026-12-02), asked by the server and cached for a day: a film's or series' age rating in country (else the US one; ratingCountry says whose) and TMDB audience score, Open Library readers' rating for a book, and whether Deezer marks an album or song explicit (looked up by title and byline). Any field null when the catalogue doesn't say or didn't answer. The country is never sent to a catalogue. 120 a minute. Errors invalid_source, invalid_request (400) */
+        get: {
+            parameters: {
+                query: {
+                    source: string;
+                    sourceId: string;
+                    title?: string;
+                    byline?: string;
+                    country?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What the catalogues say */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description As the country rates it: PG-13, 12A, TV-MA, FSK 16… */
+                            ageRating?: string | null;
+                            ratingCountry?: string | null;
+                            score?: {
+                                value: number;
+                                /** @description 10 for TMDB */
+                                outOf: number;
+                                votes: number;
+                                /** @enum {string} */
+                                source: "tmdb" | "openlibrary";
+                            } | null;
+                            explicit?: boolean | null;
                         };
                     };
                 };
@@ -5583,7 +5742,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description How a call ended. Missed and declined calls are unread for the callee (and pushed as "New message"); answered ones are read for both and never counted as unread. */
+        /** @description How a call ended. Missed and declined calls are unread for the callee (and pushed like any message); answered ones are read for both and never counted as unread. */
         CallRecord: {
             /** @enum {string} */
             outcome: "missed" | "declined" | "answered";
@@ -5591,7 +5750,7 @@ export interface components {
             seconds: number;
             video: boolean;
         };
-        /** @description A call as I see it. `person` is the other one. */
+        /** @description A call as I see it. `person` is the other one (a group call: who started it). A group call has its `title` (the group's name, or "Ana and 2 others") and who else is in it now (`people`, minus anyone blocked either way with me). */
         Call: {
             callId: components["schemas"]["Id"];
             chatId: components["schemas"]["Id"];
@@ -5608,6 +5767,18 @@ export interface components {
              * Format: date-time
              * @description When it started ringing, or when it connected
              */
+            since: string;
+            group: boolean;
+            title?: string | null;
+            people: components["schemas"]["Person"][];
+        };
+        /** @description A group chat's call that's on, for anyone in the chat to join. */
+        ChatCall: {
+            callId: components["schemas"]["Id"];
+            video: boolean;
+            /** @description Who's in it (minus anyone blocked either way with me) */
+            people: components["schemas"]["Person"][];
+            /** Format: date-time */
             since: string;
         };
         /** @description One RTCConfiguration.iceServers entry. With TURN, `username` is `<expiry unix seconds>:<random>` (valid 5 hours, never who it's for) and `credential` base64(HMAC-SHA1(secret, username)); without, only stun: URLs and no credentials. */
@@ -5629,6 +5800,7 @@ export interface components {
             /** @enum {string} */
             type: "offer" | "answer" | "candidate" | "camera" | "bye";
             data: string;
+            from: components["schemas"]["Id"];
         };
         /** @description The message a reply answers: its sender and its first 140 characters (with "…" when there's more), or the type of its first photo, video or voice message (audio, only with `voice=1`) when it has no text. Once it's deleted, or its sender is someone I blocked, `available` is false and only `messageId` is given. */
         Quote: {
@@ -5649,6 +5821,10 @@ export interface components {
             readSeq: number;
             /** Format: date-time */
             updatedAt: string;
+            /** @description Its people follow one of its owner's circles (nobody can be added by hand) */
+            circleGroup?: boolean;
+            /** @description Which circle: to the circle's owner only */
+            circleId?: number | null;
         };
     };
     responses: {

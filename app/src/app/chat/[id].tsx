@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Redirect, router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 
 import { CALLS_ENABLED, CHAT_ENABLED } from '@/lib/features';
-import { startCall, useCallsEnabled } from '@/lib/calls';
+import { type ChatCall, startCall, startGroupCall, useCallsEnabled, useChatCall } from '@/lib/calls';
 import { CallRow } from '@/components/call-row';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Modal, Platform, Pressable, ScrollView, View, type TextInputInstance } from 'react-native';
@@ -32,6 +32,7 @@ import { VoiceMessage } from '@/components/voice-message';
 import { VoiceRecorderBar } from '@/components/voice-recorder';
 import {
   deleteMessage,
+  loadOlder,
   markRead,
   memberName,
   quoteLines,
@@ -51,13 +52,43 @@ import { Text, TextInput } from '@/components/ui/text';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { dialogOpen, dismissDialog, showAlert } from '@/lib/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { ChatSkeleton } from '@/components/ui/skeleton';
+import { LoadFailed } from '@/components/load-failed';
+import { EmptyState } from '@/components/empty-state';
 
 type Row = { kind: 'day'; label: string; key: string } | { kind: 'msg'; msg: ChatMessage; key: string; showName: boolean; showTime: boolean };
 
-/** Chat (PLAN.md 2A): bubbles (mine on the right in the primary colour), date separators, replies to one message, composer. */
+/**
+ * Chat (PLAN.md 2A): bubbles (mine on the right in the primary colour), date separators, replies to one message, composer.
+ * It opens on the latest messages, already at the bottom (an inverted list, so nothing scrolls into place), and loads
+ * older ones as I scroll back (owner 2026-12-02). Placeholders show until the server answers, and a failed load says so.
+ */
 /** Chat is hidden for now (lib/features): a direct link lands on Home. */
 export default function ChatScreenRoute() {
   return CHAT_ENABLED ? <ChatScreen /> : <Redirect href="/" />;
+}
+
+/** A group call is on in this chat and I'm not in it: who's in it, and Join. */
+function GroupCallBar({ call, onJoin }: { call: ChatCall; onJoin: () => void }) {
+  const palette = usePalette();
+  const names = call.people.map((p) => p.name);
+  const who = names.length === 0 ? '' : names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  return (
+    <View className="flex-row items-center gap-3 border-b border-border bg-surface-raised px-4 py-2 dark:border-border-dark dark:bg-surface-raised-dark">
+      <Icon name={call.video ? 'videocam' : 'call'} size={20} color={palette.success} />
+      <View className="flex-1">
+        <Text className="text-base font-semibold text-ink dark:text-ink-dark">{call.video ? 'Group video call' : 'Group voice call'}</Text>
+        {who ? (
+          <Text numberOfLines={1} className="text-sm text-muted dark:text-muted-dark">
+            {who}
+          </Text>
+        ) : null}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Join the group call" onPress={onJoin} className="rounded-full bg-success px-4 py-1.5 active:opacity-80 dark:bg-success-dark">
+        <Text className="text-sm font-bold text-white">Join</Text>
+      </Pressable>
+    </View>
+  );
 }
 
 export function ChatScreen() {
@@ -83,15 +114,23 @@ export function ChatScreen() {
     },
     [],
   );
-  // Calls (1:1 chats, when the server takes them).
+  // Calls, when the server takes them: a 1:1 chat calls the other person; a group starts its group call, or joins the
+  // one that's on (owner 2026-12-02).
   const callsOn = useCallsEnabled() && CALLS_ENABLED;
+  const groupChat = !!conv && conv.members.length > 1;
+  const groupCall = useChatCall(conv?.groupId, callsOn && groupChat && !!conv?.active);
   const call = (video: boolean) => {
     const other = conv?.members[0];
     if (!conv || !account || !other) return;
-    const p = conv.people[other];
-    void startCall(conv.groupId, { userId: other, name: memberName(conv, other, account), avatarUrl: p?.avatarUrl }, video).then((problem) => {
+    const told = (problem: string | null) => {
       if (problem) showAlert('Call', problem);
-    });
+    };
+    if (conv.members.length > 1) {
+      void startGroupCall(conv.groupId, title, video).then(told);
+      return;
+    }
+    const p = conv.people[other];
+    void startCall(conv.groupId, { userId: other, name: memberName(conv, other, account), avatarUrl: p?.avatarUrl }, video).then(told);
   };
   // Recording a voice message: the composer becomes the recording bar.
   const [recording, setRecording] = useState(false);
@@ -104,10 +143,22 @@ export function ChatScreen() {
   const me = useMe();
   const blocked = useBlocked();
   const list = useRef<FlatList<Row>>(null);
+  // The first load from the server, and loading older messages while scrolling back. Once a chat has loaded, a failed
+  // refresh keeps what's on screen (the next one catches up).
+  const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
+  const [older, setOlder] = useState<'idle' | 'loading' | 'error'>('idle');
 
   const sync = useCallback(() => {
-    if (account) syncMessaging(account, id).catch(() => {});
+    if (!account) return;
+    syncMessaging(account, id).then(
+      () => setStatus('ready'),
+      () => setStatus((s) => (s === 'ready' ? s : 'error')),
+    );
   }, [account, id]);
+  const retry = () => {
+    setStatus('loading');
+    sync();
+  };
   useFocusEffect(
     useCallback(() => {
       refreshBlocked().catch(() => {});
@@ -129,21 +180,27 @@ export function ChatScreen() {
       title,
       // Their photo and name; tapping opens their profile (or, in a group, who's in it).
       headerTitle: account && conv ? () => <ChatTitle conv={conv} account={account} onGroup={() => setMembers(true)} /> : undefined,
-      // A 1:1 chat: video and voice call (owner 2026-12-01: in place of the people icon). A group: who's in it.
+      // Video and voice call (owner 2026-12-01: in place of the people icon in a 1:1 chat; 2026-12-02: a group call in a
+      // group). A group: who's in it too.
       headerRight: () =>
-        conv && conv.members.length === 1 && callsOn ? (
+        conv ? (
           <View className="flex-row items-center pr-2">
-            <Pressable accessibilityRole="button" accessibilityLabel="Video call" hitSlop={6} onPress={() => call(true)} className="px-3 py-1 active:opacity-60">
-              <Icon name="videocam" size={24} color={palette.ink} />
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Voice call" hitSlop={6} onPress={() => call(false)} className="px-3 py-1 active:opacity-60">
-              <Icon name="call" size={22} color={palette.ink} />
-            </Pressable>
+            {callsOn && conv.active ? (
+              <>
+                <Pressable accessibilityRole="button" accessibilityLabel={groupChat ? 'Group video call' : 'Video call'} hitSlop={6} onPress={() => call(true)} className="px-3 py-1 active:opacity-60">
+                  <Icon name="videocam" size={24} color={palette.ink} />
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={groupChat ? 'Group voice call' : 'Voice call'} hitSlop={6} onPress={() => call(false)} className="px-3 py-1 active:opacity-60">
+                  <Icon name="call" size={22} color={palette.ink} />
+                </Pressable>
+              </>
+            ) : null}
+            {groupChat ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="People in this chat" onPress={() => setMembers(true)} className="px-3 py-1 active:opacity-60">
+                <Icon name="people-outline" size={22} color={palette.ink} />
+              </Pressable>
+            ) : null}
           </View>
-        ) : conv && conv.members.length > 1 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="People in this chat" onPress={() => setMembers(true)} className="px-4">
-            <Icon name="people-outline" size={22} color={palette.ink} />
-          </Pressable>
         ) : null,
     });
     // `call` reads the chat, which is in the list.
@@ -155,8 +212,16 @@ export function ChatScreen() {
 
   if (!account || !conv) {
     return (
-      <View className="flex-1 items-center justify-center bg-surface dark:bg-surface-dark">
-        <Spinner />
+      <View className="flex-1 bg-surface dark:bg-surface-dark">
+        {status === 'error' ? (
+          <EmptyState icon="warning-outline" title="Couldn’t load this chat" body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+        ) : status === 'ready' ? (
+          <EmptyState icon="eye-off-outline" title="Chat not available" body="It may have been deleted, or you’re no longer in it." />
+        ) : (
+          <View className="flex-1 justify-end">
+            <ChatSkeleton />
+          </View>
+        )}
       </View>
     );
   }
@@ -175,6 +240,8 @@ export function ChatScreen() {
     rows.push({ kind: 'msg', msg: m, key: `m${m.seq}`, showName: !m.mine && conv.members.length > 1 && m.senderUser !== lastSender, showTime: endsRun(m, shown[i + 1]) });
     lastSender = m.senderUser;
   }
+  // Newest first: the list is inverted, so it starts at the bottom and older messages come in at the top.
+  const data = rows.reverse();
   // A reply to a message that has since been deleted or hidden is dropped.
   const replyingTo = replying && shown.some((m) => m.seq === replying.seq) ? replying : null;
   const nameOf = (userId: string) => memberName(conv, userId, account);
@@ -186,7 +253,7 @@ export function ChatScreen() {
 
   // Tapping a quote scrolls to the message it quotes, when it's loaded, and highlights it for a moment.
   const jump = (quote: ChatQuote) => {
-    const index = rows.findIndex((r) => r.kind === 'msg' && r.msg.messageId === quote.messageId);
+    const index = data.findIndex((r) => r.kind === 'msg' && r.msg.messageId === quote.messageId);
     if (!quote.available || index < 0) return;
     list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
     setFlash(quote.messageId);
@@ -209,7 +276,7 @@ export function ChatScreen() {
       setStaged([]);
       setText('');
       setReplying(null);
-      list.current?.scrollToEnd({ animated: true });
+      list.current?.scrollToOffset({ offset: 0, animated: true });
     } catch (e) {
       showAlert('Couldn’t send', e instanceof Error ? e.message : 'Check your connection and try again.');
     } finally {
@@ -245,7 +312,7 @@ export function ChatScreen() {
       const voice = await uploadVoice(rec.uri, rec.durationMs);
       await sendMessage(account, conv.groupId, '', [voice], replyingTo?.messageId);
       setReplying(null);
-      list.current?.scrollToEnd({ animated: true });
+      list.current?.scrollToOffset({ offset: 0, animated: true });
     } catch (e) {
       showAlert('Couldn’t send', e instanceof Error ? e.message : 'Check your connection and try again.');
     } finally {
@@ -276,7 +343,19 @@ export function ChatScreen() {
     stage(picked);
   };
 
+  // The page before the oldest message on screen.
+  const more = () => {
+    if (!conv.hasOlder || older === 'loading') return;
+    setOlder('loading');
+    loadOlder(account, conv.groupId).then(
+      () => setOlder('idle'),
+      () => setOlder('error'),
+    );
+  };
+
   const canSend = conv.active;
+  // My own circle group: I take people out; nobody adds anyone by hand.
+  const mineCircle = conv.circleGroup === true && conv.circleId != null;
   // With nothing written or attached, send is a microphone, where this device can record.
   const mic = canSend && !text.trim() && !staged.length && canRecordVoice();
   const canAddMore = !staged.some((m) => m.type === 'video') && staged.length < MAX_IMAGES;
@@ -327,21 +406,40 @@ export function ChatScreen() {
   return (
     <SafeAreaView edges={['bottom']} className="flex-1 bg-surface dark:bg-surface-dark">
       <PasteListener onImages={stage} />
+      {groupCall ? <GroupCallBar call={groupCall} onJoin={() => void startGroupCall(conv.groupId, title, groupCall.video).then((p) => p && showAlert('Call', p))} /> : null}
       <View className="flex-1">
         <FlatList
           ref={list}
-          data={rows}
+          testID="chat-messages"
+          data={data}
+          inverted
           keyExtractor={(r) => r.key}
           contentContainerClassName="gap-1 px-3 py-3"
-          onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
-          // The list shrinks while the keyboard opens: keep the newest message in view.
-          onLayout={() => list.current?.scrollToEnd({ animated: false })}
+          // Reading further back, a new message doesn't move what I'm reading; near the newest it comes into view.
+          maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
+          onEndReached={() => {
+            if (older === 'idle') more();
+          }}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            older === 'loading' ? <Spinner className="py-3" /> : older === 'error' ? <LoadFailed message="Couldn’t load earlier messages." onRetry={more} /> : undefined
+          }
           // Rows far off screen haven't been measured yet: get near the message first, then scroll to it.
           onScrollToIndexFailed={(info) => {
             list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
             setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 100);
           }}
-          ListEmptyComponent={<Text className="py-10 text-center text-muted dark:text-muted-dark">Say hello. Only the people in this chat can see it.</Text>}
+          ListEmptyComponent={
+            conv.loaded ? (
+              conv.active ? (
+                <Text className="py-10 text-center text-muted dark:text-muted-dark">Say hello. Only the people in this chat can see it.</Text>
+              ) : undefined
+            ) : status === 'error' ? (
+              <LoadFailed message="Couldn’t load this chat." onRetry={retry} />
+            ) : (
+              <ChatSkeleton />
+            )
+          }
           renderItem={({ item }) =>
             item.kind === 'day' ? (
               <Text className="py-2 text-center text-xs text-muted dark:text-muted-dark">{item.label}</Text>
@@ -373,7 +471,7 @@ export function ChatScreen() {
                     {item.showName ? <Text className="px-2 pb-0.5 text-xs text-muted dark:text-muted-dark">{memberName(conv, item.msg.senderUser, account)}</Text> : null}
                     {item.msg.replyTo ? <Quote quote={item.msg.replyTo} nameOf={nameOf} mine={item.msg.mine} onPress={() => jump(item.msg.replyTo!)} /> : null}
                     {item.msg.call ? (
-                      <CallRow call={item.msg.call} mine={item.msg.mine} onCallBack={callsOn && canSend && conv.members.length === 1 ? () => call(item.msg.call!.video) : undefined} />
+                      <CallRow call={item.msg.call} mine={item.msg.mine} group={groupChat} onCallBack={callsOn && canSend && conv.members.length === 1 ? () => call(item.msg.call!.video) : undefined} />
                     ) : item.msg.media[0]?.type === 'audio' ? (
                       <View className="mb-1">
                         <VoiceMessage
@@ -396,7 +494,11 @@ export function ChatScreen() {
                     ) : null}
                     {item.msg.text && !item.msg.call ? (
                       <View className={`rounded-2xl px-4 py-2 ${item.msg.mine ? 'rounded-br-md bg-primary dark:bg-primary-dark' : 'rounded-bl-md bg-surface-raised dark:bg-surface-raised-dark'}`}>
-                        <ContentText text={item.msg.text} className={item.msg.mine ? 'text-base text-on-primary dark:text-on-primary-dark' : 'text-base text-ink dark:text-ink-dark'} />
+                        <ContentText
+                          text={item.msg.text}
+                          className={item.msg.mine ? 'text-base text-on-primary dark:text-on-primary-dark' : 'text-base text-ink dark:text-ink-dark'}
+                          linkClassName={item.msg.mine ? 'font-semibold text-on-primary dark:text-on-primary-dark' : undefined}
+                        />
                       </View>
                     ) : null}
                     {item.showTime ? (
@@ -485,11 +587,17 @@ export function ChatScreen() {
           <Pressable accessibilityLabel="Close" className="flex-1" onPress={() => setMembers(false)} />
           <View className="max-h-[70%] gap-1 rounded-t-3xl bg-surface web:w-full web:max-w-[600px] web:self-center pb-8 pt-4 dark:bg-surface-dark">
             <Text className="px-5 pb-2 text-xl font-bold text-ink dark:text-ink-dark">People</Text>
+            {conv.circleGroup ? (
+              // A circle group's people follow its owner's circle (never named here).
+              <Text className="px-5 pb-2 text-sm text-muted dark:text-muted-dark">
+                {mineCircle ? 'People join and leave as you change who’s in the circle.' : 'Its owner decides who’s in this group.'}
+              </Text>
+            ) : null}
             {[account.userId, ...conv.members].map((u) => (
               <View key={u} className="flex-row items-center gap-3 px-5 py-2">
                 <Avatar size="sm" id={u} name={memberName(conv, u, account, me?.name)} uri={u === account.userId ? me?.avatarUrl : conv.people[u]?.avatarUrl} />
                 <Text className="flex-1 text-base text-ink dark:text-ink-dark">{u === account.userId ? 'You' : memberName(conv, u, account)}</Text>
-                {u !== account.userId && conv.active ? (
+                {u !== account.userId && conv.active && (!conv.circleGroup || mineCircle) ? (
                   <Pressable
                     accessibilityRole="button"
                     onPress={() =>
@@ -503,7 +611,7 @@ export function ChatScreen() {
                 ) : null}
               </View>
             ))}
-            {conv.active ? (
+            {conv.active && !conv.circleGroup ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
@@ -518,7 +626,14 @@ export function ChatScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() =>
-                  showAlert('Leave this chat?', 'You won’t see new messages, and it disappears from your inbox.', [
+                  showAlert(
+                    'Leave this chat?',
+                    mineCircle
+                      ? 'The others carry on without you, and it stops following your circle.'
+                      : conv.circleGroup
+                        ? 'You won’t see new messages, it disappears from your inbox, and you won’t be added back.'
+                        : 'You won’t see new messages, and it disappears from your inbox.',
+                    [
                     { text: 'Cancel', style: 'cancel' },
                     {
                       text: 'Leave',

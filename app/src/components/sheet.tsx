@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 
 import { KeyboardSpacer } from '@/components/keyboard-spacer';
+import { DialogHost } from '@/components/ui/dialog-host';
 import { Text } from '@/components/ui/text';
 
 /**
@@ -10,6 +11,9 @@ import { Text } from '@/components/ui/text';
  *
  * `tall`: a fixed height instead of fitting its content, for sheets whose content changes as you use them (search
  * results): the top stays put, and a `flex-1` child takes the room that's left (less while the keyboard is up).
+ *
+ * A dialog opened from the sheet ("Remove from Shelf?") shows inside it, over it: a second Modal stacked with the
+ * sheet's isn't presented on iPhones and can leave an invisible layer on Android.
  */
 export function Sheet({ visible, title, onClose, children, tall = false }: {
   visible: boolean;
@@ -21,7 +25,7 @@ export function Sheet({ visible, title, onClose, children, tall = false }: {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       {/* The whole window dims (on a wide screen too); the panel sits in the app's column. */}
-      <View className="flex-1 bg-black/40">
+      <View testID="sheet-panel" className="flex-1 bg-black/40">
         <Pressable accessibilityLabel="Close" className="flex-1" onPress={onClose} />
         <View className={`${tall ? 'h-[85%]' : 'max-h-[75%]'} rounded-t-3xl bg-surface web:w-full web:max-w-[600px] web:self-center pb-8 pt-3 dark:bg-surface-dark`}>
           <View className="items-center pb-2">
@@ -31,6 +35,7 @@ export function Sheet({ visible, title, onClose, children, tall = false }: {
           {children}
           <KeyboardSpacer />
         </View>
+        <DialogHost inline />
       </View>
     </Modal>
   );

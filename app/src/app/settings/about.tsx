@@ -30,7 +30,8 @@ export default function AboutScreen() {
         <Text className="px-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">
           Books from Open Library, albums and songs from MusicBrainz and the Cover Art Archive, games from IGDB, films
           and TV series from TMDB, and things from Wikidata, with photos from Wikimedia Commons (each credited beside
-          it). Covers belong to their owners.
+          it). Covers belong to their owners. Age ratings and audience scores from TMDB, readers’ ratings from Open
+          Library, and whether music is explicit from Deezer.
         </Text>
         <View className="flex-row items-center gap-3 px-4 pb-4 pt-3">
           <TmdbLogo height={12} />
@@ -38,6 +39,9 @@ export default function AboutScreen() {
             This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
           </Text>
         </View>
+      </Section>
+      <Section title="Icons">
+        <Text className="px-4 py-1 pb-4 text-[15px] leading-5 text-muted dark:text-muted-dark">Hugeicons free set, MIT licence.</Text>
       </Section>
       {version ? (
         <Section>

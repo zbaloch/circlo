@@ -37,7 +37,7 @@ const mockToast = jest.fn();
 jest.mock('@/lib/toast', () => ({ showToast: (m: string) => mockToast(m) }));
 type Btn = { text: string; style?: string; onPress?: () => void };
 const mockAlert = jest.fn((_t: string, _m?: string, buttons?: Btn[]) => buttons?.find((b) => b.style === 'destructive')?.onPress?.());
-jest.mock('@/lib/dialog', () => ({ showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
+jest.mock('@/lib/dialog', () => ({ ...jest.requireActual('@/lib/dialog'), showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
 jest.mock('@/lib/shelf', () => ({
   ...jest.requireActual('@/lib/shelf'),
   fetchShelf: jest.fn(),

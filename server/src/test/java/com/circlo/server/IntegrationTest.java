@@ -84,19 +84,33 @@ public abstract class IntegrationTest {
     /** Any method, never throws on error statuses; returns status and parsed JSON object. */
     @SuppressWarnings("unchecked")
     protected ResponseEntity<Map<String, Object>> call(String method, String path, Object body, String token) {
-        return (ResponseEntity<Map<String, Object>>) (ResponseEntity<?>) exchange(method, path, body, token, Map.class);
+        return call(method, path, body, token, null);
+    }
+
+    /** Like {@link #call}, from an app that announces `features` in X-Circlo-Features (null: none, like 1.2). */
+    @SuppressWarnings("unchecked")
+    protected ResponseEntity<Map<String, Object>> call(String method, String path, Object body, String token, String features) {
+        return (ResponseEntity<Map<String, Object>>) (ResponseEntity<?>) exchange(method, path, body, token, features, Map.class);
     }
 
     /** Like {@link #call}, for endpoints that answer with a JSON array. */
     @SuppressWarnings("unchecked")
     protected ResponseEntity<List<Map<String, Object>>> list(String method, String path, Object body, String token) {
-        return (ResponseEntity<List<Map<String, Object>>>) (ResponseEntity<?>) exchange(method, path, body, token, List.class);
+        return list(method, path, body, token, null);
     }
 
-    private <T> ResponseEntity<T> exchange(String method, String path, Object body, String token, Class<T> type) {
+    @SuppressWarnings("unchecked")
+    protected ResponseEntity<List<Map<String, Object>>> list(String method, String path, Object body, String token, String features) {
+        return (ResponseEntity<List<Map<String, Object>>>) (ResponseEntity<?>) exchange(method, path, body, token, features, List.class);
+    }
+
+    private <T> ResponseEntity<T> exchange(String method, String path, Object body, String token, String features, Class<T> type) {
         RestClient.RequestBodySpec spec = http().method(org.springframework.http.HttpMethod.valueOf(method)).uri(path);
         if (token != null) {
             spec = spec.header("Authorization", "Bearer " + token);
+        }
+        if (features != null) {
+            spec = spec.header("X-Circlo-Features", features);
         }
         if (body != null) {
             spec = spec.contentType(MediaType.APPLICATION_JSON).body(body);

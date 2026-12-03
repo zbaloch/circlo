@@ -22,6 +22,8 @@ import {
   setMembersVisible,
 } from '@/lib/circles';
 import { showAlert } from '@/lib/dialog';
+import { CHAT_ENABLED } from '@/lib/features';
+import { startCircleGroup } from '@/lib/messaging';
 import { useSession } from '@/lib/session';
 import { showToast } from '@/lib/toast';
 import { Text } from '@/components/ui/text';
@@ -208,6 +210,32 @@ export default function CircleScreen() {
           </View>
           <Toggle accessibilityLabel="People in this circle can see each other" value={visible} disabled={!!busy} onValueChange={switchVisible} />
         </View>
+        {CHAT_ENABLED && members.length > 0 ? (
+          // Owner 2026-12-02: a group chat with the circle's people, who come and go as the circle changes.
+          <Button
+            label="Group chat with this circle"
+            variant="outline"
+            loading={busy === 'group'}
+            disabled={!!busy}
+            onPress={() =>
+              showAlert(
+                `Group chat with ${circle}`,
+                `Everyone in ${circle} is in it, and people join and leave as you change who’s in ${circle}. They see each other in the group, never the circle’s name.`,
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Open group',
+                    onPress: () =>
+                      void run('group', async () => {
+                        const chatId = await startCircleGroup(account, id);
+                        router.push({ pathname: '/chat/[id]', params: { id: chatId } });
+                      }),
+                  },
+                ],
+              )
+            }
+          />
+        ) : null}
         <ErrorText>{error}</ErrorText>
 
         <View>

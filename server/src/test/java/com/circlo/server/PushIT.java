@@ -7,8 +7,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * Messages, replies, friend requests and new friends are pushed at once (owner decision 2026-11-18), content-free: a
- * fixed text and random ids so a tap opens the right screen. Never the sender's own phones, never from someone I
+ * Messages, replies, friend requests and new friends are pushed at once (owner decision 2026-11-18): who and what kind
+ * (owner 2026-12-02), never what they wrote, and random ids so a tap opens the right screen. Never the sender's own phones, never from someone I
  * blocked, never to a phone with notifications off, and at most one per chat or post a minute. Security alerts and the
  * 6pm daily note are unchanged. `POST /v1/push/test` sends a test notification to all my phones and says, per phone,
  * whether it went.
@@ -38,6 +38,11 @@ class PushIT extends IntegrationTest {
         return of(token, type);
     }
 
+    /** Owner 2026-12-02: pushes say who ("show the name… do the same for other push notifications"). */
+    private static void named(TestUser u, String name) {
+        assertThat(u.status("PUT", "/v1/me/profile", Map.of("name", name, "bio", ""))).isEqualTo(200);
+    }
+
     private String chat(TestUser from, TestUser to) {
         return (String) from.call("POST", "/v1/chats", Map.of("userIds", List.of(to.userId.toString()))).getBody().get("chatId");
     }
@@ -46,6 +51,7 @@ class PushIT extends IntegrationTest {
     void aMessageIsPushedAtOnceToTheRecipientsPhonesOnly() throws Exception {
         TestUser a = user("push_ana");
         TestUser b = user("push_ben");
+        named(a, "Ana");
         a.befriend(b);
         phone(a, "ios", "push-tok-ana");
         phone(b, "android", "push-tok-ben-1");
@@ -56,11 +62,11 @@ class PushIT extends IntegrationTest {
         List<TestPush.Sent> android = await("push-tok-ben-1", "message", 1);
         assertThat(android).hasSize(1);
         assertThat(android.get(0).service()).isEqualTo("fcm");
-        assertThat(android.get(0).alert()).isEqualTo("New message");
+        assertThat(android.get(0).alert()).isEqualTo("Ana sent you a message");
         assertThat(android.get(0).data()).isEqualTo(Map.of("type", "message", "chatId", chatId));
         assertThat(await("push-tok-ben-2", "message", 1)).hasSize(1);
-        // No words, names or counts leave the server.
-        assertThat(android.get(0).toString()).doesNotContain("hello", "push_ana", "Ana");
+        // Who, but never what: no words or counts leave the server.
+        assertThat(android.get(0).toString()).doesNotContain("hello");
         Thread.sleep(300);
         assertThat(of("push-tok-ana", "message")).isEmpty(); // the sender isn't told about their own message
 
@@ -69,9 +75,29 @@ class PushIT extends IntegrationTest {
         Thread.sleep(300);
         assertThat(of("push-tok-ben-1", "message")).hasSize(1);
 
-        // Ben answering pushes Ana.
+        // Ben answering pushes Ana; without a name of his own he's his username.
         assertThat(b.status("POST", "/v1/chats/" + chatId + "/messages", Map.of("text", "yes"))).isEqualTo(201);
-        assertThat(await("push-tok-ana", "message", 1)).hasSize(1);
+        assertThat(await("push-tok-ana", "message", 1)).extracting(TestPush.Sent::alert).containsExactly("push_ben sent you a message");
+    }
+
+    @Test
+    void aGroupMessageSaysWhoAndWhichGroup() throws Exception {
+        TestUser a = user("push_hal");
+        TestUser b = user("push_ivy");
+        TestUser c = user("push_jo");
+        named(a, "Hal");
+        a.befriend(b);
+        a.befriend(c);
+        phone(b, "android", "push-tok-ivy");
+        phone(c, "android", "push-tok-jo");
+        String named = (String) a.call("POST", "/v1/chats", Map.of("userIds", List.of(b.userId.toString(), c.userId.toString()), "name", "Picnic"))
+                .getBody().get("chatId");
+        assertThat(a.status("POST", "/v1/chats/" + named + "/messages", Map.of("text", "sandwiches?"))).isEqualTo(201);
+        assertThat(await("push-tok-ivy", "message", 1)).extracting(TestPush.Sent::alert).containsExactly("Hal sent a message in Picnic");
+        String unnamed = (String) a.call("POST", "/v1/chats", Map.of("userIds", List.of(b.userId.toString(), c.userId.toString())))
+                .getBody().get("chatId");
+        assertThat(a.status("POST", "/v1/chats/" + unnamed + "/messages", Map.of("text", "x"))).isEqualTo(201);
+        assertThat(await("push-tok-jo", "message", 2).get(1).alert()).isEqualTo("Hal sent a message in a group");
     }
 
     @Test
@@ -80,16 +106,18 @@ class PushIT extends IntegrationTest {
         TestUser b = user("push_gus");
         phone(a, "ios", "push-tok-fay");
         phone(b, "android", "push-tok-gus");
+        named(a, "Fay");
+        named(b, "Gus");
 
         // Gus asks Fay to connect; Fay accepts.
         a.befriend(b);
         List<TestPush.Sent> request = await("push-tok-fay", "request", 1);
         assertThat(request).hasSize(1);
-        assertThat(request.get(0).alert()).isEqualTo("New friend request");
+        assertThat(request.get(0).alert()).isEqualTo("Gus sent you a friend request");
         assertThat(request.get(0).data()).isEqualTo(Map.of("type", "request"));
         List<TestPush.Sent> accepted = await("push-tok-gus", "friend", 1);
         assertThat(accepted).hasSize(1);
-        assertThat(accepted.get(0).alert()).isEqualTo("Your friend request was accepted");
+        assertThat(accepted.get(0).alert()).isEqualTo("Fay accepted your friend request");
         assertThat(accepted.get(0).data()).isEqualTo(Map.of("type", "friend"));
 
         // Gus replies to Fay's post: Fay's phone opens that reply.
@@ -97,9 +125,9 @@ class PushIT extends IntegrationTest {
         String reply = (String) b.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "count me in")).getBody().get("replyId");
         List<TestPush.Sent> replies = await("push-tok-fay", "reply", 1);
         assertThat(replies).hasSize(1);
-        assertThat(replies.get(0).alert()).isEqualTo("New reply");
+        assertThat(replies.get(0).alert()).isEqualTo("Gus replied to you");
         assertThat(replies.get(0).data()).isEqualTo(Map.of("type", "reply", "postId", post, "replyId", reply));
-        assertThat(replies.get(0).toString()).doesNotContain("picnic", "count me in", "push_gus");
+        assertThat(replies.get(0).toString()).doesNotContain("picnic", "count me in");
 
         // More replies on the same post within a minute: still one push. Fay's own reply never pushes her.
         b.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "and my sister"));

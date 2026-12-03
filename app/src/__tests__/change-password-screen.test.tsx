@@ -7,7 +7,7 @@ jest.setTimeout(20_000);
 
 jest.mock('expo-router', () => ({ router: { back: jest.fn() }, useFocusEffect: () => {} }));
 jest.mock('@/lib/account', () => ({ changePassword: jest.fn(() => Promise.resolve()), describeError: String }));
-jest.mock('@/lib/dialog', () => ({ showAlert: jest.fn() }));
+jest.mock('@/lib/dialog', () => ({ ...jest.requireActual('@/lib/dialog'), showAlert: jest.fn() }));
 jest.mock('@/lib/session', () => ({ useSession: () => ({ status: 'signedIn', account: { userId: 'me', handle: 'sofia_m' } }) }));
 
 const fill = async (current: string, next: string, confirm = next) => {

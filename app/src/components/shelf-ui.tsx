@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { ChoiceChips } from '@/components/choice-chips';
@@ -9,14 +10,19 @@ import { audienceSize, circleDefs } from '@/lib/circles';
 import {
   audienceOf,
   bylineLine,
+  factBadges,
+  fetchShelfFacts,
   kindInfo,
+  myCountry,
   SHELF_FILTERS,
   shelfSections,
   stateChoices,
   stateFilters,
   stateWords,
+  type FactsFor,
   type ShelfAudience,
   type ShelfCard,
+  type ShelfFacts,
   type ShelfEntry,
   type ShelfFilter,
   type ShelfKind,
@@ -26,6 +32,47 @@ import {
 import { usePalette } from '@/theme/use-palette';
 
 const SIZES = { sm: 'h-14 w-10 rounded-md', md: 'h-20 w-14 rounded-lg' };
+
+/**
+ * What the catalogues say about an entry (owner 2026-12-02): its age rating, how much people liked it, and whether it's
+ * explicit. Nothing while it loads, for a typed entry, or when the catalogues don't say.
+ */
+export function ShelfFactsRow({ entry, className = '' }: { entry: FactsFor; className?: string }) {
+  const palette = usePalette();
+  const key = entry.source && entry.sourceId ? `${entry.source}:${entry.sourceId}` : null;
+  const [got, setGot] = useState<{ key: string; facts: ShelfFacts | null } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    fetchShelfFacts(entry).then(
+      (facts) => {
+        if (live) setGot({ key, facts });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+    // An entry's facts depend only on which catalogue entry it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const badges = got && got.key === key ? factBadges(got.facts, myCountry()) : [];
+  if (!badges.length) return null;
+  return (
+    <View testID="shelf-facts" className={`flex-row flex-wrap items-center gap-x-3 gap-y-1 ${className}`}>
+      {badges.map((b) => (
+        <View
+          key={b.key}
+          accessible
+          accessibilityLabel={b.label}
+          className={b.key === 'score' ? 'flex-row items-center gap-1' : 'rounded border border-muted px-1.5 py-px dark:border-muted-dark'}>
+          {b.star ? <Icon name="star" size={13} color={palette.primary} /> : null}
+          <Text className={`text-xs text-muted dark:text-muted-dark ${b.key === 'score' ? '' : 'font-bold'}`}>{b.text}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 /** Albums, songs and things (photos) are square; books, films, TV and games are posters. */
 function aspect(kind: ShelfCard['kind']): string {

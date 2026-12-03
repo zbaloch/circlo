@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Sends pushes straight to Google (FCM HTTP v1) for Android phones, signed with the Firebase project's service account;
- * no third-party push service in between. Same content-free message as on iPhone.
+ * no third-party push service in between. Same message as on iPhone.
  */
 @Component
 public class FcmSender implements PushService {
@@ -135,6 +135,18 @@ public class FcmSender implements PushService {
                 + ",\"default_sound\":true}}}}";
     }
 
+    /**
+     * A call as a data-only message (expo-callkit-telecom's FCM service shows Android's incoming-call screen, or stops
+     * ringing): data.messageType names it and data[messageType] holds its JSON. High priority so a sleeping phone wakes,
+     * and dropped by Google after 45 s, when it would no longer ring.
+     */
+    static String callPayload(String token, PushSender.CallMessage m) {
+        return "{\"message\":{\"token\":" + ApnsSender.quote(token)
+                + ",\"data\":{\"messageType\":" + ApnsSender.quote(m.messageType()) + "," + ApnsSender.quote(m.messageType()) + ":"
+                + ApnsSender.quote(m.payload()) + "}"
+                + ",\"android\":{\"priority\":\"high\",\"ttl\":\"" + ApnsSender.CALL_TTL.getSeconds() + "s\"}}}";
+    }
+
     /** Google's error code from a response (the most specific one: errorCode, else status), or "" if there's none. */
     static String error(String body) {
         String b = body == null ? "" : body;
@@ -148,6 +160,15 @@ public class FcmSender implements PushService {
 
     @Override
     public PushSender.Result send(String service, String token, PushSender.Message m) {
+        return post(token, payload(token, m));
+    }
+
+    @Override
+    public PushSender.Result sendCall(String service, String token, PushSender.CallMessage m) {
+        return post(token, callPayload(token, m));
+    }
+
+    private PushSender.Result post(String token, String body) {
         if (!enabled() || !TOKEN.matcher(token).matches()) {
             return PushSender.Result.UNREGISTERED;
         }
@@ -156,7 +177,7 @@ public class FcmSender implements PushService {
                     .timeout(Duration.ofSeconds(15))
                     .header("authorization", "Bearer " + accessToken())
                     .header("content-type", "application/json; charset=UTF-8")
-                    .POST(HttpRequest.BodyPublishers.ofString(payload(token, m)))
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() == 200) {

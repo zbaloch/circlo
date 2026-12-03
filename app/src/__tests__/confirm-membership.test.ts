@@ -3,7 +3,7 @@ import { confirmMembership } from '@/lib/circles';
 jest.mock('@/api/client', () => ({}));
 type Btn = { text: string; style?: string; onPress?: () => void };
 const mockAlert = jest.fn<void, [string, string | undefined, Btn[] | undefined]>();
-jest.mock('@/lib/dialog', () => ({ showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
+jest.mock('@/lib/dialog', () => ({ ...jest.requireActual('@/lib/dialog'), showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
 
 const { readFileSync } = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
 

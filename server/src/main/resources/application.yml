@@ -83,7 +83,8 @@ circlo:
     check-every: ${CIRCLO_READING_CHECK_EVERY:30m}
   # Shelf's catalogues (ShelfCatalogs). Open Library and MusicBrainz need no key; films and series need a TMDB API read
   # access token and games a Twitch developer app for IGDB, else those kinds are add-by-name only. Free for
-  # non-commercial use: see docs/PLAN.md "Shelf" before Circlo takes money.
+  # non-commercial use: see docs/PLAN.md "Shelf" before Circlo takes money. Deezer (no key) is asked only whether an
+  # album or song is explicit; it's credited in Settings, About.
   shelf:
     tmdb-token: ${CIRCLO_TMDB_TOKEN:}
     igdb-client-id: ${CIRCLO_IGDB_CLIENT_ID:}
