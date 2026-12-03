@@ -94,7 +94,9 @@ public class AuthService {
 
     /**
      * Starts a signup: reserves nothing until the email is verified (a pending signup with the same username or email is
-     * replaced), and emails a code. Usernames and emails of existing accounts are refused.
+     * replaced), and emails a code. Usernames of existing accounts are refused (they're public). An email that already
+     * has an account gets the same answer as a new one (owner 2026-12-03: signup doesn't say whether an email has an
+     * account); that address is emailed that it has one, with no code, and nothing is created.
      */
     @Transactional
     public SignupStarted signup(String rawUsername, String rawEmail, String rawPassword) {
@@ -104,11 +106,14 @@ public class AuthService {
         if (!usersWhere("username = ? AND status = 'active'", username).isEmpty()) {
             throw ApiException.conflict("username_taken");
         }
-        if (!usersWhere("email = ? AND status = 'active'", email).isEmpty()) {
-            throw ApiException.conflict("email_taken");
-        }
         if (!mayEmail(email)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "rate_limited");
+        }
+        List<User> existing = usersWhere("email = ? AND status = 'active'", email);
+        if (!existing.isEmpty()) {
+            passwords.hash(password); // as long as a new signup takes
+            security.signupWithYourEmail(existing.get(0).email(), existing.get(0).displayName());
+            return new SignupStarted(email);
         }
         // An unfinished signup isn't an account: starting again (or someone else choosing the same name) replaces it.
         jdbc.update("DELETE FROM users WHERE status = 'pending' AND (username = ? OR email = ?)", username, email);

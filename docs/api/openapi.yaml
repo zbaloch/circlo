@@ -17,6 +17,10 @@ paths:
   /v1/auth/signup:
     post:
       summary: Start a signup; emails a 6-digit code to verify the address
+      description: >-
+        A username that's taken is `username_taken` (409). An email that already has an account gets the same 201 as a
+        new one (owner 2026-12-03: signup doesn't say whether an email has an account); that address is emailed that it
+        has one, with no code, and nothing is created.
       security: []
       requestBody:
         required: true
@@ -1319,7 +1323,7 @@ paths:
         Words, photos or a video, or a voice message: exactly one `audio` attachment (1 s to 5 min) and empty `text`.
         Audio with words, with another file, or with a `previewKey` is `invalid_voice_message`; a length outside 1,000
         to 300,000 ms is `invalid_duration`; a file that isn't audio is `wrong_media_type`. The answer shows a voice
-        message I sent as one even without `voice=1`.
+        message I sent as one even without `voice=1`. A closed chat (`Chat.closed`) refuses it: 403 `not_connected`.
       parameters:
         - { $ref: "#/components/parameters/ChatId" }
         - { $ref: "#/components/parameters/Voice" }
@@ -1343,6 +1347,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
         "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/chats/{chatId}/messages/{messageId}:
     delete:
@@ -2679,3 +2684,8 @@ components:
           description: >-
             A group's owner: who started it while they're in it, otherwise whoever has been in it longest. Only they
             remove people or delete the group for everyone.
+        closed:
+          type: boolean
+          description: >-
+            A chat of two people who are no longer connected (unfriended, or blocked either way; owner 2026-12-03). It
+            keeps what was said, but nobody can write (403 `not_connected`) or call in it until they connect again.

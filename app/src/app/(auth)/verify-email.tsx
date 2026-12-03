@@ -41,7 +41,7 @@ export default function VerifyEmailScreen() {
 
   return (
     <AuthScreen>
-      <Title subtitle={`We sent a 6-digit code to ${email}. Enter it to finish creating your account.`}>Check your email</Title>
+      <Title subtitle={`We sent a 6-digit code to ${email}. Enter it to finish creating your account. If this email already has an account, we emailed you how to log in instead.`}>Check your email</Title>
       <TextField
         label="Code"
         placeholder="123456"

@@ -74,6 +74,11 @@
   request's device and account must still be active (`SecurityConfig.deviceActive`); unexpected errors log only the
   exception's class (`ApiExceptionHandler.unexpected`); article images are rate-limited per address, refused before
   the body unless an image, and failures cached; MusicBrainz waits at most 3 s for a turn; 5 GB of uploads a day each.
+- Closed chats (owner 2026-12-03): a chat of two people who are no longer connected (unfriended, or blocked either way)
+  is `closed` (`ChatController.closed`): readable, but sending is 403 `not_connected` and a 1:1 call is 404 until they
+  connect again. Blocked people never see each other's messages, in any chat, nor get notified about each other. Signup
+  never says an email has an account: it answers 201 and emails that address that it has one, with no code
+  (`SecurityAlerts.signupWithYourEmail`); only `username_taken` is refused.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.

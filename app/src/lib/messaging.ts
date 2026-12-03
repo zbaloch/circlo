@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 
-import { api, ok } from '@/api/client';
+import { api, ApiError, ok } from '@/api/client';
 import type { components } from '@/api/schema';
 
 import { clearDelivered } from './delivered';
@@ -66,6 +66,11 @@ export type Conversation = {
   hasOlder: boolean;
   /** False once I've left or been removed. */
   active: boolean;
+  /**
+   * A chat of two people no longer connected (unfriended or blocked either way, owner 2026-12-03): it keeps what was
+   * said, but nobody can write or call in it until they connect again.
+   */
+  closed?: boolean;
   updatedAtMs: number;
   /** A group's owner: the only one who removes people or deletes it for everyone. */
   ownerId?: string | null;
@@ -132,6 +137,7 @@ function fromChatRow(row: ChatRow, myId: string, previous?: Conversation): Conve
     loaded: previous?.loaded ?? false,
     hasOlder: previous?.hasOlder ?? false,
     active: true,
+    closed: row.closed ?? false,
     updatedAtMs: Date.parse(row.updatedAt),
     ownerId: row.ownerId ?? null,
   };
@@ -246,13 +252,27 @@ export async function removePerson(account: StoredAccount, groupId: string, user
   await syncMessaging(account, userId === account.userId ? undefined : groupId);
 }
 
+/** Why a closed chat sends nothing (see Conversation.closed). */
+export const NOT_CONNECTED = 'You’re no longer connected, so you can’t message each other here.';
+
 /** Sends a message; `replyTo` is the id of a message in this chat it answers. */
 export async function sendMessage(account: StoredAccount, groupId: string, text: string, media: NewAttachment[] = [], replyTo?: string): Promise<void> {
   const conv = conversations[groupId];
   if (conv && !conv.active) throw new Error('You’re no longer in this chat.');
-  const row = ok(
-    await api.POST('/v1/chats/{chatId}/messages', { params: { path: { chatId: groupId }, query: VOICE }, body: { text: text.trim(), media, ...(replyTo ? { replyTo } : {}) } }),
-  );
+  if (conv?.closed) throw new Error(NOT_CONNECTED);
+  let row;
+  try {
+    row = ok(
+      await api.POST('/v1/chats/{chatId}/messages', { params: { path: { chatId: groupId }, query: VOICE }, body: { text: text.trim(), media, ...(replyTo ? { replyTo } : {}) } }),
+    );
+  } catch (e) {
+    if (!(e instanceof ApiError && e.code === 'not_connected')) throw e;
+    // We stopped being connected since the chat was loaded: it's closed now.
+    const current = conversations[groupId];
+    if (current) put({ ...current, closed: true });
+    notify();
+    throw new Error(NOT_CONNECTED);
+  }
   const msg = fromMessageRow(row, account.userId);
   const current = conversations[groupId];
   if (current) put({ ...current, messages: mergeMessages(current.messages, [msg]), lastMessage: msg, readSeq: msg.seq, updatedAtMs: msg.createdAtMs });

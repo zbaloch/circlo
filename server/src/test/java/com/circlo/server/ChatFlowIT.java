@@ -135,4 +135,66 @@ class ChatFlowIT extends IntegrationTest {
         assertThat(a.get("/v1/chats/" + chatId + "/messages")).isEmpty();
         assertThat(a.get("/v1/chats").get(0)).containsEntry("unread", 0);
     }
+
+    /**
+     * Owner 2026-12-03: unfriending someone closes our chat. It stays, with what was said, but neither of us can write in
+     * it or call there until we're connected again; the chat says it's `closed`.
+     */
+    @Test
+    void unfriendingClosesOurChatUntilWeConnectAgain() {
+        TestUser a = user("close_ana");
+        TestUser b = user("close_ben");
+        a.befriend(b);
+        String chatId = (String) a.call("POST", "/v1/chats", Map.of("userIds", List.of(b.userId.toString()))).getBody().get("chatId");
+        assertThat(a.get("/v1/chats").get(0)).containsEntry("closed", false);
+        b.call("POST", "/v1/chats/" + chatId + "/messages", Map.of("text", "see you"));
+
+        assertThat(a.status("DELETE", "/v1/friends/" + b.userId, null)).isEqualTo(200);
+        for (TestUser u : List.of(a, b)) {
+            assertThat(u.get("/v1/chats").get(0)).containsEntry("chatId", chatId).containsEntry("closed", true);
+            assertThat(u.call("GET", "/v1/chats/" + chatId, null).getBody()).containsEntry("closed", true);
+            var refused = u.call("POST", "/v1/chats/" + chatId + "/messages", Map.of("text", "still there?"));
+            assertThat(refused.getStatusCode().value()).isEqualTo(403);
+            assertThat(refused.getBody()).containsEntry("error", "not_connected");
+            assertThat(u.get("/v1/chats/" + chatId + "/messages")).extracting(m -> m.get("text")).containsExactly("see you");
+        }
+
+        a.befriend(b);
+        assertThat(a.get("/v1/chats").get(0)).containsEntry("closed", false);
+        assertThat(b.status("POST", "/v1/chats/" + chatId + "/messages", Map.of("text", "back again"))).isEqualTo(201);
+    }
+
+    /**
+     * Owner 2026-12-03: blocking closes our chat too, and in a group neither of us sees the other's messages (either way,
+     * like posts); the group itself stays open for everyone.
+     */
+    @Test
+    void blockingClosesOurChatAndHidesUsFromEachOtherInGroups() {
+        TestUser a = user("blk2_ana");
+        TestUser b = user("blk2_ben");
+        TestUser c = user("blk2_cy");
+        a.befriend(b);
+        a.befriend(c);
+        a.inMyCircle(1, b, c);
+        String direct = (String) a.call("POST", "/v1/chats", Map.of("userIds", List.of(b.userId.toString()))).getBody().get("chatId");
+        String group = (String) a.call("POST", "/v1/chats", Map.of("userIds", List.of(b.userId.toString(), c.userId.toString())))
+                .getBody().get("chatId");
+
+        assertThat(b.status("POST", "/v1/blocks/" + a.userId, null)).isEqualTo(200);
+        for (TestUser u : List.of(a, b)) {
+            assertThat(u.call("GET", "/v1/chats/" + direct, null).getBody()).containsEntry("closed", true);
+            assertThat(u.call("POST", "/v1/chats/" + direct + "/messages", Map.of("text", "hello?")).getBody())
+                    .containsEntry("error", "not_connected");
+            assertThat(u.call("GET", "/v1/chats/" + group, null).getBody()).containsEntry("closed", false);
+        }
+
+        // Ana (who was blocked) writes in the group: Cy sees it, Ben doesn't; and Ana doesn't see Ben's.
+        assertThat(a.status("POST", "/v1/chats/" + group + "/messages", Map.of("text", "from ana"))).isEqualTo(201);
+        assertThat(b.status("POST", "/v1/chats/" + group + "/messages", Map.of("text", "from ben"))).isEqualTo(201);
+        assertThat(c.get("/v1/chats/" + group + "/messages")).extracting(m -> m.get("text")).containsExactly("from ana", "from ben");
+        assertThat(a.get("/v1/chats/" + group + "/messages")).extracting(m -> m.get("text")).containsExactly("from ana");
+        assertThat(b.get("/v1/chats/" + group + "/messages")).extracting(m -> m.get("text")).containsExactly("from ben");
+        assertThat(a.call("GET", "/v1/chats/" + group, null).getBody()).containsEntry("unread", 0);
+        assertThat(b.call("GET", "/v1/chats/" + group, null).getBody()).containsEntry("unread", 0);
+    }
 }

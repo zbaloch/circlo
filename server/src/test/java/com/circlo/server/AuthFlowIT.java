@@ -57,11 +57,23 @@ class AuthFlowIT extends IntegrationTest {
 
     @Test
     void usernamesAndEmailsAreUniqueAndValidated() {
-        user("taken_name");
+        TestUser owner = user("taken_name");
         TestUser sameName = new TestUser(this, "Taken_Name", "other1@example.test", TestUser.PASSWORD);
         assertThat(sameName.startSignup().getBody()).containsEntry("error", "username_taken");
+        // Owner 2026-12-03: signup doesn't say whether an email has an account. It answers as for a new one, and the
+        // address gets an email saying it already has an account, with no code; nothing is created.
         TestUser sameEmail = new TestUser(this, "other_name", "TAKEN_NAME@example.test", TestUser.PASSWORD);
-        assertThat(sameEmail.startSignup().getBody()).containsEntry("error", "email_taken");
+        var started = sameEmail.startSignup();
+        assertThat(started.getStatusCode().value()).isEqualTo(201);
+        assertThat(started.getBody()).containsEntry("email", "taken_name@example.test");
+        TestMail.Sent told = mail.to("taken_name@example.test").getLast();
+        assertThat(told.subject()).isEqualTo("You already have a Circlo account");
+        assertThat(told.body()).contains("/login").contains("/forgot-password").doesNotContainPattern("\\d{6}");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE username = 'other_name'", Integer.class)).isZero();
+        assertThat(call("POST", "/v1/auth/signup/verify", Map.of("email", "taken_name@example.test", "code", "123456"), null).getBody())
+                .containsEntry("error", "invalid_code");
+        // The account itself is untouched.
+        assertThat(owner.login("taken_name", TestUser.PASSWORD).getStatusCode().value()).isEqualTo(200);
 
         assertThat(new TestUser(this, "a", "a@example.test", TestUser.PASSWORD).startSignup().getBody())
                 .containsEntry("error", "invalid_username");

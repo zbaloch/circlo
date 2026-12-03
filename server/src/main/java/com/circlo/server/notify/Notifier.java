@@ -158,14 +158,14 @@ public class Notifier {
         }
     }
 
-    /** Counts towards the daily note, then runs `then` (both skipped for someone the recipient blocked). */
+    /** Counts towards the daily note, then runs `then` (both skipped when either has blocked the other, owner 2026-12-03). */
     private void count(byte[] recipient, byte[] actor, String type, Runnable then) {
         if (Arrays.equals(recipient, actor)) {
             return;
         }
         afterCommit(() -> pool.execute(() -> {
             try {
-                if (jdbc.queryForList("SELECT 1 FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?", recipient, actor).isEmpty()) {
+                if (!People.blockedEitherWay(jdbc, recipient, actor)) {
                     daily.add(recipient, type);
                     then.run();
                 }

@@ -157,7 +157,9 @@ public class CallController {
             return response(groups.startOrJoin(r.chatId(), me, TokenService.deviceOf(jwt), members, ring, r.video(), title), me);
         }
         UUID other = members.get(0).equals(me) ? members.get(1) : members.get(0);
-        if (people.blockedEitherWay(Ids.bytes(me), Ids.bytes(other)) || !people.isActive(Ids.bytes(other))) {
+        // A chat of two people no longer connected is closed (owner 2026-12-03): no calls either.
+        if (!people.friends(Ids.bytes(me), Ids.bytes(other)) || people.blockedEitherWay(Ids.bytes(me), Ids.bytes(other))
+                || !people.isActive(Ids.bytes(other))) {
             throw ApiException.notFound();
         }
         return response(calls.start(r.chatId(), me, other, r.video()), me);

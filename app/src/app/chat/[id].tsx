@@ -46,6 +46,7 @@ import {
   useConversations,
   type ChatMessage,
   type ChatQuote,
+  NOT_CONNECTED,
 } from '@/lib/messaging';
 import { useSession } from '@/lib/session';
 import { chatTitle, clockTime, dayLabel, endsRun } from '@/lib/view-logic';
@@ -190,7 +191,7 @@ export function ChatScreen() {
       headerRight: () =>
         conv ? (
           <View className="flex-row items-center pr-2">
-            {callsOn && conv.active ? (
+            {callsOn && conv.active && !conv.closed ? (
               <>
                 <Pressable accessibilityRole="button" accessibilityLabel={groupChat ? 'Group video call' : 'Video call'} hitSlop={6} onPress={() => call(true)} className="px-3 py-1 active:opacity-60">
                   <Icon name="videocam" size={24} color={palette.ink} />
@@ -363,7 +364,8 @@ export function ChatScreen() {
     );
   };
 
-  const canSend = conv.active;
+  // A closed chat (no longer connected, owner 2026-12-03) keeps what was said but takes nothing new.
+  const canSend = conv.active && !conv.closed;
   // With nothing written or attached, send is a microphone, where this device can record.
   const mic = canSend && !text.trim() && !staged.length && canRecordVoice();
   const canAddMore = !staged.some((m) => m.type === 'video') && staged.length < MAX_IMAGES;
@@ -439,7 +441,7 @@ export function ChatScreen() {
           }}
           ListEmptyComponent={
             conv.loaded ? (
-              conv.active ? (
+              conv.active && !conv.closed ? (
                 <Text className="py-10 text-center text-muted dark:text-muted-dark">Say hello. Only the people in this chat can see it.</Text>
               ) : undefined
             ) : status === 'error' ? (
@@ -545,7 +547,9 @@ export function ChatScreen() {
             ))}
           </ScrollView>
         ) : null}
-        {recording ? (
+        {conv.closed ? (
+          <Text className="border-t border-border px-5 py-4 text-center text-muted dark:border-border-dark dark:text-muted-dark">{NOT_CONNECTED}</Text>
+        ) : recording ? (
           <VoiceRecorderBar onSend={sendVoice} onCancel={() => setRecording(false)} />
         ) : (
           <View className={`flex-row items-end gap-2 px-3 py-2 ${staged.length ? '' : 'border-t border-border dark:border-border-dark'}`}>

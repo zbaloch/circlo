@@ -134,6 +134,20 @@ describe('calling from a chat', () => {
     expect(mockStartCall).toHaveBeenLastCalledWith('g1', expect.objectContaining({ userId: 'bo' }), true);
   });
 
+  // Owner 2026-12-03: unfriending or blocking closes a 1:1 chat: no calls, and the composer says why.
+  it('a closed chat has no calls and says we are no longer connected instead of a composer', async () => {
+    mockConv = { ...conversation([message(1, 'bo', 'Hi')]), closed: true };
+    await render(<ChatScreen />);
+    expect(screen.getByText('Hi')).toBeTruthy();
+    expect(screen.queryByLabelText('Message')).toBeNull();
+    expect(screen.getByText(/no longer connected/)).toBeTruthy();
+    const header = await render(mockHeader!()!);
+    expect(header.queryByLabelText('Voice call')).toBeNull();
+    expect(header.queryByLabelText('Video call')).toBeNull();
+    // Deleting it (for me) is still there.
+    expect(header.getByLabelText('More')).toBeTruthy();
+  });
+
   // Owner 2026-12-02: "group calls can be made too".
   // Owner 2026-12-03: the people icon became ⋯ (People, and clearing, leaving or deleting the chat).
   it('a group chat has a group call in its header, beside ⋯', async () => {

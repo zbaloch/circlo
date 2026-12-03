@@ -26,8 +26,9 @@ function opensApp(components: Component[], urlPath: string): boolean {
   return false;
 }
 
-// The pages the server's emails link to (DailyDigests, SecurityAlerts), and screens a link may well point at later.
-const EMAIL_PATHS = ['/notifications', '/settings', '/'];
+// The pages the server's emails link to (DailyDigests, SecurityAlerts; signing up with an email that has an account
+// links to logging in), and screens a link may well point at later.
+const EMAIL_PATHS = ['/notifications', '/settings', '/', '/login', '/forgot-password'];
 const LATER = ['/post/abc', '/chat/abc', '/friend/abc', '/settings/notifications'];
 
 describe('web app links open the app', () => {
@@ -73,6 +74,8 @@ describe('web app links open the app', () => {
       '/notifications': ['src/app/(drawer)/(tabs)/notifications.tsx'],
       '/settings': ['src/app/settings/index.tsx'],
       '/': ['src/app/(drawer)/(tabs)/index.tsx'],
+      '/login': ['src/app/(auth)/login.tsx'],
+      '/forgot-password': ['src/app/(auth)/forgot-password.tsx'],
     };
     for (const p of EMAIL_PATHS) expect(screens[p].some((f) => fs.existsSync(path.join(root, f)))).toBe(true);
   });

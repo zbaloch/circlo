@@ -115,6 +115,18 @@ public class ChatController {
     }
 
     /**
+     * A chat of two whose people are no longer connected (owner 2026-12-03): unfriended, or blocked either way. It stays,
+     * with what was said, but nobody can write or call in it until they're connected again. `others`: everyone in it but me.
+     */
+    private boolean closed(byte[] me, List<UUID> others) {
+        if (others.size() != 1) {
+            return false;
+        }
+        byte[] other = Ids.bytes(others.get(0));
+        return !people.friends(me, other) || people.blockedEitherWay(me, other);
+    }
+
+    /**
      * A group's people (everyone in it but me) must all be in one of my circles together (owner 2026-12-03: "I can't
      * add two people from different circles in one group chat"). Says nothing about anyone's circles: it's my own.
      */
@@ -163,9 +175,13 @@ public class ChatController {
         return text.substring(0, text.offsetByCodePoints(0, QUOTE_CHARS)).stripTrailing() + "…";
     }
 
-    /** `members`: everyone else in the chat. `ownerId`: who may remove people from a group or delete it for everyone. */
+    /**
+     * `members`: everyone else in the chat. `ownerId`: who may remove people from a group or delete it for everyone.
+     * `closed`: a chat of two people who are no longer connected; nobody can write or call in it (apps from before it
+     * ignore it and are refused with 403 `not_connected`).
+     */
     public record ChatView(UUID chatId, String name, List<People.Person> members, MessageView lastMessage, int unread, long readSeq,
-            Instant updatedAt, UUID ownerId) {}
+            Instant updatedAt, UUID ownerId, boolean closed) {}
 
     /**
      * What apps that don't ask for voice messages (`?voice=1`) get instead of one: they'd draw the audio as a photo, so
@@ -204,7 +220,7 @@ public class ChatController {
     }
 
     /**
-     * Quotes of the messages replied to, leaving out deleted ones and those from people `viewer` blocked. Without
+     * Quotes of the messages replied to, leaving out deleted ones and those from people blocked either way. Without
      * `voice`, a voice message is quoted as {@link #VOICE_PLACEHOLDER} with no `mediaType`.
      */
     private Map<UUID, Quote> quotes(byte[] viewer, boolean voice, List<UUID> ids) {
@@ -213,6 +229,7 @@ public class ChatController {
         }
         Map<UUID, Quote> out = new HashMap<>();
         List<Object> args = new ArrayList<>(ids.stream().map(Ids::bytes).toList());
+        args.add(viewer);
         args.add(viewer);
         args.add(viewer);
         jdbc.query("""
@@ -230,7 +247,12 @@ public class ChatController {
         return out;
     }
 
-    private static final String NOT_BLOCKED = " AND sender_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ?)";
+    /**
+     * Not from someone blocked either way (owner 2026-12-03: like posts, two people who blocked each other don't see each
+     * other's messages, in groups too). Takes the viewer twice.
+     */
+    private static final String NOT_BLOCKED = " AND sender_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ?)"
+            + " AND sender_id NOT IN (SELECT blocker_id FROM user_blocks WHERE blocked_id = ?)";
 
     /** Answered calls are read for both people: never counted as unread. */
     public static final String NOT_ANSWERED_CALL = " AND (call_outcome IS NULL OR call_outcome <> 'answered')";
@@ -267,14 +289,14 @@ public class ChatController {
             long cleared = clearedSeq.getOrDefault(id, 0L);
             long read = Math.max(readSeq.getOrDefault(id, 0L), cleared);
             List<MessageView> last = messages(me, voice, "WHERE chat_id = ? AND seq > ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT 1", chat,
-                    cleared, me);
+                    cleared, me, me);
             Integer unread = jdbc.queryForObject("SELECT COUNT(*) FROM chat_messages WHERE chat_id = ? AND seq > ? AND sender_id <> ?"
                             + NOT_ANSWERED_CALL + NOT_BLOCKED,
-                    Integer.class, chat, read, me, me);
+                    Integer.class, chat, read, me, me, me);
             List<People.Person> members = others.getOrDefault(id, List.of()).stream().filter(persons::containsKey).map(persons::get).toList();
             MessageView lastMessage = last.isEmpty() ? null : last.get(0);
             out.add(new ChatView(id, names.get(id), members, lastMessage, unread == null ? 0 : unread, read,
-                    lastMessage != null ? lastMessage.createdAt() : created.get(id), owner(chat)));
+                    lastMessage != null ? lastMessage.createdAt() : created.get(id), owner(chat), closed(me, others.getOrDefault(id, List.of()))));
         }
         out.sort((a, b) -> b.updatedAt().compareTo(a.updatedAt()));
         return out;
@@ -290,7 +312,7 @@ public class ChatController {
         return chats(me, wantsVoice(voice), jdbc.query("""
                 SELECT cm.chat_id FROM chat_members cm WHERE cm.user_id = ? AND (cm.hidden = FALSE OR EXISTS (
                     SELECT 1 FROM chat_messages m WHERE m.chat_id = cm.chat_id AND m.seq > cm.cleared_seq
-                    AND m.sender_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ?)))""", (rs, i) -> rs.getBytes(1), me, me));
+                    """ + NOT_BLOCKED.replace("sender_id", "m.sender_id") + "))", (rs, i) -> rs.getBytes(1), me, me, me));
     }
 
     @GetMapping("/v1/chats/{chatId}")
@@ -452,11 +474,11 @@ public class ChatController {
         int n = Math.max(1, Math.min(limit, 200));
         if (after != null) {
             return messages(me, wantsVoice(voice), "WHERE chat_id = ? AND seq > ?" + NOT_BLOCKED + " ORDER BY seq LIMIT ?", chat,
-                    Math.max(after, cleared), me, n);
+                    Math.max(after, cleared), me, me, n);
         }
         List<MessageView> page = new ArrayList<>(messages(me, wantsVoice(voice),
                 "WHERE chat_id = ? AND seq < ? AND seq > ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT ?",
-                chat, before == null ? Long.MAX_VALUE : before, cleared, me, n));
+                chat, before == null ? Long.MAX_VALUE : before, cleared, me, me, n));
         Collections.reverse(page);
         return page;
     }
@@ -467,7 +489,8 @@ public class ChatController {
 
     /**
      * A message with words, photos or a video, or a voice message: exactly one `audio` attachment and no words. The
-     * answer shows a voice message I sent as one even without `voice=1` (only apps that play them can send one).
+     * answer shows a voice message I sent as one even without `voice=1` (only apps that play them can send one). A closed
+     * chat (see {@link ChatView}) refuses it: 403 `not_connected`.
      */
     @PostMapping("/v1/chats/{chatId}/messages")
     @ResponseStatus(HttpStatus.CREATED)
@@ -477,6 +500,11 @@ public class ChatController {
         byte[] me = me(jwt);
         byte[] chat = Ids.bytes(chatId);
         requireMember(chat, me);
+        List<UUID> others = members(chat);
+        others.remove(Ids.uuid(me));
+        if (closed(me, others)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "not_connected");
+        }
         if (!limiter.tryAcquire("messages", me, 300, 60_000)) {
             throw ApiException.rateLimited();
         }

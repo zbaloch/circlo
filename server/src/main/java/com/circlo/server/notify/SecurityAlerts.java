@@ -86,6 +86,30 @@ public class SecurityAlerts {
                 """.formatted(device, props.webBase()));
     }
 
+    /**
+     * Someone tried to sign up with this account's email (owner 2026-12-03: signup doesn't say whether an email has an
+     * account, so the answer goes here instead). Email only, no code, sent at once like a signup's code so both take as
+     * long.
+     */
+    public void signupWithYourEmail(String email, String name) {
+        Notifier.afterCommit(() -> {
+            try {
+                mail.send(email, "You already have a Circlo account", """
+                        Hi %s,
+
+                        Someone just tried to sign up for Circlo with this email address, but it already has an account.
+
+                        If it was you, log in at %s/login instead. If you don't remember your password, choose \
+                        "Forgot password?" there, or go to %s/forgot-password.
+
+                        If it wasn't you, there's nothing to do: nothing was changed and no account was created.
+                        """.formatted(name, props.webBase(), props.webBase()) + FOOTER);
+            } catch (RuntimeException e) {
+                log.warn("security email failed ({})", e.getClass().getSimpleName());
+            }
+        });
+    }
+
     static String deviceLabel(String kind) {
         if (kind == null) {
             return "A device";

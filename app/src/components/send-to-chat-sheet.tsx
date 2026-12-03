@@ -17,7 +17,8 @@ import { chatTitle } from '@/lib/view-logic';
 export function SendToChatSheet({ account, text, onClose }: { account: StoredAccount; text: string | null; onClose: () => void }) {
   const blocked = useBlocked();
   const all = useConversations();
-  const chats = useMemo(() => visibleConversations(all, blocked), [all, blocked]);
+  // A closed chat (no longer connected) takes no messages.
+  const chats = useMemo(() => visibleConversations(all, blocked).filter((c) => !c.closed), [all, blocked]);
   const [syncedFor, setSyncedFor] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
   const loading = !!text && syncedFor !== text;

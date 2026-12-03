@@ -437,6 +437,11 @@ class CallsIT extends IntegrationTest {
         assertThat(tia.status("POST", "/v1/calls", Map.of("chatId", st, "video", false))).isEqualTo(404);
         assertThat(tia.call("GET", "/v1/calls/current", null).getStatusCode().value()).isEqualTo(204);
 
+        // No longer friends (owner 2026-12-03: their chat is closed): 404 too.
+        assertThat(sam.status("DELETE", "/v1/friends/" + uma.userId, null)).isEqualTo(200);
+        assertThat(sam.status("POST", "/v1/calls", Map.of("chatId", su, "video", false))).isEqualTo(404);
+        assertThat(uma.status("POST", "/v1/calls", Map.of("chatId", su, "video", false))).isEqualTo(404);
+
         // Unknown call ids are 404 too; signed out is 401.
         String nobody = java.util.UUID.randomUUID().toString();
         assertThat(sam.status("POST", "/v1/calls/" + nobody + "/answer", null)).isEqualTo(404);
