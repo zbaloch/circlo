@@ -51,7 +51,7 @@ export function PeopleList({ people, today }: { people: Contact[]; today: Date }
                 <Text numberOfLines={1} className="font-bold text-ink dark:text-ink-dark">{s.entry.name}</Text>
                 <Text numberOfLines={1} className="text-muted dark:text-muted-dark">{s.text}</Text>
               </View>
-              <Icon name={s.key.endsWith(':due') ? 'chatbubble-outline' : 'cake-outline'} size={18} color={palette.muted} />
+              <Icon name={s.icon === 'catchUp' ? 'chatbubble-outline' : s.icon === 'birthday' ? 'cake-outline' : 'calendar-outline'} size={18} color={palette.muted} />
             </Pressable>
           ))}
         </View>

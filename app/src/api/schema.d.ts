@@ -508,6 +508,9 @@ export interface paths {
                         pushReplies?: boolean;
                         pushFriends?: boolean;
                         pushDaily?: boolean;
+                        /** @description The UTC hour that is 9am for me: the Rolodex's reminders come then (the app sends it on every launch; no time zone is kept) */
+                        peopleHour?: number;
+                        pushPeople?: boolean;
                     };
                 };
             };
@@ -946,6 +949,8 @@ export interface paths {
                     "application/json": {
                         /** @enum {string} */
                         kind: "ios" | "android" | "web";
+                        /** @description This app leaves the Rolodex's reminders to the server (left out: it sets its own, and gets no such pushes) */
+                        peoplePush?: boolean;
                     };
                 };
             };
@@ -5599,6 +5604,8 @@ export interface components {
             showInCircles: boolean;
             /** @description I can see the growth totals (my email is in CIRCLO_ADMIN_EMAILS) */
             admin: boolean;
+            /** @description The Rolodex's birthdays, other dates and catch-ups pushed to my phones at 9am my time */
+            pushPeople: boolean;
         };
         InviteLink: {
             token: string;

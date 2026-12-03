@@ -137,11 +137,15 @@ in the server and API, `lib/people*` in the app's code.
   once we're connected; each connection is linked to at most one entry. When we stop being connected (unfriend,
   decline, block, account deleted) the link drops and my entry stays with my notes; an entry with nothing written in
   it goes. The person never knows they're in anyone's Rolodex.
-- **Reminders are scheduled on the phone** (`lib/people-reminders`, local notifications): a date at 9 am on the day,
-  and when someone becomes due, the soonest 50 (iOS keeps 64 per app), replaced whenever People loads or changes,
-  cancelled at sign-out. They follow the phone's notification permission (never asked for by People) and have their
-  own switch in Settings → Notifications (Rolodex: "Birthdays and catch-ups"). Tapping one opens that person. The server keeps
-  no reminder times or time zones; the web app has Coming up instead.
+- **Reminders are pushed by the server** (owner 2026-12-03, replacing the 1.2 local notifications; `notify.PeopleReminders`,
+  V56): at 9 am my time, each birthday or other date that falls that day ("Bilal’s birthday · Turns 40 today", 29 February
+  on the 28th in other years) and each catch-up that comes due that day ("Catch up with Maira · It’s been a month"),
+  at most 10 a day, once a day. Names are in them (Apple and Google see them, as with other pushes). No time zone is
+  kept: the app sends `peopleHour`, the UTC hour that is 9 am on the phone's clock, on every launch, and the day is
+  worked out from it (offsets taken as UTC−10 to UTC+13). Only phones that say `peoplePush` (1.3 apps) get them, so a
+  1.2 app's local ones never double up; 1.3 cancels any left on the phone. One switch for all my phones in Settings →
+  Notifications (Rolodex: "Birthdays and catch-ups", `pushPeople`). Tapping one opens that person; the web app has
+  Coming up instead.
 - **Server** (`contacts` package, V42): `contacts` (name, linked_user_id, keep_days, keep_since), `contact_dates`,
   `contact_notes` (body, caught_up, noted_at). Every read and write is the owner's own; anything else is 404; a linked
   person's name and photo are sent only while we're connected. Limits: 5,000 people, 20 dates and 500 notes each,

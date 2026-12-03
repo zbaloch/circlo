@@ -1,8 +1,8 @@
 /**
  * The Rolodex, my personal CRM (owner decisions 2026-11-28; `contacts` in the API, `people` in the app's code): everyone I'm connected to plus anyone I
  * add, on Circlo or not, with days to remember, a keep-in-touch rhythm and a dated log of notes and catch-ups. Only I
- * ever see it (the server answers anyone else with 404, and the person is never told). Reminders are scheduled on the
- * phone (`people-reminders`), so the server keeps no reminder times or time zones.
+ * ever see it (the server answers anyone else with 404, and the person is never told). Its reminders are pushed by the
+ * server at 9 in the morning (`notify.PeopleReminders`, owner 2026-12-03), which keeps no time zone, only that hour in UTC.
  */
 import { api, ok } from '@/api/client';
 import type { components } from '@/api/schema';
@@ -20,9 +20,7 @@ export const RHYTHMS = [7, 14, 30, 90, 180, 365] as const;
 
 /** How far ahead dates show in Coming up and on a row. */
 export const SOON_DAYS = 14;
-/** iOS keeps at most 64 scheduled notifications for an app; these leave room for the rest of Circlo's. */
-export const MAX_REMINDERS = 50;
-/** Reminders come at 9 in the morning. */
+/** Reminders come at 9 in the morning (the server sends them; the app tells it which hour that is in UTC). */
 export const REMINDER_HOUR = 9;
 
 // --- the API ---
@@ -118,6 +116,11 @@ function when(inDays: number, date: Date): string {
 
 const isBirthday = (d: ContactDate) => d.label.trim().toLowerCase() === 'birthday';
 
+/** A cake for a birthday, a calendar for any other date (owner 2026-12-03). Pure. */
+export function dateIcon(d: ContactDate): 'cake-outline' | 'calendar-outline' {
+  return isBirthday(d) ? 'cake-outline' : 'calendar-outline';
+}
+
 /** Under a date on a person's screen: "14 March · turns 66 in 106 days", "2 December · Wednesday". */
 export function dateLine(d: ContactDate, today: Date): string {
   const next = nextOccurrence(d, today);
@@ -143,11 +146,6 @@ export function dueInDays(c: Contact, today: Date): number | null {
 
 export function rhythmLabel(days: number): string {
   return { 7: 'Every week', 14: 'Every 2 weeks', 30: 'Every month', 90: 'Every 3 months', 180: 'Every 6 months', 365: 'Every year' }[days] ?? `Every ${days} days`;
-}
-
-/** "a month", "2 weeks": how long a rhythm is, for "It’s been a month". */
-function rhythmSpan(days: number): string {
-  return { 7: 'a week', 14: '2 weeks', 30: 'a month', 90: '3 months', 180: '6 months', 365: 'a year' }[days] ?? `${days} days`;
 }
 
 /** "today", "yesterday", "5 days ago", "2 weeks ago", "3 months ago". */
@@ -181,7 +179,8 @@ function soonDates(c: Contact, today: Date, within = SOON_DAYS) {
     .sort((a, b) => a.inDays - b.inDays);
 }
 
-export type ComingUp = { key: string; entry: Contact; text: string };
+/** `icon`: a catch-up, a birthday, or another date. */
+export type ComingUp = { key: string; entry: Contact; text: string; icon: 'catchUp' | 'birthday' | 'date' };
 
 /** Catch-ups due within this many days show in Coming up and on a row (owner 2026-11-28). */
 export const CATCH_UP_AHEAD_DAYS = 7;
@@ -203,16 +202,16 @@ export function comingUp(people: Contact[], today: Date): ComingUp[] {
     .map((c) => ({ c, due: dueInDays(c, today) }))
     .filter((x): x is { c: Contact; due: number } => x.due !== null && x.due <= 0)
     .sort((a, b) => a.due - b.due)
-    .map(({ c }) => ({ key: `${personKey(c)}:due`, entry: c, text: `Time to catch up (${rhythmLabel(c.keepInTouchDays!).toLowerCase()})` }));
+    .map(({ c }) => ({ key: `${personKey(c)}:due`, entry: c, text: `Time to catch up (${rhythmLabel(c.keepInTouchDays!).toLowerCase()})`, icon: 'catchUp' as const }));
   const catchUps = people.flatMap((c) => {
     const soon = catchUpSoon(c, today);
-    return soon ? [{ inDays: soon.inDays, name: c.name, item: { key: `${personKey(c)}:due`, entry: c, text: soon.text } }] : [];
+    return soon ? [{ inDays: soon.inDays, name: c.name, item: { key: `${personKey(c)}:due`, entry: c, text: soon.text, icon: 'catchUp' as const } }] : [];
   });
   const dates = people.flatMap((c) =>
     soonDates(c, today).map((x, i) => ({
       inDays: x.inDays,
       name: c.name,
-      item: { key: `${personKey(c)}:date:${i}`, entry: c, text: `${x.d.label} ${when(x.inDays, x.next)}` },
+      item: { key: `${personKey(c)}:date:${i}`, entry: c, text: `${x.d.label} ${when(x.inDays, x.next)}`, icon: isBirthday(x.d) ? ('birthday' as const) : ('date' as const) },
     })),
   );
   // Same day: catch-ups before dates, then by name.
@@ -230,38 +229,6 @@ export function rowLine(c: Contact, today: Date): string {
   if (catchUp) return catchUp.text;
   if (c.lastCaughtUp) return `Caught up ${agoText(c.lastCaughtUp, today)}`;
   return '';
-}
-
-export type Reminder = { id: string; date: Date; title: string; body: string; url: string };
-
-/**
- * The local notifications to schedule, soonest first: each date's next day (within a year), and when each person
- * becomes due a catch-up, at 9 in the morning. Ones already past (today's after 9) are left out; overdue catch-ups
- * show in Coming up instead.
- */
-export function reminders(people: Contact[], now: Date): Reminder[] {
-  const at9 = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), REMINDER_HOUR);
-  const out: Reminder[] = [];
-  for (const c of people) {
-    if (!c.contactId) continue;
-    const url = `/rolodex/${c.contactId}`;
-    c.dates.forEach((d, i) => {
-      const date = at9(nextOccurrence(d, now));
-      const years = d.year ? date.getFullYear() - d.year : null;
-      const title = isBirthday(d) ? `${c.name}’s birthday` : `${c.name}: ${d.label}`;
-      const body = years && isBirthday(d) ? `Turns ${years} today` : years ? `${years} ${years === 1 ? 'year' : 'years'} today` : 'Today';
-      out.push({ id: `kit:${c.contactId}:date:${i}`, date, title, body, url });
-    });
-    const due = dueInDays(c, now);
-    if (due !== null && due >= 0) {
-      const date = at9(new Date(now.getFullYear(), now.getMonth(), now.getDate() + due));
-      out.push({ id: `kit:${c.contactId}:due`, date, title: `Catch up with ${c.name}`, body: `It’s been ${rhythmSpan(c.keepInTouchDays!)}`, url });
-    }
-  }
-  return out
-    .filter((r) => r.date.getTime() > now.getTime())
-    .sort((a, b) => a.date.getTime() - b.date.getTime())
-    .slice(0, MAX_REMINDERS);
 }
 
 /** Sorted by name, as the server sends them; after a local change, the same order. */

@@ -79,7 +79,7 @@ public class AccountController {
      */
     public record Me(UUID userId, String name, String username, String email, String bio, String avatarUrl, Instant createdAt,
             boolean emailNotifications, boolean pushMessages, boolean pushReplies, boolean pushFriends, boolean pushDaily,
-            boolean showInCircles, boolean admin) {}
+            boolean showInCircles, boolean admin, boolean pushPeople) {}
 
     @GetMapping("/v1/me")
     public Me me(@AuthenticationPrincipal Jwt jwt) {
@@ -88,11 +88,11 @@ public class AccountController {
 
     private Me load(byte[] me) {
         return jdbc.query("SELECT id, name, username, email, bio, avatar_key, created_at, email_notifications, push_messages, push_replies, "
-                        + "push_friends, push_daily, show_in_circles FROM users WHERE id = ? AND status = 'active'",
+                        + "push_friends, push_daily, show_in_circles, push_people FROM users WHERE id = ? AND status = 'active'",
                         (rs, i) -> new Me(Ids.uuid(rs.getBytes(1)), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
                                 signer.url(rs.getString(6)), rs.getTimestamp(7).toInstant(), rs.getBoolean(8), rs.getBoolean(9),
                                 rs.getBoolean(10), rs.getBoolean(11), rs.getBoolean(12), rs.getBoolean(13),
-                                admins.email(rs.getString(4))),
+                                admins.email(rs.getString(4)), rs.getBoolean(14)),
                         (Object) me)
                 .stream().findFirst().orElseThrow(ApiException::unauthorized);
     }
@@ -109,10 +109,12 @@ public class AccountController {
     /**
      * `email`: the daily email about activity on or off (it's only sent while I'm not signed in to the phone app).
      * `digestHour`: when the daily note comes, as an hour in UTC (the app sends 6pm on the phone's clock).
-     * `push*`: which pushes my phones get. Any may be left out (unchanged).
+     * `peopleHour`: when the Rolodex's reminders come, as the hour in UTC that is 9am on the phone's clock (no time zone
+     * is kept; owner 2026-12-03). `push*`: which pushes my phones get (`pushPeople`: birthdays, dates and catch-ups). Any
+     * may be left out (unchanged).
      */
     public record NotificationSettings(Boolean email, @Min(0) @Max(23) Integer digestHour, Boolean pushMessages, Boolean pushReplies,
-            Boolean pushFriends, Boolean pushDaily) {}
+            Boolean pushFriends, Boolean pushDaily, @Min(0) @Max(23) Integer peopleHour, Boolean pushPeople) {}
 
     @PutMapping("/v1/me/notifications")
     @Transactional
@@ -124,12 +126,16 @@ public class AccountController {
         if (r.digestHour() != null) {
             jdbc.update("UPDATE users SET digest_hour = ? WHERE id = ?", r.digestHour(), me);
         }
+        if (r.peopleHour() != null) {
+            jdbc.update("UPDATE users SET people_hour = ? WHERE id = ?", r.peopleHour(), me);
+        }
         // Fixed column names, never from the request.
         Map<String, Boolean> push = new LinkedHashMap<>();
         push.put("push_messages", r.pushMessages());
         push.put("push_replies", r.pushReplies());
         push.put("push_friends", r.pushFriends());
         push.put("push_daily", r.pushDaily());
+        push.put("push_people", r.pushPeople());
         push.forEach((column, on) -> {
             if (on != null) {
                 jdbc.update("UPDATE users SET " + column + " = ? WHERE id = ?", on, me);

@@ -19,6 +19,8 @@ import { clearPeople } from './people-store';
 import { clearTodos } from './todos-store';
 import { forgetSignIns } from './security-events';
 import { forgetConnections } from './use-connections';
+import { REMINDER_HOUR } from './people';
+import { cancelPeopleReminders } from './people-reminders';
 import { digestHourUtc } from './time';
 
 type State = { status: 'loading' } | { status: 'signedOut' } | { status: 'signedIn'; account: StoredAccount };
@@ -129,9 +131,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     // Which kind of app this sign-in is (only that): the server tells me about activity by push while I have the phone
     // app, and by email while I only use the web. Sent on every launch, so sign-ins from before this was asked catch up.
-    api.PUT('/v1/devices/current', { body: { kind: deviceKind(Platform.OS) } }).catch(() => undefined);
-    // The daily notification comes around 6pm here; sent on every launch so travel and clock changes catch up.
-    api.PUT('/v1/me/notifications', { body: { digestHour: digestHourUtc(new Date().getTimezoneOffset()) } }).catch(() => undefined);
+    // It also says this app leaves the Rolodex's reminders to the server (owner 2026-12-03; older apps set their own).
+    api.PUT('/v1/devices/current', { body: { kind: deviceKind(Platform.OS), peoplePush: true } }).catch(() => undefined);
+    // The daily notification comes around 6pm here and the Rolodex's reminders at 9am; sent on every launch so travel
+    // and clock changes catch up.
+    const offset = new Date().getTimezoneOffset();
+    api
+      .PUT('/v1/me/notifications', { body: { digestHour: digestHourUtc(offset), peopleHour: digestHourUtc(offset, REMINDER_HOUR) } })
+      .catch(() => undefined);
+    // Reminders an earlier version set on this phone would now come twice.
+    cancelPeopleReminders().catch(() => undefined);
     return () => setRefresher(null);
   }, [signedIn]);
 

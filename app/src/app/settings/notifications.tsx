@@ -9,8 +9,6 @@ import { describeError } from '@/lib/account';
 import { backgroundChecksOn, disableBackgroundChecks, enableBackgroundChecks, notificationPermission, usesPush } from '@/lib/background-check';
 import { CHAT_ENABLED } from '@/lib/features';
 import { type NotificationSettings, refreshMe, setNotificationSettings, useMe } from '@/lib/me';
-import { peopleRemindersOn, schedulePeopleReminders, setPeopleRemindersOn } from '@/lib/people-reminders';
-import { getPeople } from '@/lib/people-store';
 import { ROLODEX } from '@/lib/people';
 
 type Kind = keyof Omit<NotificationSettings, 'email'>;
@@ -18,17 +16,15 @@ type Kind = keyof Omit<NotificationSettings, 'email'>;
 /**
  * Notifications, X-style (owner decision 2026-11-18): this phone's push on or off, then each kind as it happens
  * (messages, replies, friend requests and new friends), the 6pm reminder, the daily email, and the security alerts
- * that always go out. The kinds are account settings, so they apply to all my phones.
+ * that always go out. The kinds are account settings, so they apply to all my phones; the Rolodex's birthdays and
+ * catch-ups are one of them since the server pushes them (owner 2026-12-03).
  */
 export default function NotificationSettingsScreen() {
   const [error, setError] = useState<string>();
   const me = useMe();
   // This phone: on, off, or off because notifications are blocked in the phone's settings.
   const [phone, setPhone] = useState<'on' | 'off' | 'blocked' | null>(null);
-  // The Rolodex's birthday and catch-up reminders, scheduled on this phone (its own switch, kept on the phone).
-  const [reminders, setReminders] = useState<boolean | null>(null);
   const loadPhone = useCallback(async () => {
-    setReminders(await peopleRemindersOn());
     if (await backgroundChecksOn()) return setPhone('on');
     setPhone((await notificationPermission()) === 'blocked' ? 'blocked' : 'off');
   }, []);
@@ -73,8 +69,6 @@ export default function NotificationSettingsScreen() {
                   try {
                     if (on) await enableBackgroundChecks();
                     else await disableBackgroundChecks();
-                    // With permission now given, the Rolodex's reminders can be scheduled.
-                    if (on && getPeople().loaded) await schedulePeopleReminders(getPeople().people);
                   } catch (e) {
                     setError(describeError(e));
                   }
@@ -93,21 +87,8 @@ export default function NotificationSettingsScreen() {
             {kindRow('pushFriends', 'Friend requests and new friends', 'Someone asks to connect, accepts your request or joins with your link.')}
           </Section>
           <Section title="Once a day">{kindRow('pushDaily', 'Daily reminder', DAILY_NOTE)}</Section>
+          <Section title={ROLODEX}>{kindRow('pushPeople', 'Birthdays and catch-ups', PEOPLE_NOTE)}</Section>
         </>
-      ) : null}
-      {native && phone === 'on' && reminders !== null ? (
-        <Section title={ROLODEX}>
-          <Row title="Birthdays and catch-ups" subtitle="At 9 in the morning on the day, and when it’s time to catch up with someone. Set on this phone; Circlo’s server doesn’t send them.">
-            <Toggle
-              accessibilityLabel="Birthdays and catch-ups"
-              value={reminders}
-              onValueChange={async (on) => {
-                setReminders(on);
-                await setPeopleRemindersOn(on, getPeople().people).catch(() => undefined);
-              }}
-            />
-          </Row>
-        </Section>
       ) : null}
       <Section title="Email">
         <Row title={EMAIL_TITLE} subtitle={EMAIL_NOTE}>
@@ -126,8 +107,9 @@ export default function NotificationSettingsScreen() {
 
 const PHONE_TITLE = usesPush ? 'Push notifications' : 'A daily notification';
 const PHONE_NOTE = usesPush
-  ? 'Lets Circlo notify this phone. Notifications never say who, what or how many. Turn it off and this phone isn’t told anything; the email below is separate.'
+  ? 'Lets Circlo notify this phone. Notifications say who and what kind of thing, never what anyone wrote. Turn it off and this phone isn’t told anything; the email below is separate.'
   : 'Your phone asks Circlo now and then, and at most once a day says there are new things waiting. Nothing goes through Apple or Google. Turn it off and your phone isn’t told; the daily email below is separate.';
+const PEOPLE_NOTE = 'At 9 in the morning on someone’s birthday or other date, and when it’s time to catch up with someone.';
 const DAILY_NOTE = 'Around 6pm, on days your circles shared something or anything else is new: a calm note to come and catch up.';
 
 const EMAIL_TITLE = 'Daily email';

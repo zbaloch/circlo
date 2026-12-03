@@ -515,7 +515,8 @@ public class ChatController {
 
     /**
      * Records how a call ended as a message from the caller in its chat, with the fixed `text` (calls.CallTexts), like any
-     * message: the others are told of a missed or declined call (a message push) and it's unread for them; an answered
+     * message: it's unread for the others, and they're told of a missed call ("Missed voice call from Ana", owner
+     * 2026-12-03; not of one they declined themselves); an answered
      * call is read for whoever answered it (`answeredBy`: the callee, or everyone who joined a group call), moving their
      * read mark when they had read everything before it. Nothing happens if the caller is no longer in the chat.
      */
@@ -540,7 +541,12 @@ public class ChatController {
                         Ids.bytes(callee), before);
             }
         }
-        delivered(chat, from, seq, !answered);
+        delivered(chat, from, seq, false);
+        if ("missed".equals(outcome)) {
+            for (UUID u : members(chat)) {
+                notifier.missedCall(Ids.bytes(u), from, chatId, text);
+            }
+        }
     }
 
     /** Deletes one of my messages for everyone in the chat. */

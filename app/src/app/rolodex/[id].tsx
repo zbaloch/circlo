@@ -20,6 +20,7 @@ import { startChat } from '@/lib/messaging';
 import {
   addPersonNote,
   agoText,
+  dateIcon,
   dateLine,
   deletePersonNote,
   dueInDays,
@@ -292,7 +293,7 @@ function Person({ entry }: { entry: Contact }) {
               setSheet('date');
             }}
             className="flex-row items-center gap-3 py-1.5 active:opacity-60">
-            <Icon name="cake-outline" size={18} color={palette.muted} />
+            <Icon name={dateIcon(d)} size={18} color={palette.muted} />
             <View className="flex-1">
               <Text className="font-semibold text-ink dark:text-ink-dark">{d.label}</Text>
               <Text className="text-muted dark:text-muted-dark">{dateLine(d, today)}</Text>

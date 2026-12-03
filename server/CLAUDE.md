@@ -59,6 +59,10 @@
   Ringing with the app closed (owner 2026-12-02): `CallRinger` pushes to each phone's call
   token (`devices.call_token_enc`, sealed like push tokens), with the caller's name, user id and the call and chat ids
   (the owner accepted Apple and Google seeing names); never a photo link, email or anything else.
+- Rolodex reminders (`notify.PeopleReminders`, owner 2026-12-03, V56): pushed at 9am their time with the person's name
+  and the date's label, only to phones with `devices.people_push` (1.3 apps). No time zone is stored: `users.people_hour`
+  is the UTC hour that is 9am for them (sent by the app) and `people_sent_on` keeps it to once a day. A missed call is
+  pushed as "Missed voice call from Ana" ("… in Picnic" for a named group); a call I declined isn't pushed.
 - Pushes (`notify.Notifier`, owner 2026-12-02): who and what kind of thing ("Ana replied to you", a group's name for a
   group message), never what anyone wrote, no counts, photos or emails; a tap opens the screen from random ids.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.

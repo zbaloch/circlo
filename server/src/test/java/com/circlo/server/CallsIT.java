@@ -244,8 +244,12 @@ class CallsIT extends IntegrationTest {
         TestUser[] p = friends("call_dee", "call_eve");
         TestUser dee = p[0], eve = p[1];
         String chat = chatWith(dee, eve);
+        assertThat(eve.status("PUT", "/v1/devices/current/push-token", Map.of("token", "call-tok-eve", "service", "apns"))).isEqualTo(200);
         String id = start(dee, chat, false);
         assertThat(eve.status("POST", "/v1/calls/" + id + "/decline", null)).isEqualTo(200);
+        // She turned it down herself: no push about it.
+        Thread.sleep(300);
+        assertThat(push.to("call-tok-eve", "message")).isEmpty();
         assertThat(dee.call("GET", "/v1/calls/current", null).getStatusCode().value()).isEqualTo(204);
         Map<String, Object> record = last(eve, chat);
         assertThat(record).containsEntry("text", "Declined voice call").containsEntry("senderId", dee.userId.toString());
@@ -375,7 +379,9 @@ class CallsIT extends IntegrationTest {
         assertThat(missed).containsEntry("text", "Missed video call").containsEntry("senderId", rex.userId.toString());
         assertThat((Map<String, Object>) missed.get("call")).containsEntry("outcome", "missed");
         assertThat(chat(quinn, rq)).containsEntry("unread", 1);
-        assertThat(push.await("call-tok-quinn", "message", 1)).hasSize(1);
+        // The push says what it was and who from (owner 2026-12-03), here his username as he has no name.
+        assertThat(push.await("call-tok-quinn", "message", 1)).extracting(TestPush.Sent::alert)
+                .containsExactly("Missed video call from call_rex");
         // Rex isn't in a call after that: calling Pia (the caller, also busy) is busy too.
         assertThat(rex.call("POST", "/v1/calls", Map.of("chatId", rp, "video", false)).getBody()).containsEntry("error", "busy");
         assertThat(rex.call("GET", "/v1/calls/current", null).getStatusCode().value()).isEqualTo(204);
@@ -456,7 +462,10 @@ class CallsIT extends IntegrationTest {
 
         String id2 = start(vic, chat, false);
         assertThat(vic.status("POST", "/v1/calls/" + id2 + "/end", null)).isEqualTo(200);
-        assertThat(push.await("call-tok-wes", "message", 1)).hasSize(1);
+        assertThat(push.await("call-tok-wes", "message", 1)).singleElement().satisfies(s -> {
+            assertThat(s.alert()).isEqualTo("Missed voice call from call_vic");
+            assertThat(s.data()).isEqualTo(Map.of("type", "message", "chatId", chat));
+        });
     }
 
     // ---------- ringing with the app closed (owner 2026-12-02) ----------

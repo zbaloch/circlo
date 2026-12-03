@@ -15,27 +15,22 @@ import {
   type ContactFields,
   type ContactNote,
 } from './people';
-import { cancelPeopleReminders, schedulePeopleReminders } from './people-reminders';
+import { cancelPeopleReminders } from './people-reminders';
 
 /**
  * Everyone in the Rolodex, shared by its page, a person's screen and a friend's profile. Saves show straight away
- * and go to the server behind them; if it says no, the change is undone and the caller hears about it. Every change
- * reschedules the phone's reminders.
+ * and go to the server behind them; if it says no, the change is undone and the caller hears about it. (Its reminders
+ * are pushed by the server.)
  */
 export type PeopleState = { people: Contact[]; loaded: boolean };
 
 const EMPTY: PeopleState = { people: [], loaded: false };
 let state: PeopleState = EMPTY;
 const listeners = new Set<() => void>();
-let remindTimer: ReturnType<typeof setTimeout> | null = null;
 
 function set(next: Partial<PeopleState>) {
   state = { ...state, ...next };
   listeners.forEach((l) => l());
-  if (state.loaded) {
-    if (remindTimer) clearTimeout(remindTimer);
-    remindTimer = setTimeout(() => void schedulePeopleReminders(state.people).catch(() => undefined), 1000);
-  }
 }
 
 function subscribe(listener: () => void) {
@@ -51,10 +46,8 @@ export function usePeople(): PeopleState {
   return useSyncExternalStore(subscribe, getPeople, getPeople);
 }
 
-/** Forgets everything and cancels the reminders (sign-out). */
+/** Forgets everything, and any reminders an earlier version set on this phone (sign-out). */
 export async function clearPeople(): Promise<void> {
-  if (remindTimer) clearTimeout(remindTimer);
-  remindTimer = null;
   state = EMPTY;
   listeners.forEach((l) => l());
   await cancelPeopleReminders().catch(() => undefined);

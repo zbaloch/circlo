@@ -11,4 +11,10 @@ describe('the daily notification hour', () => {
     expect(digestHourUtc(480)).toBe(2); // Los Angeles in winter: the next day in UTC
     expect(digestHourUtc(-600)).toBe(8); // Sydney
   });
+
+  it('gives the Rolodex’s 9am the same way', () => {
+    expect(digestHourUtc(-180, 9)).toBe(6); // Riyadh
+    expect(digestHourUtc(300, 9)).toBe(14); // New York in winter
+    expect(digestHourUtc(-780, 9)).toBe(20); // Auckland in summer: the day before in UTC
+  });
 });

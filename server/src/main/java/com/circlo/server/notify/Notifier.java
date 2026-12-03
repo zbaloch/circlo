@@ -33,7 +33,7 @@ public class Notifier {
     private static final Logger log = LoggerFactory.getLogger(Notifier.class);
     /** Each push kind's setting (users columns, from fixed values only). */
     private static final Map<String, String> SETTING = Map.of("message", "push_messages", "reply", "push_replies", "request", "push_friends",
-            "friend", "push_friends");
+            "friend", "push_friends", "call", "push_messages");
 
     private final JdbcTemplate jdbc;
     private final Signals signals;
@@ -58,17 +58,35 @@ public class Notifier {
         return p == null || p.name() == null || p.name().isBlank() ? "Someone" : p.name();
     }
 
-    /** "Ana sent you a message", or in a group, "Ana sent a message in Picnic" (its name, which all its people see). */
-    private String messageLine(byte[] sender, UUID chatId) {
-        String who = nameOf(sender);
+    /** A chat as a push names it: null for a chat of two, else the group's name (all its people see it), "" for none. */
+    private String groupName(UUID chatId) {
         List<Map<String, Object>> chat = jdbc.queryForList(
                 "SELECT c.name AS name, (SELECT COUNT(*) FROM chat_members m WHERE m.chat_id = c.id) AS members FROM chats c WHERE c.id = ?",
                 (Object) Ids.bytes(chatId));
         if (chat.isEmpty() || ((Number) chat.get(0).get("members")).intValue() <= 2 && chat.get(0).get("name") == null) {
-            return who + " sent you a message";
+            return null;
         }
         Object name = chat.get(0).get("name");
-        return who + " sent a message in " + (name == null ? "a group" : name);
+        return name == null ? "" : name.toString();
+    }
+
+    /** "Ana sent you a message", or in a group, "Ana sent a message in Picnic" (its name, which all its people see). */
+    private String messageLine(byte[] sender, UUID chatId) {
+        String who = nameOf(sender);
+        String group = groupName(chatId);
+        if (group == null) {
+            return who + " sent you a message";
+        }
+        return who + " sent a message in " + (group.isEmpty() ? "a group" : group);
+    }
+
+    /**
+     * "Missed voice call from Ana" (owner 2026-12-03), from the call's own fixed text (calls.CallTexts); a named group's
+     * is "Missed group voice call in Picnic".
+     */
+    private String missedCallLine(byte[] caller, UUID chatId, String callText) {
+        String group = groupName(chatId);
+        return callText + (group == null || group.isEmpty() ? " from " + nameOf(caller) : " in " + group);
     }
 
     /** Wakes these people's open apps (and my own other devices when I'm one of them). */
@@ -91,6 +109,12 @@ public class Notifier {
     public void message(byte[] recipient, byte[] sender, UUID chatId) {
         count(recipient, sender, "message", () -> push(recipient, "message", chatId, () ->
                 new PushSender.Message(messageLine(sender, chatId), Map.of("type", "message", "chatId", chatId.toString()))));
+    }
+
+    /** A call to me that nobody answered: said as what it was and who from, and opens its chat (it's a message there). */
+    public void missedCall(byte[] recipient, byte[] caller, UUID chatId, String callText) {
+        count(recipient, caller, "message", () -> push(recipient, "call", chatId, () ->
+                new PushSender.Message(missedCallLine(caller, chatId, callText), Map.of("type", "message", "chatId", chatId.toString()))));
     }
 
     /** Someone asked to connect. */

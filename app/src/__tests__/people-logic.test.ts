@@ -1,10 +1,10 @@
 import {
   comingUp,
+  dateIcon,
   dateLine,
   dueInDays,
   nextOccurrence,
   personKey,
-  reminders,
   rhythmLabel,
   rowLine,
   type Contact,
@@ -75,6 +75,14 @@ describe('Coming up', () => {
     ]);
   });
 
+  // Owner 2026-12-03: "other date shows cake icon and it should be a generic calendar icon".
+  it('marks a birthday with a cake, any other date with a calendar, and a catch-up with a speech bubble', () => {
+    const wedding = person({ contactId: 'w', name: 'Wed', dates: [{ label: 'Anniversary', month: 12, day: 2, year: null }] });
+    expect(comingUp([mum, ali, wedding], TODAY).map((i) => `${i.entry.name}: ${i.icon}`)).toEqual(['Ali: catchUp', 'Mum: birthday', 'Wed: date']);
+    expect(dateIcon({ label: ' birthday ', month: 1, day: 1, year: null })).toBe('cake-outline');
+    expect(dateIcon({ label: 'Anniversary', month: 1, day: 1, year: null })).toBe('calendar-outline');
+  });
+
   it('gives each row one quiet line', () => {
     expect(rowLine(mum, TODAY)).toBe('Birthday Tuesday');
     expect(rowLine(ali, TODAY)).toBe('Time to catch up');
@@ -89,27 +97,5 @@ describe('Coming up', () => {
   it('keys people by entry, or by account for connections without one', () => {
     expect(personKey(mum)).toBe('mum');
     expect(personKey(bea)).toBe('u-u-b');
-  });
-});
-
-describe('reminders on the phone', () => {
-  it('are at 9 in the morning: dates for the next year, and when someone becomes due', () => {
-    const mum = person({ contactId: 'mum', name: 'Mum', dates: [{ label: 'Birthday', month: 12, day: 1, year: null }] });
-    const ali = person({ contactId: 'ali', name: 'Ali', keepInTouchDays: 30, keepSince: day(2026, 11, 20).toISOString() });
-    const late = person({ contactId: 'late', name: 'Late', keepInTouchDays: 7, keepSince: day(2026, 1, 1).toISOString() });
-    const list = reminders([mum, ali, late], TODAY);
-    expect(list.map((r) => [r.id, r.date.toString(), r.title, r.body])).toEqual([
-      ['kit:mum:date:0', day(2026, 12, 1, 9).toString(), 'Mum’s birthday', 'Today'],
-      ['kit:ali:due', day(2026, 12, 20, 9).toString(), 'Catch up with Ali', 'It’s been a month'],
-    ]);
-    expect(list[0].url).toBe('/rolodex/mum');
-  });
-
-  it('skip today’s once 9 o’clock has passed, and keep to the soonest 50', () => {
-    const today = person({ contactId: 't', name: 'T', dates: [{ label: 'Birthday', month: 11, day: 28, year: null }] });
-    expect(reminders([today], day(2026, 11, 28, 8))).toHaveLength(1);
-    expect(reminders([today], day(2026, 11, 28, 10))).toHaveLength(0);
-    const many = Array.from({ length: 80 }, (_, i) => person({ contactId: `p${i}`, name: `P${i}`, dates: [{ label: 'Birthday', month: 1 + (i % 12), day: 1 + (i % 28), year: null }] }));
-    expect(reminders(many, TODAY)).toHaveLength(50);
   });
 });

@@ -256,6 +256,7 @@ class GroupCallsIT extends IntegrationTest {
         String chat = group(fay, "Lunch", gus, hal);
         assertThat(gus.status("PUT", "/v1/devices/current/call-token", Map.of("token", "fcm-gus-call-token-0123456789", "service", "fcm")))
                 .isEqualTo(200);
+        assertThat(gus.status("PUT", "/v1/devices/current/push-token", Map.of("token", "gc-tok-gus", "service", "fcm"))).isEqualTo(200);
 
         // Not answered in 45 s.
         startOrJoin(fay, chat, false);
@@ -265,6 +266,8 @@ class GroupCallsIT extends IntegrationTest {
         assertThat(current(gus)).isNull();
         assertThat(last(gus, chat)).containsEntry("text", "Missed group voice call").containsEntry("senderId", fay.userId.toString());
         assertThat((Map<String, Object>) last(gus, chat).get("call")).containsEntry("outcome", "missed");
+        // The push names the group (its name, which all its people see), never who else was rung.
+        assertThat(push.await("gc-tok-gus", "message", 1)).extracting(TestPush.Sent::alert).containsExactly("Missed group voice call in Lunch");
         assertThat(JSON.readTree(push.await("fcm-gus-call-token-0123456789", "call:callEnded", 1).get(0).data().get("payload"))
                 .get("reason").asString()).isEqualTo("unanswered");
 

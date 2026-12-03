@@ -46,6 +46,7 @@ export type NotificationSettings = {
   pushReplies?: boolean;
   pushFriends?: boolean;
   pushDaily?: boolean;
+  pushPeople?: boolean;
 };
 
 export async function setNotificationSettings(change: NotificationSettings): Promise<Me> {

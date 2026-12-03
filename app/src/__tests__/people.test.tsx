@@ -33,11 +33,7 @@ jest.mock('@/lib/toast', () => ({ showToast: (m: string) => mockToast(m) }));
 type Btn = { text: string; style?: string; onPress?: () => void };
 const mockAlert = jest.fn();
 jest.mock('@/lib/dialog', () => ({ ...jest.requireActual('@/lib/dialog'), showAlert: (t: string, m?: string, b?: Btn[]) => mockAlert(t, m, b) }));
-const mockSchedule = jest.fn(async (_people: Contact[]) => {});
-jest.mock('@/lib/people-reminders', () => ({
-  schedulePeopleReminders: (p: Contact[]) => mockSchedule(p),
-  cancelPeopleReminders: jest.fn(async () => {}),
-}));
+jest.mock('@/lib/people-reminders', () => ({ cancelPeopleReminders: jest.fn(async () => {}) }));
 
 let mockPeople: Contact[] = [];
 let mockNotes: ContactNote[] = [];
@@ -186,18 +182,6 @@ describe('A person’s page', () => {
     const id = '01a22196-efe3-75af-adfa-e4c5b8e18986';
     expect(pushRoute({ type: 'people', contactId: id })).toEqual({ pathname: '/rolodex/[id]', params: { id } });
     expect(pushRoute({ type: 'people', contactId: '../x' })).toBe('/notifications');
-  });
-
-  it('reschedules the phone’s reminders when People changes', async () => {
-    jest.useFakeTimers();
-    try {
-      mockPeople = [entry({ contactId: 'g1', name: 'Grandma' })];
-      await refreshPeople();
-      jest.advanceTimersByTime(1500);
-      expect(mockSchedule).toHaveBeenCalledWith(mockPeople);
-    } finally {
-      jest.useRealTimers();
-    }
   });
 });
 

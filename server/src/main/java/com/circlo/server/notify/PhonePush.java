@@ -34,11 +34,16 @@ public class PhonePush {
     }
 
     public List<Outcome> send(byte[] user, PushSender.Message message) {
+        return send(user, message, false);
+    }
+
+    /** `peopleOnly`: just the phones whose app leaves the Rolodex's reminders to the server (devices.people_push). */
+    public List<Outcome> send(byte[] user, PushSender.Message message, boolean peopleOnly) {
         // Devices from before the kind was recorded count when they have a push token.
         List<Phone> phones = jdbc.query("""
                 SELECT id, kind, push_token_enc, push_service FROM devices
-                WHERE user_id = ? AND revoked_at IS NULL AND (kind IN ('ios', 'android') OR push_token_enc IS NOT NULL)
-                ORDER BY created_at""",
+                WHERE user_id = ? AND revoked_at IS NULL AND (kind IN ('ios', 'android') OR push_token_enc IS NOT NULL)"""
+                + (peopleOnly ? " AND people_push" : "") + " ORDER BY created_at",
                 (rs, i) -> new Phone(rs.getBytes(1), rs.getString(2), rs.getBytes(3), rs.getString(4)), (Object) user);
         List<Outcome> out = new ArrayList<>();
         for (Phone p : phones) {

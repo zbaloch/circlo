@@ -43,7 +43,8 @@ public class EventsController {
         return signals.await(TokenService.userOf(jwt), since, WAIT_MS);
     }
 
-    public record DeviceKind(@NotNull @Pattern(regexp = "ios|android|web") String kind) {}
+    /** `peoplePush`: this app leaves the Rolodex's reminders to the server (newer apps say so; see PeopleReminders). */
+    public record DeviceKind(@NotNull @Pattern(regexp = "ios|android|web") String kind, Boolean peoplePush) {}
 
     /**
      * Which kind of app this sign-in is: the iPhone or Android app, or a browser. Only this is recorded (no model, OS
@@ -51,8 +52,8 @@ public class EventsController {
      */
     @PutMapping("/v1/devices/current")
     public Map<String, String> describe(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody DeviceKind k) {
-        if (jdbc.update("UPDATE devices SET kind = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL", k.kind(),
-                Ids.bytes(TokenService.deviceOf(jwt)), Ids.bytes(TokenService.userOf(jwt))) != 1) {
+        if (jdbc.update("UPDATE devices SET kind = ?, people_push = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL", k.kind(),
+                Boolean.TRUE.equals(k.peoplePush()), Ids.bytes(TokenService.deviceOf(jwt)), Ids.bytes(TokenService.userOf(jwt))) != 1) {
             throw ApiException.notFound();
         }
         return Map.of("status", "ok");
