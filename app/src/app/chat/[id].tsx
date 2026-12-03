@@ -13,7 +13,9 @@ import { FlatList, Linking, Modal, Platform, Pressable, ScrollView, View, type T
 import { KeyboardSpacer } from '@/components/keyboard-spacer';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { Avatar } from '@/components/avatar';
+import { chatMenu } from '@/components/chat-menu';
 import { ChatTitle } from '@/components/chat-title';
 import { openProfile } from '@/components/post-actions';
 import { MediaGrid } from '@/components/post-media';
@@ -35,6 +37,7 @@ import {
   loadOlder,
   markRead,
   memberName,
+  ownsGroup,
   quoteLines,
   quoteOf,
   removePerson,
@@ -135,6 +138,8 @@ export function ChatScreen() {
   // Recording a voice message: the composer becomes the recording bar.
   const [recording, setRecording] = useState(false);
   const [members, setMembers] = useState(false);
+  // ⋯ in the header: People (a group), and deleting, clearing or leaving the chat (owner 2026-12-03).
+  const [sheet, setSheet] = useState<SheetAction[] | null>(null);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   // The message the next one replies to, and the one briefly highlighted after tapping a quote.
   const [replying, setReplying] = useState<ChatMessage | null>(null);
@@ -195,9 +200,14 @@ export function ChatScreen() {
                 </Pressable>
               </>
             ) : null}
-            {groupChat ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="People in this chat" onPress={() => setMembers(true)} className="px-3 py-1 active:opacity-60">
-                <Icon name="people-outline" size={22} color={palette.ink} />
+            {account && conv.active ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="More"
+                hitSlop={6}
+                onPress={() => setSheet(chatMenu({ conv, account, title, onPeople: () => setMembers(true), onGone: () => router.back() }))}
+                className="px-3 py-1 active:opacity-60">
+                <Icon name="ellipsis-horizontal" size={22} color={palette.ink} />
               </Pressable>
             ) : null}
           </View>
@@ -589,7 +599,9 @@ export function ChatScreen() {
               <View key={u} className="flex-row items-center gap-3 px-5 py-2">
                 <Avatar size="sm" id={u} name={memberName(conv, u, account, me?.name)} uri={u === account.userId ? me?.avatarUrl : conv.people[u]?.avatarUrl} />
                 <Text className="flex-1 text-base text-ink dark:text-ink-dark">{u === account.userId ? 'You' : memberName(conv, u, account)}</Text>
-                {u !== account.userId && conv.active ? (
+                {u === conv.ownerId ? <Text className="text-sm text-muted dark:text-muted-dark">Owner</Text> : null}
+                {/* Only the group's owner removes people (owner 2026-12-03). */}
+                {u !== account.userId && conv.active && ownsGroup(conv, account.userId) ? (
                   <Pressable
                     accessibilityRole="button"
                     onPress={() =>
@@ -618,7 +630,7 @@ export function ChatScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() =>
-                  showAlert('Leave this chat?', 'You won’t see new messages, and it disappears from your inbox.', [
+                  showAlert('Leave this group?', 'You won’t see new messages, and it disappears from your inbox.', [
                     { text: 'Cancel', style: 'cancel' },
                     {
                       text: 'Leave',
@@ -635,7 +647,7 @@ export function ChatScreen() {
                   ])
                 }
                 className="mx-5 mt-2 items-center py-3">
-                <Text className="font-bold text-danger dark:text-danger-dark">Leave chat</Text>
+                <Text className="font-bold text-danger dark:text-danger-dark">Leave group</Text>
               </Pressable>
             ) : null}
           </View>
@@ -643,6 +655,7 @@ export function ChatScreen() {
           <DialogHost inline />
         </View>
       </Modal>
+      <ActionSheet actions={sheet} onClose={() => setSheet(null)} />
     </SafeAreaView>
   );
 }

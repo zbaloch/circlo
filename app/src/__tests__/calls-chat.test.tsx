@@ -135,11 +135,12 @@ describe('calling from a chat', () => {
   });
 
   // Owner 2026-12-02: "group calls can be made too".
-  it('a group chat has a group call in its header, beside the people icon', async () => {
+  // Owner 2026-12-03: the people icon became ⋯ (People, and clearing, leaving or deleting the chat).
+  it('a group chat has a group call in its header, beside ⋯', async () => {
     mockConv = group([message(1, 'bo', 'Hi')]);
     await render(<ChatScreen />);
     const header = await render(mockHeader!()!);
-    expect(header.getByLabelText('People in this chat')).toBeTruthy();
+    expect(header.getByLabelText('More')).toBeTruthy();
     await fireEvent.press(header.getByLabelText('Group voice call'));
     expect(mockStartGroupCall).toHaveBeenCalledWith('g1', 'Lunch', false);
     await fireEvent.press(header.getByLabelText('Group video call'));

@@ -1235,6 +1235,27 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Chat" }
         "404": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a chat in one go
+      description: >-
+        A 1:1 chat (two people or fewer) is deleted for me only: its messages are gone for me and it leaves my inbox
+        until someone writes in it again (starting a chat with them brings it back, empty); they keep theirs. A group
+        is deleted for everyone, with its messages and media, by its owner only (403 `not_owner`).
+      parameters:
+        - { $ref: "#/components/parameters/ChatId" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/chats/{chatId}/clear:
+    post:
+      summary: Clear a chat for me only
+      description: Its messages so far are gone for me (and read); I stay in it, in my inbox, and see what's sent next.
+      parameters:
+        - { $ref: "#/components/parameters/ChatId" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "404": { $ref: "#/components/responses/Error" }
   /v1/chats/{chatId}/members:
     post:
       summary: Add friends to a chat
@@ -1261,12 +1282,13 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
   /v1/chats/{chatId}/members/{userId}:
     delete:
-      summary: Remove someone from a chat, or leave it (my own id)
+      summary: Remove someone from a chat (its owner only, else 403 `not_owner`), or leave it (my own id)
       parameters:
         - { $ref: "#/components/parameters/ChatId" }
         - { name: userId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
       responses:
         "200": { $ref: "#/components/responses/Status" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/chats/{chatId}/messages:
     get:
@@ -2643,3 +2665,9 @@ components:
         unread: { type: integer }
         readSeq: { type: integer, format: int64 }
         updatedAt: { type: string, format: date-time }
+        ownerId:
+          type: [string, "null"]
+          format: uuid
+          description: >-
+            A group's owner: who started it while they're in it, otherwise whoever has been in it longest. Only they
+            remove people or delete the group for everyone.

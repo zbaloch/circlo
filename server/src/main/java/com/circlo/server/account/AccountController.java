@@ -261,14 +261,16 @@ public class AccountController {
         out.put("myReplies", jdbc.queryForList("""
                 SELECT u.username AS postAuthor, r.body AS text, r.created_at FROM post_replies r JOIN posts p ON p.id = r.post_id
                 JOIN users u ON u.id = p.author_id WHERE r.author_id = ? ORDER BY r.created_at""", (Object) me));
-        out.put("chats", jdbc.query("SELECT chat_id FROM chat_members WHERE user_id = ?", (rs, i) -> {
+        // Without what I deleted or cleared for myself (chat_members.cleared_seq).
+        out.put("chats", jdbc.query("SELECT chat_id, cleared_seq FROM chat_members WHERE user_id = ?", (rs, i) -> {
             byte[] chat = rs.getBytes(1);
+            long cleared = rs.getLong(2);
             Map<String, Object> c = new LinkedHashMap<>();
             c.put("members", jdbc.queryForList("SELECT u.username FROM chat_members m JOIN users u ON u.id = m.user_id WHERE m.chat_id = ?",
                     String.class, (Object) chat));
             c.put("messages", jdbc.queryForList("""
                     SELECT u.username AS sender, m.body AS text, m.created_at FROM chat_messages m JOIN users u ON u.id = m.sender_id
-                    WHERE m.chat_id = ? ORDER BY m.seq""", (Object) chat));
+                    WHERE m.chat_id = ? AND m.seq > ? ORDER BY m.seq""", chat, cleared));
             return c;
         }, (Object) me));
         out.put("reading", jdbc.queryForList("""

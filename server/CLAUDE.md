@@ -9,6 +9,10 @@
   another user can fetch. The one exception is `social.CircleMates` (owner decision 2026-11-20): people in a circle
   with `members_visible` on see each other on the owner's profile, as one list sorted by name with no circle id,
   name or grouping, minus people with `show_in_circles` off and blocks; they may send each other friend requests.
+  Deleting chats (owner 2026-12-03, V55): `DELETE /v1/chats/{id}` deletes a 1:1 chat (two people or fewer) for me only
+  (`chat_members.cleared_seq` and `hidden`: everything up to it is gone for me in every read, quote and my export) and
+  a group for everyone, by its owner only (`ChatController.owner`: `created_by` while in it, else the longest in it;
+  403 `not_owner`), who is also the only one who removes people. `POST .../clear` clears a chat for me and keeps it.
   Group chats (owner 2026-12-03): a group's people must all be in one of my circles together when I start it or add
   someone (`ChatController.requireOneCircle`, 400 `not_one_circle`); the answer says nothing about anyone's circles.
   Shelf (`shelf.*`, owner 2026-12-01): my connections (current friends) see my items except those marked

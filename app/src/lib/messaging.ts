@@ -67,6 +67,8 @@ export type Conversation = {
   /** False once I've left or been removed. */
   active: boolean;
   updatedAtMs: number;
+  /** A group's owner: the only one who removes people or deletes it for everyone. */
+  ownerId?: string | null;
 };
 
 type ChatRow = components['schemas']['Chat'];
@@ -131,6 +133,7 @@ function fromChatRow(row: ChatRow, myId: string, previous?: Conversation): Conve
     hasOlder: previous?.hasOlder ?? false,
     active: true,
     updatedAtMs: Date.parse(row.updatedAt),
+    ownerId: row.ownerId ?? null,
   };
 }
 
@@ -176,7 +179,14 @@ export async function syncMessaging(account: StoredAccount, openChat?: string): 
   const rows = ok(await api.GET('/v1/chats', { params: { query: VOICE } }));
   const live = new Set(rows.map((r) => r.chatId));
   for (const r of rows) put(fromChatRow(r, account.userId, conversations[r.chatId]));
-  for (const c of Object.values(conversations)) if (!live.has(c.groupId) && c.active) put({ ...c, active: false });
+  // Gone from the server (left, removed, deleted, or its group deleted by its owner): out of the inbox. The chat on
+  // screen stays, as no longer mine, so it can say so.
+  for (const c of Object.values(conversations)) {
+    if (live.has(c.groupId)) continue;
+    if (c.groupId === openChat) {
+      if (c.active) put({ ...c, active: false });
+    } else forget(c.groupId);
+  }
   if (openChat && live.has(openChat)) {
     const conv = conversations[openChat];
     const last = conv.messages[conv.messages.length - 1]?.seq;
@@ -247,6 +257,45 @@ export async function sendMessage(account: StoredAccount, groupId: string, text:
   const current = conversations[groupId];
   if (current) put({ ...current, messages: mergeMessages(current.messages, [msg]), lastMessage: msg, readSeq: msg.seq, updatedAtMs: msg.createdAtMs });
   notify();
+}
+
+/** What I can do with a whole chat (pure; owner 2026-12-03). */
+export type ChatAction = 'delete' | 'clear' | 'leave' | 'deleteGroup';
+
+/**
+ * A 1:1 chat: delete it (for me only). A group: clear it (for me) or leave, and, for its owner, delete it for everyone.
+ * Nothing for a chat I'm no longer in.
+ */
+export function chatActions(c: Pick<Conversation, 'members' | 'ownerId' | 'active'>, myId: string): ChatAction[] {
+  if (!c.active) return [];
+  if (c.members.length <= 1) return ['delete'];
+  return c.ownerId === myId ? ['clear', 'leave', 'deleteGroup'] : ['clear', 'leave'];
+}
+
+/** Whether I own this group (and so may remove people from it). */
+export function ownsGroup(c: Pick<Conversation, 'members' | 'ownerId'>, myId: string): boolean {
+  return c.members.length > 1 && c.ownerId === myId;
+}
+
+/** Deletes a chat: a 1:1 chat for me only, a group I own for everyone. It leaves the inbox at once. */
+export async function deleteChat(groupId: string): Promise<void> {
+  ok(await api.DELETE('/v1/chats/{chatId}', { params: { path: { chatId: groupId } } }));
+  forget(groupId);
+  notify();
+}
+
+/** Clears a chat for me: its messages so far are gone for me; it stays in the inbox, read. */
+export async function clearChat(groupId: string): Promise<void> {
+  ok(await api.POST('/v1/chats/{chatId}/clear', { params: { path: { chatId: groupId } } }));
+  const conv = conversations[groupId];
+  if (conv) put({ ...conv, messages: [], lastMessage: undefined, unread: 0, loaded: true, hasOlder: false });
+  notify();
+}
+
+function forget(groupId: string) {
+  const rest = { ...conversations };
+  delete rest[groupId];
+  conversations = rest;
 }
 
 /** Deletes one of my messages for everyone in the chat. */

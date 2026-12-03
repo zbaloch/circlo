@@ -78,6 +78,27 @@ public class ChatController {
         }
     }
 
+    /** Messages up to this one are gone for me (I deleted or cleared the chat). */
+    private long clearedSeq(byte[] chat, byte[] me) {
+        List<Long> seq = jdbc.queryForList("SELECT cleared_seq FROM chat_members WHERE chat_id = ? AND user_id = ?", Long.class, chat, me);
+        return seq.isEmpty() ? 0 : seq.get(0);
+    }
+
+    /**
+     * A group's owner (owner 2026-12-03): who started it while they're in it, otherwise whoever has been in it longest.
+     * Only the owner removes people or deletes the group for everyone.
+     */
+    private UUID owner(byte[] chat) {
+        List<UUID> o = jdbc.query("""
+                SELECT m.user_id FROM chat_members m JOIN chats c ON c.id = m.chat_id WHERE m.chat_id = ?
+                ORDER BY (m.user_id = c.created_by) DESC, m.joined_at, m.user_id LIMIT 1""", (rs, i) -> Ids.uuid(rs.getBytes(1)), (Object) chat);
+        return o.isEmpty() ? null : o.get(0);
+    }
+
+    private static ApiException notOwner() {
+        return new ApiException(HttpStatus.FORBIDDEN, "not_owner");
+    }
+
     private List<UUID> members(byte[] chat) {
         return jdbc.query("SELECT user_id FROM chat_members WHERE chat_id = ? ORDER BY joined_at", (rs, i) -> Ids.uuid(rs.getBytes(1)),
                 (Object) chat);
@@ -142,9 +163,9 @@ public class ChatController {
         return text.substring(0, text.offsetByCodePoints(0, QUOTE_CHARS)).stripTrailing() + "…";
     }
 
-    /** `members`: everyone else in the chat. */
+    /** `members`: everyone else in the chat. `ownerId`: who may remove people from a group or delete it for everyone. */
     public record ChatView(UUID chatId, String name, List<People.Person> members, MessageView lastMessage, int unread, long readSeq,
-            Instant updatedAt) {}
+            Instant updatedAt, UUID ownerId) {}
 
     /**
      * What apps that don't ask for voice messages (`?voice=1`) get instead of one: they'd draw the audio as a photo, so
@@ -193,11 +214,13 @@ public class ChatController {
         Map<UUID, Quote> out = new HashMap<>();
         List<Object> args = new ArrayList<>(ids.stream().map(Ids::bytes).toList());
         args.add(viewer);
+        args.add(viewer);
         jdbc.query("""
                 SELECT m.id, m.sender_id, m.body,
                        (SELECT a.type FROM attachments a WHERE a.message_id = m.id ORDER BY a.position LIMIT 1)
-                FROM chat_messages m WHERE m.id IN (%s)""".formatted(String.join(",", Collections.nCopies(ids.size(), "?")))
-                + NOT_BLOCKED.replace("sender_id", "m.sender_id"), rs -> {
+                FROM chat_messages m WHERE m.id IN (%s)
+                AND m.seq > (SELECT cm.cleared_seq FROM chat_members cm WHERE cm.chat_id = m.chat_id AND cm.user_id = ?)"""
+                .formatted(String.join(",", Collections.nCopies(ids.size(), "?"))) + NOT_BLOCKED.replace("sender_id", "m.sender_id"), rs -> {
                     UUID id = Ids.uuid(rs.getBytes(1));
                     String mediaType = rs.getString(4);
                     boolean placeholder = !voice && "audio".equals(mediaType);
@@ -225,12 +248,14 @@ public class ChatController {
         }, chatIds.toArray());
         Map<UUID, List<UUID>> others = new HashMap<>();
         Map<UUID, Long> readSeq = new HashMap<>();
+        Map<UUID, Long> clearedSeq = new HashMap<>();
         UUID self = Ids.uuid(me);
-        jdbc.query("SELECT chat_id, user_id, read_seq FROM chat_members WHERE chat_id IN (" + marks + ") ORDER BY joined_at", rs -> {
+        jdbc.query("SELECT chat_id, user_id, read_seq, cleared_seq FROM chat_members WHERE chat_id IN (" + marks + ") ORDER BY joined_at", rs -> {
             UUID chat = Ids.uuid(rs.getBytes(1));
             UUID user = Ids.uuid(rs.getBytes(2));
             if (user.equals(self)) {
                 readSeq.put(chat, rs.getLong(3));
+                clearedSeq.put(chat, rs.getLong(4));
             } else {
                 others.computeIfAbsent(chat, k -> new ArrayList<>()).add(user);
             }
@@ -239,15 +264,17 @@ public class ChatController {
         List<ChatView> out = new ArrayList<>();
         for (byte[] chat : chatIds) {
             UUID id = Ids.uuid(chat);
-            long read = readSeq.getOrDefault(id, 0L);
-            List<MessageView> last = messages(me, voice, "WHERE chat_id = ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT 1", chat, me);
+            long cleared = clearedSeq.getOrDefault(id, 0L);
+            long read = Math.max(readSeq.getOrDefault(id, 0L), cleared);
+            List<MessageView> last = messages(me, voice, "WHERE chat_id = ? AND seq > ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT 1", chat,
+                    cleared, me);
             Integer unread = jdbc.queryForObject("SELECT COUNT(*) FROM chat_messages WHERE chat_id = ? AND seq > ? AND sender_id <> ?"
                             + NOT_ANSWERED_CALL + NOT_BLOCKED,
                     Integer.class, chat, read, me, me);
             List<People.Person> members = others.getOrDefault(id, List.of()).stream().filter(persons::containsKey).map(persons::get).toList();
             MessageView lastMessage = last.isEmpty() ? null : last.get(0);
             out.add(new ChatView(id, names.get(id), members, lastMessage, unread == null ? 0 : unread, read,
-                    lastMessage != null ? lastMessage.createdAt() : created.get(id)));
+                    lastMessage != null ? lastMessage.createdAt() : created.get(id), owner(chat)));
         }
         out.sort((a, b) -> b.updatedAt().compareTo(a.updatedAt()));
         return out;
@@ -259,7 +286,11 @@ public class ChatController {
     @GetMapping("/v1/chats")
     public List<ChatView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(value = "voice", required = false) String voice) {
         byte[] me = me(jwt);
-        return chats(me, wantsVoice(voice), jdbc.query("SELECT chat_id FROM chat_members WHERE user_id = ?", (rs, i) -> rs.getBytes(1), (Object) me));
+        // A 1:1 chat I deleted stays out of my inbox until someone writes in it again.
+        return chats(me, wantsVoice(voice), jdbc.query("""
+                SELECT cm.chat_id FROM chat_members cm WHERE cm.user_id = ? AND (cm.hidden = FALSE OR EXISTS (
+                    SELECT 1 FROM chat_messages m WHERE m.chat_id = cm.chat_id AND m.seq > cm.cleared_seq
+                    AND m.sender_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ?)))""", (rs, i) -> rs.getBytes(1), me, me));
     }
 
     @GetMapping("/v1/chats/{chatId}")
@@ -299,6 +330,8 @@ public class ChatController {
                     WHERE c.name IS NULL AND (SELECT COUNT(*) FROM chat_members m WHERE m.chat_id = c.id) = 2 LIMIT 1""",
                     (rs, i) -> rs.getBytes(1), me, Ids.bytes(others.get(0)));
             if (!existing.isEmpty()) {
+                // A 1:1 chat I deleted comes back to my inbox, still without what I deleted.
+                jdbc.update("UPDATE chat_members SET hidden = FALSE WHERE chat_id = ? AND user_id = ?", existing.get(0), me);
                 return chats(me, wantsVoice(voice), existing).get(0);
             }
         }
@@ -338,7 +371,7 @@ public class ChatController {
         return chats(me, wantsVoice(voice), List.of(chat)).get(0);
     }
 
-    /** Removes someone from a chat (any member may), or leaves it (my own id). An empty chat is deleted. */
+    /** Removes someone from a group (its owner only: 403 `not_owner`), or leaves it (my own id). An empty chat is deleted. */
     @DeleteMapping("/v1/chats/{chatId}/members/{userId}")
     @Transactional
     public Map<String, String> removeMember(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId,
@@ -346,6 +379,9 @@ public class ChatController {
         byte[] me = me(jwt);
         byte[] chat = Ids.bytes(chatId);
         requireMember(chat, me);
+        if (!userId.equals(Ids.uuid(me)) && !Ids.uuid(me).equals(owner(chat))) {
+            throw notOwner();
+        }
         if (jdbc.update("DELETE FROM chat_members WHERE chat_id = ? AND user_id = ?", chat, Ids.bytes(userId)) != 1) {
             throw ApiException.notFound();
         }
@@ -354,6 +390,50 @@ public class ChatController {
             jdbc.update("DELETE FROM chats WHERE id = ?", (Object) chat);
         }
         return Map.of("status", "removed");
+    }
+
+    /**
+     * Deletes a chat in one go (owner 2026-12-03). A 1:1 chat (two people or fewer) is deleted for me only: its messages
+     * are gone for me and it leaves my inbox until someone writes in it again; the other person keeps theirs. A group
+     * is deleted for everyone, with its messages and media, by its owner only (403 `not_owner`).
+     */
+    @DeleteMapping("/v1/chats/{chatId}")
+    @Transactional
+    public Map<String, String> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId) {
+        byte[] me = me(jwt);
+        byte[] chat = Ids.bytes(chatId);
+        requireMember(chat, me);
+        List<UUID> everyone = members(chat);
+        if (everyone.size() <= 2) {
+            clear(chat, me, true);
+            return Map.of("status", "deleted");
+        }
+        if (!Ids.uuid(me).equals(owner(chat))) {
+            throw notOwner();
+        }
+        MediaSweeper.release(jdbc, "message_id IN (SELECT id FROM chat_messages WHERE chat_id = ?)", (Object) chat);
+        jdbc.update("DELETE FROM chats WHERE id = ?", (Object) chat);
+        notifier.changed(everyone);
+        return Map.of("status", "deleted");
+    }
+
+    /** Clears a chat for me only: its messages so far are gone for me; I stay in it and see what's sent next. */
+    @PostMapping("/v1/chats/{chatId}/clear")
+    @Transactional
+    public Map<String, String> clear(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId) {
+        byte[] me = me(jwt);
+        byte[] chat = Ids.bytes(chatId);
+        requireMember(chat, me);
+        clear(chat, me, false);
+        return Map.of("status", "cleared");
+    }
+
+    /** Everything so far is gone for me, and read; `hide` takes it out of my inbox until there's something new. */
+    private void clear(byte[] chat, byte[] me, boolean hide) {
+        Long last = jdbc.queryForObject("SELECT COALESCE(MAX(seq), 0) FROM chat_messages WHERE chat_id = ?", Long.class, (Object) chat);
+        jdbc.update("UPDATE chat_members SET cleared_seq = ?, read_seq = GREATEST(read_seq, ?), hidden = ? WHERE chat_id = ? AND user_id = ?",
+                last, last, hide, chat, me);
+        notifier.changed(me);
     }
 
     // ---------- messages ----------
@@ -366,13 +446,15 @@ public class ChatController {
         byte[] me = me(jwt);
         byte[] chat = Ids.bytes(chatId);
         requireMember(chat, me);
+        long cleared = clearedSeq(chat, me);
         int n = Math.max(1, Math.min(limit, 200));
         if (after != null) {
-            return messages(me, wantsVoice(voice), "WHERE chat_id = ? AND seq > ?" + NOT_BLOCKED + " ORDER BY seq LIMIT ?", chat, after, me, n);
+            return messages(me, wantsVoice(voice), "WHERE chat_id = ? AND seq > ?" + NOT_BLOCKED + " ORDER BY seq LIMIT ?", chat,
+                    Math.max(after, cleared), me, n);
         }
         List<MessageView> page = new ArrayList<>(messages(me, wantsVoice(voice),
-                "WHERE chat_id = ? AND seq < ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT ?",
-                chat, before == null ? Long.MAX_VALUE : before, me, n));
+                "WHERE chat_id = ? AND seq < ? AND seq > ?" + NOT_BLOCKED + " ORDER BY seq DESC LIMIT ?",
+                chat, before == null ? Long.MAX_VALUE : before, cleared, me, n));
         Collections.reverse(page);
         return page;
     }

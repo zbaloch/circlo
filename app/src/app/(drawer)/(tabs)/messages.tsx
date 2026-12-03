@@ -4,7 +4,9 @@ import { CHAT_ENABLED } from '@/lib/features';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 
+import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { Avatar } from '@/components/avatar';
+import { chatMenu } from '@/components/chat-menu';
 import { EmptyState } from '@/components/empty-state';
 import { LoadFailed } from '@/components/load-failed';
 import { RowsSkeleton } from '@/components/ui/skeleton';
@@ -36,6 +38,8 @@ export function MessagesScreen() {
   const [pulling, setPulling] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string>();
+  // A long press on a chat: delete it, or clear or leave a group (owner 2026-12-03).
+  const [sheet, setSheet] = useState<SheetAction[] | null>(null);
 
   const sync = useCallback(async () => {
     if (!account) return;
@@ -91,7 +95,12 @@ export function MessagesScreen() {
           return (
             <Pressable
               accessibilityRole="button"
+              accessibilityHint="Long press to delete or clear it"
               onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.groupId } })}
+              onLongPress={() => {
+                const actions = chatMenu({ conv: item, account, title: title(item) });
+                if (actions.length) setSheet(actions);
+              }}
               className="flex-row items-center gap-3 border-b border-border px-4 py-3 active:bg-surface-raised dark:border-border-dark dark:active:bg-surface-raised-dark">
               <Avatar id={item.members.length === 1 ? item.members[0] : item.groupId} name={title(item)} uri={item.members.length === 1 ? item.people[item.members[0]]?.avatarUrl : undefined} />
               <View className="flex-1 gap-0.5">
@@ -115,6 +124,7 @@ export function MessagesScreen() {
         }}
       />
       <Fab accessibilityLabel="New message" icon="mail-add-outline" onPress={() => router.push('/new-message')} />
+      <ActionSheet actions={sheet} onClose={() => setSheet(null)} />
     </Screen>
   );
 }

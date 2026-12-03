@@ -3041,6 +3041,59 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        /**
+         * Delete a chat in one go
+         * @description A 1:1 chat (two people or fewer) is deleted for me only: its messages are gone for me and it leaves my inbox until someone writes in it again (starting a chat with them brings it back, empty); they keep theirs. A group is deleted for everyone, with its messages and media, by its owner only (403 `not_owner`).
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    chatId: components["parameters"]["ChatId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Status"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chats/{chatId}/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear a chat for me only
+         * @description Its messages so far are gone for me (and read); I stay in it, in my inbox, and see what's sent next.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    chatId: components["parameters"]["ChatId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Status"];
+                404: components["responses"]["Error"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3108,7 +3161,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove someone from a chat, or leave it (my own id) */
+        /** Remove someone from a chat (its owner only, else 403 `not_owner`), or leave it (my own id) */
         delete: {
             parameters: {
                 query?: never;
@@ -3122,6 +3175,7 @@ export interface paths {
             requestBody?: never;
             responses: {
                 200: components["responses"]["Status"];
+                403: components["responses"]["Error"];
                 404: components["responses"]["Error"];
             };
         };
@@ -5825,6 +5879,11 @@ export interface components {
             readSeq: number;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: uuid
+             * @description A group's owner: who started it while they're in it, otherwise whoever has been in it longest. Only they remove people or delete the group for everyone.
+             */
+            ownerId?: string | null;
         };
     };
     responses: {
