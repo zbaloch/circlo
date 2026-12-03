@@ -51,6 +51,23 @@ public class PostAccess {
                 + "WHERE pc.post_id = p.id))";
     }
 
+    /**
+     * True when the viewer `me.v` may see that `liker` liked post `p` (security audit 2026-12-03): likes stay in their
+     * circle like replies, so who liked a post (or how many) never tells one circle who else it went to; the liker must
+     * still be the author or the author's friend, and nobody either of us blocked is counted. Needs `p` and
+     * {@link #ME} in the query, with the viewer bound first.
+     */
+    public static String likerVisible(String liker) {
+        return "(" + liker + " = me.v OR (" + writerVisibleTo("me.v", liker) + " AND (" + liker + " = p.author_id OR EXISTS ("
+                + "SELECT 1 FROM friendships f WHERE f.status = 'accepted' AND ((f.user_a = p.author_id AND f.user_b = " + liker + ") "
+                + "OR (f.user_b = p.author_id AND f.user_a = " + liker + "))))"
+                + " AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = me.v AND ub.blocked_id = " + liker + ") "
+                + "OR (ub.blocker_id = " + liker + " AND ub.blocked_id = me.v))))";
+    }
+
+    /** The viewer as a one-row table `me` (column `v`), for {@link #likerVisible}: bind the viewer's id first. */
+    public static final String ME = " CROSS JOIN (SELECT ? AS v) me ";
+
     /** {@link #replyVisibleTo} for a bound viewer; bind with {@link #replyVisibleArgs}. */
     public static final String REPLY_VISIBLE = replyVisibleTo("?");
 

@@ -407,7 +407,14 @@ class ReadingIT extends IntegrationTest {
             ex.getResponseBody().write(png);
             ex.close();
         });
-        serve("/content/page.html", "<html><body>not an image</body></html>", "text/html");
+        site.createContext("/content/page.html", ex -> {
+            hits.computeIfAbsent("/content/page.html", k -> new AtomicInteger()).incrementAndGet();
+            byte[] html = "<html><body>not an image</body></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "text/html");
+            ex.sendResponseHeaders(200, html.length);
+            ex.getResponseBody().write(html);
+            ex.close();
+        });
         String essay = "<p>I left <b>Germany</b> at 20 and never quite stopped leaving. " + "A year of travelling. ".repeat(20)
                 + "See <a href=\"/content/352?utm_source=rss\">a person of place</a>.</p>"
                 + "<p><img src=\"/content/photo.png\" alt=\"Photo\" width=\"800\" height=\"600\"></p>"
@@ -458,9 +465,23 @@ class ReadingIT extends IntegrationTest {
         String notImage = (String) content.get(2).get("src");
         assertThat(call("GET", notImage.replace("/v1", "/v1"), null, null).getStatusCode().value()).isEqualTo(404);
         assertThat(call("GET", src.replaceAll("s=[^&]+", "s=AAAAAAAAAAAAAAAAAAAAAA"), null, null).getStatusCode().value()).isEqualTo(404);
+        // Security audit 2026-12-03: a link that failed isn't fetched again for a while (no one can make Circlo download
+        // the same non-image over and over).
+        int notImageHits = hits.get("/content/page.html").get();
+        assertThat(call("GET", notImage, null, null).getStatusCode().value()).isEqualTo(404);
+        assertThat(hits.get("/content/page.html").get()).isEqualTo(notImageHits);
 
         // Only people who follow the source can open the article.
         assertThat(b.call("GET", "/v1/reading/articles/" + id, null).getStatusCode().value()).isEqualTo(404);
+
+        // Signed-out, so it's limited per address (security audit 2026-12-03): plenty for reading, not for a flood.
+        int status = 200;
+        java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
+        for (int i = 0; i < 300 && status == 200; i++) {
+            status = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:" + port + src)).build(),
+                    java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
+        }
+        assertThat(status).isEqualTo(429);
     }
 
     private void image(String path, String type, byte[] bytes) {

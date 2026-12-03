@@ -110,13 +110,20 @@ class AuthFlowIT extends IntegrationTest {
         assertThat(unknown.getStatusCode().value()).isEqualTo(401);
         assertThat(unknown.getBody()).containsOnlyKeys("error", "attemptsLeft").containsEntry("attemptsLeft", 2);
 
-        a.login("lock_me@example.test", "wrong password two"); // the same account by email counts too
+        a.login("lock_me", "wrong password two");
         var third = a.login("lock_me", "wrong password three");
         assertThat(third.getBody()).containsEntry("attemptsLeft", 0).containsKey("lockSeconds");
         var locked = a.login("lock_me", TestUser.PASSWORD);
         assertThat(locked.getStatusCode().value()).isEqualTo(429);
         assertThat(locked.getBody()).containsEntry("error", "locked");
         assertThat(locked.getHeaders().getFirst("Retry-After")).isNotNull();
+        // Security audit 2026-12-03: signing in by email counts on its own, so locking a username says nothing about
+        // which email it has, and someone who only knows my username can't lock me out of signing in by email. Nor
+        // does it stop me changing my password where I'm already signed in.
+        assertThat(a.login("lock_me@example.test", "wrong password one").getBody()).containsEntry("attemptsLeft", 2);
+        assertThat(a.status("POST", "/v1/auth/password/change", Map.of("currentPassword", "wrong", "newPassword", "another long password")))
+                .isEqualTo(403);
+        assertThat(a.login("lock_me", TestUser.PASSWORD).getStatusCode().value()).isEqualTo(429);
 
         // Resetting the password by email lifts the lock.
         assertThat(call("POST", "/v1/auth/password/forgot", Map.of("email", a.email), null).getStatusCode().value()).isEqualTo(202);
@@ -224,12 +231,17 @@ class AuthFlowIT extends IntegrationTest {
         assertThat(devices).hasSize(2);
         assertThat(devices).filteredOn(d -> Boolean.TRUE.equals(d.get("current"))).extracting(d -> d.get("deviceId"))
                 .containsExactly(a.deviceId.toString());
+        String secondAccess = (String) second.get("accessToken");
+        assertThat(call("GET", "/v1/me", null, secondAccess).getStatusCode().value()).isEqualTo(200);
         assertThat(a.status("DELETE", "/v1/devices/" + second.get("deviceId"), null)).isEqualTo(200);
         assertThat(call("POST", "/v1/auth/refresh", Map.of("refreshToken", second.get("refreshToken")), null).getStatusCode().value()).isEqualTo(401);
+        // Security audit 2026-12-03: a signed-out device's access token stops working at once, not when it expires.
+        assertThat(call("GET", "/v1/me", null, secondAccess).getStatusCode().value()).isEqualTo(401);
         assertThat(a.get("/v1/devices")).hasSize(1);
 
         assertThat(a.status("POST", "/v1/auth/logout", null)).isEqualTo(200);
         assertThat(call("POST", "/v1/auth/refresh", Map.of("refreshToken", a.refreshToken), null).getStatusCode().value()).isEqualTo(401);
+        assertThat(a.call("GET", "/v1/me", null).getStatusCode().value()).isEqualTo(401);
     }
 
     @Test

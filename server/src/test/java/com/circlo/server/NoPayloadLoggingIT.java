@@ -41,4 +41,17 @@ class NoPayloadLoggingIT extends IntegrationTest {
                 .doesNotContain("0:0:0:0:0:0:0:1")
                 .doesNotContain("jdbc:");
     }
+
+    /** Security audit 2026-12-03: an unexpected failure (here a refused email address) logs no address or message. */
+    @Test
+    void anUnexpectedFailureLogsOnlyWhatKindItWas(CapturedOutput output) {
+        var r = call("POST", "/v1/auth/signup", Map.of("username", "logcheck_bounce", "email", "bounce-logcheck@example.test",
+                "password", "a distinctive passphrase"), null);
+        assertThat(r.getStatusCode().value()).isEqualTo(500);
+        assertThat(r.getBody()).isEqualTo(Map.of("error", "server_error"));
+        assertThat(output.getAll()).contains("MailSendException").doesNotContain("bounce-logcheck").doesNotContain("Invalid recipient")
+                .doesNotContainIgnoringCase("logcheck_bounce");
+        // Spring's own errors keep their status.
+        assertThat(user("logcheck_method").status("DELETE", "/v1/me/notifications", null)).isEqualTo(405);
+    }
 }

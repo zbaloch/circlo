@@ -84,7 +84,9 @@ public class ShelfCatalogs {
     private final Cache<String, Found> answered = Caffeine.newBuilder().maximumSize(100_000).expireAfterWrite(Duration.ofDays(1)).build();
     // Facts by catalogue entry, kept a day and shared by everyone like searches (empty when the catalogue doesn't say).
     private final Cache<String, Optional<?>> facts = Caffeine.newBuilder().maximumSize(50_000).expireAfterWrite(Duration.ofDays(1)).build();
-    private final Object musicBrainzTurn = new Object();
+    /** One MusicBrainz request at a time; waiting for a turn gives up after {@link #TURN_WAIT_MS} (security audit 2026-12-03). */
+    private final java.util.concurrent.locks.ReentrantLock musicBrainzTurn = new java.util.concurrent.locks.ReentrantLock(true);
+    static final long TURN_WAIT_MS = 3000;
     private long musicBrainzLast;
     private volatile String twitchToken;
     private volatile Instant twitchExpires = Instant.EPOCH;
@@ -643,11 +645,15 @@ public class ShelfCatalogs {
 
     private JsonNode send(HttpRequest request) throws Unavailable {
         try {
-            HttpResponse<byte[]> res = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            if (res.statusCode() != 200 || res.body().length > 4 * 1024 * 1024) {
-                throw new Unavailable();
+            HttpResponse<java.io.InputStream> res = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (java.io.InputStream in = res.body()) {
+                // Read at most 4 MB (security audit 2026-12-03: not the whole answer first).
+                byte[] body = res.statusCode() == 200 ? in.readNBytes(4 * 1024 * 1024 + 1) : new byte[0];
+                if (res.statusCode() != 200 || body.length > 4 * 1024 * 1024) {
+                    throw new Unavailable();
+                }
+                return JSON.readTree(body);
             }
-            return JSON.readTree(res.body());
         } catch (IOException | JacksonException | IllegalArgumentException e) {
             throw new Unavailable();
         } catch (InterruptedException e) {
@@ -656,23 +662,32 @@ public class ShelfCatalogs {
         }
     }
 
-    /** MusicBrainz asks for at most one request a second from each application. */
+    /**
+     * MusicBrainz asks for at most one request a second from each application. A search that can't get a turn within
+     * a few seconds answers "not searchable now" instead of queueing, so a burst of searches can't hold every request
+     * thread (security audit 2026-12-03).
+     */
     private JsonNode musicBrainzGet(String url) throws Unavailable {
-        synchronized (musicBrainzTurn) {
+        try {
+            if (!musicBrainzTurn.tryLock(TURN_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                throw new Unavailable();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Unavailable();
+        }
+        try {
             long wait = musicBrainzLast + 1100 - System.currentTimeMillis();
             if (wait > 0) {
-                try {
-                    Thread.sleep(wait);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new Unavailable();
-                }
+                Thread.sleep(wait);
             }
-            try {
-                return get(url, null);
-            } finally {
-                musicBrainzLast = System.currentTimeMillis();
-            }
+            return get(url, null);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Unavailable();
+        } finally {
+            musicBrainzLast = System.currentTimeMillis();
+            musicBrainzTurn.unlock();
         }
     }
 

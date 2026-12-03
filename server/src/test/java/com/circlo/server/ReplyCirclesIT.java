@@ -24,6 +24,41 @@ class ReplyCirclesIT extends IntegrationTest {
         return (Integer) u.call("GET", "/v1/posts/" + post, null).getBody().get("replyCount");
     }
 
+    /** Security audit 2026-12-03: who liked a post, and how many, must not tell one circle who else the post went to. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void likesStayInTheirCircleToo() {
+        TestUser me = user("lc_author");
+        TestUser maira = user("lc_family");
+        TestUser imran = user("lc_friend");
+        TestUser both = user("lc_both");
+        me.befriend(maira, List.of(FAMILY), List.of());
+        me.befriend(imran, List.of(CLOSE_FRIENDS), List.of());
+        me.befriend(both, List.of(FAMILY, CLOSE_FRIENDS), List.of());
+        String post = me.post("family and close friends", "circles", List.of(FAMILY, CLOSE_FRIENDS));
+        String reply = (String) me.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "from the author")).getBody().get("replyId");
+        for (TestUser u : List.of(maira, imran, both)) {
+            assertThat(u.status("PUT", "/v1/posts/" + post + "/like", null)).isEqualTo(200);
+            assertThat(u.status("PUT", "/v1/posts/" + post + "/replies/" + reply + "/like", null)).isEqualTo(200);
+        }
+        java.util.function.Function<TestUser, List<Object>> likers = u -> u.get("/v1/posts/" + post + "/likes").stream()
+                .map(p -> p.get("userId")).toList();
+        java.util.function.Function<TestUser, Object> replyLikes = u -> u.get("/v1/posts/" + post + "/replies").get(0).get("likeCount");
+
+        assertThat(likers.apply(me)).containsExactly(maira.userId.toString(), imran.userId.toString(), both.userId.toString());
+        assertThat(likers.apply(imran)).containsExactly(imran.userId.toString(), both.userId.toString());
+        assertThat(likers.apply(maira)).containsExactly(maira.userId.toString(), both.userId.toString());
+        assertThat(me.call("GET", "/v1/posts/" + post, null).getBody()).containsEntry("likeCount", 3);
+        assertThat(imran.call("GET", "/v1/posts/" + post, null).getBody()).containsEntry("likeCount", 2);
+        assertThat(imran.get("/v1/feed").get(0)).containsEntry("likeCount", 2);
+        assertThat(replyLikes.apply(me)).isEqualTo(3);
+        assertThat(replyLikes.apply(imran)).isEqualTo(2);
+
+        // Someone I blocked isn't listed for me.
+        assertThat(imran.status("POST", "/v1/blocks/" + both.userId, null)).isEqualTo(200);
+        assertThat(likers.apply(imran)).containsExactly(imran.userId.toString());
+    }
+
     @Test
     void eachCircleSeesOnlyItsOwnReplies() {
         TestUser me = user("rc_author");

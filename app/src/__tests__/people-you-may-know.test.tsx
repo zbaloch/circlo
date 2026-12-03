@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { PeopleYouMayKnow, PeopleYouMayKnowList } from '@/components/people-you-may-know';
-import { dismissedMayKnow, dismissMayKnow, showMayKnow, type MayKnowGroup } from '@/lib/circle-mates';
+import { dismissedMayKnow, dismissMayKnow, forgetMayKnow, showMayKnow, type MayKnowGroup } from '@/lib/circle-mates';
 
 jest.setTimeout(20_000);
 
@@ -15,6 +15,7 @@ const mockStore = new Map<string, string>();
 jest.mock('@/lib/storage', () => ({
   getItem: async (k: string) => mockStore.get(k) ?? null,
   setItem: async (k: string, v: string) => void mockStore.set(k, v),
+  deleteItem: async (k: string) => void mockStore.delete(k),
 }));
 const person = (userId: string, name: string) => ({ userId, name, username: name.toLowerCase(), avatarUrl: null });
 let mockGroups: MayKnowGroup[] = [];
@@ -52,6 +53,15 @@ describe('People you may know on Home', () => {
     await fireEvent.press(await screen.findByLabelText('Close People you may know'));
     await waitFor(() => expect(screen.queryByText('People you may know')).toBeNull());
     expect(JSON.parse(mockStore.get('circlo.may-know-dismissed.me')!)).toEqual(['c', 'i', 'u']);
+  });
+
+  it('forgets who was closed when that account signs out of this device', async () => {
+    await dismissMayKnow('me', mockGroups, new Set());
+    await dismissMayKnow('other', mockGroups, new Set());
+    await forgetMayKnow('me');
+    expect(mockStore.has('circlo.may-know-dismissed.me')).toBe(false);
+    expect(await dismissedMayKnow('me')).toEqual(new Set());
+    expect(mockStore.has('circlo.may-know-dismissed.other')).toBe(true);
   });
 
   it('stays closed for the same people and comes back when someone new is listed', async () => {

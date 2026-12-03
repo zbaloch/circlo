@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 
-import { api, ApiError, ok, setAccessToken, setRefresher } from '@/api/client';
+import { api, ApiError, ok, setAccessToken, setRefresher, withRefreshLock } from '@/api/client';
 
 import { forgetActivity } from './activity';
+import { forgetMayKnow } from './circle-mates';
 import { resetAddressBookCache } from './addressbook';
 import { stopLocally as stopBackgroundChecks } from './background-check';
 import { clearFeed } from './feed-store';
@@ -57,6 +58,7 @@ async function wipeDevice() {
     await forgetConnections(current.userId).catch(() => {});
     await forgetSignIns(current.userId);
     await forgetActivity(current.userId);
+    await forgetMayKnow(current.userId);
   }
   try {
     clearMediaCache();
@@ -65,12 +67,18 @@ async function wipeDevice() {
   }
 }
 
-/** Rotates the stored refresh token for a fresh in-memory access token. */
-async function refresh(account: StoredAccount) {
-  const tokens = ok(await api.POST('/v1/auth/refresh', { body: { refreshToken: account.refreshToken } }));
-  setAccessToken(tokens.accessToken);
-  await updateRefreshToken(tokens.refreshToken);
-  return { ...account, refreshToken: tokens.refreshToken };
+/**
+ * Rotates the stored refresh token for a fresh in-memory access token. In the web app another tab may have rotated it
+ * while this one waited for the lock, so the token is read again inside it.
+ */
+function refresh(account: StoredAccount) {
+  return withRefreshLock(async () => {
+    const current = (await loadAccount()) ?? account;
+    const tokens = ok(await api.POST('/v1/auth/refresh', { body: { refreshToken: current.refreshToken } }));
+    setAccessToken(tokens.accessToken);
+    await updateRefreshToken(tokens.refreshToken);
+    return { ...current, refreshToken: tokens.refreshToken };
+  });
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -113,6 +121,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setRefresher(null);
       return;
     }
+    // Runs inside the refresh lock (api/client), so the stored token read here is the latest across the web app's tabs.
     setRefresher(async () => {
       const account = await loadAccount();
       if (!account) return null;

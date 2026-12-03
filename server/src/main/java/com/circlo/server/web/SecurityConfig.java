@@ -108,14 +108,29 @@ public class SecurityConfig {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(ServerSecrets secrets) {
+    JwtDecoder jwtDecoder(ServerSecrets secrets, org.springframework.jdbc.core.JdbcTemplate jdbc) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key(secrets)).macAlgorithm(MacAlgorithm.HS256).build();
+        var invalid = new org.springframework.security.oauth2.core.OAuth2Error("invalid_token");
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(ISSUER),
                 jwt -> jwt.getAudience() != null && jwt.getAudience().contains(AUDIENCE) && jwt.hasClaim("did")
                         ? OAuth2TokenValidatorResult.success()
-                        : OAuth2TokenValidatorResult.failure(new org.springframework.security.oauth2.core.OAuth2Error("invalid_token"))));
+                        : OAuth2TokenValidatorResult.failure(invalid),
+                // Security audit 2026-12-03: a signed-out device (logout, Devices, a password change or reset) or a
+                // deleted account stops at once instead of when its access token runs out. One primary-key lookup.
+                jwt -> deviceActive(jdbc, jwt) ? OAuth2TokenValidatorResult.success() : OAuth2TokenValidatorResult.failure(invalid)));
         return decoder;
+    }
+
+    private static boolean deviceActive(org.springframework.jdbc.core.JdbcTemplate jdbc, org.springframework.security.oauth2.jwt.Jwt jwt) {
+        try {
+            byte[] device = Ids.bytes(java.util.UUID.fromString(jwt.getClaimAsString("did")));
+            byte[] user = Ids.bytes(java.util.UUID.fromString(jwt.getSubject()));
+            return !jdbc.queryForList("SELECT 1 FROM devices d JOIN users u ON u.id = d.user_id WHERE d.id = ? AND d.user_id = ? "
+                    + "AND d.revoked_at IS NULL AND u.status = 'active'", device, user).isEmpty();
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return false;
+        }
     }
 
     private static SecretKeySpec key(ServerSecrets secrets) {

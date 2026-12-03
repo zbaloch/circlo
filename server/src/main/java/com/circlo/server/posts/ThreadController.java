@@ -100,13 +100,15 @@ public class ThreadController {
         String marks = String.join(",", Collections.nCopies(rows.size(), "?"));
         Object[] ids = rows.stream().map(r -> Ids.bytes(r.id())).toArray();
         Map<UUID, Integer> likes = new HashMap<>();
-        jdbc.query("SELECT reply_id, COUNT(*) FROM reply_likes WHERE reply_id IN (" + marks + ") GROUP BY reply_id",
-                rs -> {
-                    likes.put(Ids.uuid(rs.getBytes(1)), rs.getInt(2));
-                }, ids);
         Object[] mineArgs = new Object[ids.length + 1];
         mineArgs[0] = viewer;
         System.arraycopy(ids, 0, mineArgs, 1, ids.length);
+        // Only the likes this viewer may see (likes stay in their circle too).
+        jdbc.query("SELECT rl.reply_id, COUNT(*) FROM reply_likes rl JOIN post_replies r ON r.id = rl.reply_id JOIN posts p ON p.id = r.post_id"
+                + PostAccess.ME + "WHERE rl.reply_id IN (" + marks + ") AND " + PostAccess.likerVisible("rl.liker_id") + " GROUP BY rl.reply_id",
+                rs -> {
+                    likes.put(Ids.uuid(rs.getBytes(1)), rs.getInt(2));
+                }, mineArgs);
         Set<UUID> liked = new HashSet<>(jdbc.query("SELECT reply_id FROM reply_likes WHERE liker_id = ? AND reply_id IN (" + marks + ")",
                 (rs, i) -> Ids.uuid(rs.getBytes(1)), mineArgs));
         // The replies these answer, as far as I may see them, and who wrote them.
@@ -294,8 +296,9 @@ public class ThreadController {
     public List<People.Person> likes(@AuthenticationPrincipal Jwt jwt, @PathVariable("postId") UUID postId) {
         byte[] me = me(jwt);
         visibleAuthor(me, postId);
-        List<UUID> ids = jdbc.query("SELECT liker_id FROM post_likes WHERE post_id = ? ORDER BY created_at",
-                (rs, i) -> Ids.uuid(rs.getBytes(1)), (Object) Ids.bytes(postId));
+        List<UUID> ids = jdbc.query("SELECT l.liker_id FROM post_likes l JOIN posts p ON p.id = l.post_id" + PostAccess.ME
+                + "WHERE l.post_id = ? AND " + PostAccess.likerVisible("l.liker_id") + " ORDER BY l.created_at",
+                (rs, i) -> Ids.uuid(rs.getBytes(1)), me, Ids.bytes(postId));
         Map<UUID, People.Person> persons = people.persons(ids);
         return ids.stream().filter(persons::containsKey).map(persons::get).toList();
     }

@@ -339,11 +339,15 @@ class GroupCallsIT extends IntegrationTest {
         assertThat(ola.status("POST", "/v1/calls/" + id + "/signals", Map.of("type", "offer", "data", "x", "to", lea.userId.toString())))
                 .isEqualTo(404);
 
-        // Max joins; then Lea takes him out of the chat: his next heartbeat finds him out of the call too.
+        // Max joins; then Lea takes him out of the chat: at once he can't signal or hear signals (security audit
+        // 2026-12-03), and he's out of the call.
         assertThat(startOrJoin(max, chat, false).getStatusCode().value()).isEqualTo(201);
         assertThat(people(current(lea))).containsExactly(max.userId.toString());
         assertThat(lea.status("DELETE", "/v1/chats/" + chat + "/members/" + max.userId, null)).isEqualTo(200);
-        assertThat(max.status("POST", "/v1/calls/" + id + "/alive", null)).isEqualTo(404);
+        assertThat(max.status("POST", "/v1/calls/" + id + "/signals", Map.of("type", "offer", "data", "x", "to", lea.userId.toString())))
+                .isEqualTo(404);
         assertThat(current(max)).isNull();
+        assertThat(max.status("GET", "/v1/calls/" + id + "/signals?after=0", null)).isEqualTo(404);
+        assertThat(max.status("POST", "/v1/calls/" + id + "/alive", null)).isEqualTo(404);
     }
 }

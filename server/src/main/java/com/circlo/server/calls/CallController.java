@@ -229,6 +229,7 @@ public class CallController {
     public Map<String, String> signal(@AuthenticationPrincipal Jwt jwt, @PathVariable("id") UUID id, @RequestBody NewSignal r) {
         UUID me = me(jwt);
         if (groups.has(id)) {
+            stillInChat(id, me);
             if (r.to() != null && people.blockedEitherWay(Ids.bytes(me), Ids.bytes(r.to()))) {
                 throw ApiException.notFound();
             }
@@ -243,7 +244,23 @@ public class CallController {
     public SignalsView signals(@AuthenticationPrincipal Jwt jwt, @PathVariable("id") UUID id,
             @RequestParam(value = "after", defaultValue = "0") long after) {
         UUID me = me(jwt);
-        return new SignalsView(groups.has(id) ? groups.signals(id, me, after) : calls.signals(id, me, after));
+        if (groups.has(id)) {
+            stillInChat(id, me);
+            return new SignalsView(groups.signals(id, me, after));
+        }
+        return new SignalsView(calls.signals(id, me, after));
+    }
+
+    /**
+     * Someone taken out of a group chat is out of its call at once (404), for signals as well as `alive` (security audit
+     * 2026-12-03: signals used to go on until the next `alive`).
+     */
+    private void stillInChat(UUID id, UUID me) {
+        LiveCalls.Snapshot g = groups.current(me);
+        if (g != null && g.callId().equals(id) && !member(g.chatId(), me)) {
+            groups.removed(id, me);
+            throw ApiException.notFound();
+        }
     }
 
     /** My app is still in the call. In a group call, someone taken out of the chat is out of its call too (404). */
@@ -251,11 +268,7 @@ public class CallController {
     public Map<String, String> alive(@AuthenticationPrincipal Jwt jwt, @PathVariable("id") UUID id) {
         UUID me = me(jwt);
         if (groups.has(id)) {
-            LiveCalls.Snapshot g = groups.current(me);
-            if (g != null && g.callId().equals(id) && !member(g.chatId(), me)) {
-                groups.removed(id, me);
-                throw ApiException.notFound();
-            }
+            stillInChat(id, me);
             groups.alive(id, me);
         } else {
             calls.alive(id, me);

@@ -67,6 +67,13 @@
   group message), never what anyone wrote, no counts, photos or emails; a tap opens the screen from random ids.
   Every push (messages, replies, friends, calls ringing or missed, Rolodex reminders) names people by their first
   name only, through `notify.PushNames.first` (owner 2026-12-03: better for privacy from Apple and Google).
+- Security audit 2026-12-03 (keep these): someone added to a group sees its messages from then on only
+  (`chat_members.cleared_seq` set on add); likers and like counts follow the reply rule (`PostAccess.likerVisible`:
+  same circle as the viewer, still the author's friend, no blocks either way); a group call's signals need chat
+  membership; the login lock is kept apart for username, email and signed-in checks (`AuthService.throttleKey`); every
+  request's device and account must still be active (`SecurityConfig.deviceActive`); unexpected errors log only the
+  exception's class (`ApiExceptionHandler.unexpected`); article images are rate-limited per address, refused before
+  the body unless an image, and failures cached; MusicBrainz waits at most 3 s for a turn; 5 GB of uploads a day each.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.

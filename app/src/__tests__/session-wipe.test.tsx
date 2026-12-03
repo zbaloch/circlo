@@ -16,6 +16,7 @@ jest.mock('@/lib/background-check', () => ({ stopLocally: async () => void mockC
 jest.mock('@/lib/activity', () => ({ forgetActivity: async (id: string) => void mockCalls.push(`activity:${id}`) }));
 jest.mock('@/lib/security-events', () => ({ forgetSignIns: async (id: string) => void mockCalls.push(`signIns:${id}`) }));
 jest.mock('@/lib/outbox', () => ({ clearOutbox: () => mockCalls.push('outbox') }));
+jest.mock('@/lib/circle-mates', () => ({ forgetMayKnow: async (id: string) => void mockCalls.push(`mayKnow:${id}`) }));
 jest.mock('@/lib/use-connections', () => ({ forgetConnections: async (id: string) => void mockCalls.push(`connections:${id}`) }));
 jest.mock('@/api/client', () => {
   class ApiError extends Error {
@@ -33,6 +34,7 @@ jest.mock('@/api/client', () => {
     },
     setAccessToken: (t: string | null) => t === null && mockCalls.push('accessToken'),
     setRefresher: () => {},
+    withRefreshLock: (fn: () => Promise<unknown>) => fn(),
   };
 });
 
@@ -47,7 +49,7 @@ function Status() {
   return <Text>{useSession().status}</Text>;
 }
 
-const EVERYTHING = ['account', 'accessToken', 'addressBook', 'outbox', 'feed', 'backgroundChecks', 'connections:u1', 'signIns:u1', 'activity:u1', 'messaging', 'media'];
+const EVERYTHING = ['account', 'accessToken', 'addressBook', 'outbox', 'feed', 'backgroundChecks', 'connections:u1', 'signIns:u1', 'activity:u1', 'mayKnow:u1', 'messaging', 'media'];
 
 describe('session ended by the server', () => {
   beforeEach(() => {

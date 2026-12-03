@@ -1,4 +1,5 @@
 import createClient, { type Middleware } from 'openapi-fetch';
+import { Platform } from 'react-native';
 
 import { THINGS_ENABLED } from '@/lib/features';
 
@@ -23,15 +24,29 @@ let refreshing: Promise<string | null> | null = null;
 
 /**
  * The session's way to get a new access token (rotating the refresh token). Called when the server says the access
- * token expired; one refresh at a time, because a refresh token used twice revokes the session.
+ * token expired; one refresh at a time (and one across the web app's tabs, see withRefreshLock), because a refresh
+ * token used twice revokes the session. The refresher reads the stored refresh token itself, inside the lock.
  */
 export function setRefresher(fn: Refresher | null) {
   refresher = fn;
 }
 
+type WebLocks = { request<T>(name: string, callback: () => Promise<T>): Promise<T> };
+
+/**
+ * Runs a refresh-token rotation on its own across the web app's tabs. They share one stored refresh token, so without
+ * this two tabs could spend the same token at once; under the lock (Web Locks API) a tab that waited reads the token the
+ * other tab just stored, so `fn` must read the stored token itself. Phones run one copy of the app: `fn` runs at once.
+ */
+export function withRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = Platform.OS === 'web' ? (globalThis.navigator as { locks?: WebLocks } | undefined)?.locks : undefined;
+  return locks?.request ? locks.request('circlo-refresh', fn) : fn();
+}
+
 function refreshOnce(): Promise<string | null> {
-  if (!refresher) return Promise.resolve(null);
-  refreshing ??= refresher().finally(() => {
+  const fn = refresher;
+  if (!fn) return Promise.resolve(null);
+  refreshing ??= withRefreshLock(fn).finally(() => {
     refreshing = null;
   });
   return refreshing;

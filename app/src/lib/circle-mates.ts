@@ -6,7 +6,7 @@
  */
 import { api, ok } from '@/api/client';
 import type { components } from '@/api/schema';
-import { getItem, setItem } from '@/lib/storage';
+import { deleteItem, getItem, setItem } from '@/lib/storage';
 
 export type CircleMate = components['schemas']['CircleMate'];
 
@@ -84,4 +84,9 @@ export async function dismissMayKnow(userId: string, groups: MayKnowGroup[], bef
   const kept = [...all].slice(-500);
   await setItem(dismissedKey(userId), JSON.stringify(kept)).catch(() => undefined);
   return new Set(kept);
+}
+
+/** Forgets who was in the closed card, when this account signs out of the device. */
+export async function forgetMayKnow(userId: string): Promise<void> {
+  await deleteItem(dismissedKey(userId));
 }

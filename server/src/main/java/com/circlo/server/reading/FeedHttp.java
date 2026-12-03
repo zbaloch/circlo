@@ -135,18 +135,30 @@ public class FeedHttp {
             "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5";
     private static final String IMAGE_ACCEPT = "image/avif, image/webp, image/png, image/jpeg, image/gif;q=0.9, image/x-icon;q=0.8";
     /** Article images (ReadingImageController). */
-    static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
     public Response get(URI url, String etag, String modified) throws Failed {
         return fetch(url, etag, modified, FEED_ACCEPT, MAX_BYTES);
     }
 
-    /** An article image or a source's logo: no conditional headers, at most 10 MB. */
+    /** An article image or a source's logo: no conditional headers, at most {@link #MAX_IMAGE_BYTES}. */
     public Response image(URI url) throws Failed {
-        return fetch(url, null, null, IMAGE_ACCEPT, MAX_IMAGE_BYTES);
+        return fetch(url, null, null, IMAGE_ACCEPT, MAX_IMAGE_BYTES, null);
+    }
+
+    /**
+     * An image of one of `types` (base type, lower case): anything else, or anything that says it's too big, is refused
+     * before its body is read (security audit 2026-12-03), so a non-image costs Circlo nothing to turn down.
+     */
+    public Response image(URI url, java.util.Set<String> types) throws Failed {
+        return fetch(url, null, null, IMAGE_ACCEPT, MAX_IMAGE_BYTES, types);
     }
 
     private Response fetch(URI url, String etag, String modified, String accept, int maxBytes) throws Failed {
+        return fetch(url, etag, modified, accept, maxBytes, null);
+    }
+
+    private Response fetch(URI url, String etag, String modified, String accept, int maxBytes, java.util.Set<String> types) throws Failed {
         URI at = url;
         try {
             for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -179,6 +191,13 @@ public class FeedHttp {
                     if (status != 200) {
                         throw new Failed();
                     }
+                    if (types != null) {
+                        String type = header(res, "Content-Type", 1000, "").split(";")[0].strip().toLowerCase(java.util.Locale.ROOT);
+                        Header length = res.getFirstHeader("Content-Length");
+                        if (!types.contains(type) || length != null && tooLong(length.getValue(), maxBytes)) {
+                            throw new Failed();
+                        }
+                    }
                     HttpEntity entity = res.getEntity();
                     byte[] body = entity == null ? new byte[0] : readBody(entity.getContent(), maxBytes, get::cancel);
                     if (body.length > maxBytes) {
@@ -204,6 +223,14 @@ public class FeedHttp {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Failed(false);
+        }
+    }
+
+    private static boolean tooLong(String length, int maxBytes) {
+        try {
+            return Long.parseLong(length.strip()) > maxBytes;
+        } catch (NumberFormatException e) {
+            return true;
         }
     }
 

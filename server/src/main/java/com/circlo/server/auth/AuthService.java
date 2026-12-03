@@ -170,9 +170,23 @@ public class AuthService {
 
     // ---------- login ----------
 
+    /**
+     * The login lock's key. For an account it's kept apart by how it was named, username or email, and from what a
+     * signed-in person does (security audit 2026-12-03): a lock on my username then says nothing about which email is
+     * mine, someone who only knows my username can't lock me out of signing in by email, and nobody can stop me
+     * changing my password or deleting my account where I'm signed in. `typed` null: a signed-in check.
+     */
     static byte[] throttleKey(User user, String typed) {
-        String key = user != null ? "user:" + user.uuid() : "login:" + typed;
+        String key = user == null ? "login:" + typed
+                : "user:" + user.uuid() + (typed == null ? ":signed-in" : Accounts.looksLikeEmail(typed) ? ":email" : ":username");
         return TokenService.sha256(key.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Lifts every lock on this account (a reset, or a successful sign-in). */
+    private void clearLocks(User u) {
+        for (String form : List.of("username", "name@example.com", "")) {
+            throttle.clear(throttleKey(u, form.isEmpty() ? null : form));
+        }
     }
 
     private User findByLogin(String typed) {
@@ -302,7 +316,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized",
                     lockSeconds == null ? Map.of("attemptsLeft", d.attemptsLeft()) : Map.of("attemptsLeft", d.attemptsLeft(), "lockSeconds", lockSeconds));
         }
-        throttle.clear(key);
+        clearLocks(u);
         if (!u.active()) {
             if (mayEmail(u.email())) {
                 codes.send(u.id(), u.email(), u.displayName(), EmailCodes.Purpose.verify);
@@ -335,7 +349,7 @@ public class AuthService {
         codes.consume(u.id(), EmailCodes.Purpose.reset, code);
         jdbc.update("UPDATE users SET password_hash = ? WHERE id = ?", passwords.hash(password), u.id());
         security.passwordChanged(u.id(), null);
-        throttle.clear(throttleKey(u, null));
+        clearLocks(u);
         tokens.revokeAll(u.uuid());
         return tokens.signIn(u.uuid());
     }

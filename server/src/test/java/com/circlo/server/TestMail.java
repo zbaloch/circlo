@@ -24,6 +24,10 @@ public class TestMail {
     @Primary
     EmailSender capturingEmailSender() {
         return (to, subject, body, headers) -> {
+            if (to.startsWith("bounce")) {
+                // As a mail server refusing a recipient does: the address is in the exception's message.
+                throw new org.springframework.mail.MailSendException("550 Invalid recipient " + to);
+            }
             synchronized (sent) {
                 sent.add(new Sent(to, subject, body, headers));
             }

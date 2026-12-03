@@ -211,7 +211,10 @@ public class PostController {
         // Only the replies this viewer may see, so the count doesn't tell them about other circles' replies.
         Map<UUID, Integer> replies = counts("SELECT r.post_id, COUNT(*) FROM post_replies r JOIN posts p ON p.id = r.post_id WHERE r.post_id IN ("
                 + marks + ") AND " + PostAccess.REPLY_VISIBLE + " GROUP BY r.post_id", concat(idArgs, PostAccess.replyVisibleArgs(viewer)));
-        Map<UUID, Integer> likes = counts("SELECT post_id, COUNT(*) FROM post_likes WHERE post_id IN (" + marks + ") GROUP BY post_id", idArgs);
+        // Only the likes this viewer may see (likes stay in their circle too).
+        Map<UUID, Integer> likes = counts("SELECT l.post_id, COUNT(*) FROM post_likes l JOIN posts p ON p.id = l.post_id" + PostAccess.ME
+                + "WHERE l.post_id IN (" + marks + ") AND " + PostAccess.likerVisible("l.liker_id") + " GROUP BY l.post_id",
+                concat(new Object[] {viewer}, idArgs));
         Set<UUID> liked = new HashSet<>(jdbc.query("SELECT post_id FROM post_likes WHERE liker_id = ? AND post_id IN (" + marks + ")",
                 (rs, i) -> Ids.uuid(rs.getBytes(1)), concat(new Object[] {viewer}, idArgs)));
         Map<UUID, List<Integer>> circles = new HashMap<>();

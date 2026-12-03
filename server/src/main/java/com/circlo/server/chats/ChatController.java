@@ -366,7 +366,9 @@ public class ChatController {
         requireOneCircle(me, everyone);
         Long last = jdbc.queryForObject("SELECT COALESCE(MAX(seq), 0) FROM chat_messages WHERE chat_id = ?", Long.class, (Object) chat);
         for (UUID u : adding) {
-            jdbc.update("INSERT INTO chat_members (chat_id, user_id, joined_at, read_seq) VALUES (?, ?, ?, ?)", chat, Ids.bytes(u), now(), last);
+            // From then on only: everything before is cleared for them (security audit 2026-12-03).
+            jdbc.update("INSERT INTO chat_members (chat_id, user_id, joined_at, read_seq, cleared_seq) VALUES (?, ?, ?, ?, ?)", chat,
+                    Ids.bytes(u), now(), last, last);
         }
         return chats(me, wantsVoice(voice), List.of(chat)).get(0);
     }

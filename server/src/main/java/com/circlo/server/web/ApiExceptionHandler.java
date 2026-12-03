@@ -44,4 +44,25 @@ public class ApiExceptionHandler {
     ResponseEntity<Map<String, String>> duplicate(Exception e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "conflict"));
     }
+
+    /**
+     * Anything else (security audit 2026-12-03): exception messages can hold what was sent (a mail server refusing an
+     * address names it), so only the kind of failure is logged, and the answer is a fixed code. Spring's own errors
+     * (404, 405, 415, …) keep their status.
+     */
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<Map<String, String>> unexpected(Exception e) {
+        if (e instanceof org.springframework.web.ErrorResponse spring) {
+            HttpStatus status = HttpStatus.resolve(spring.getStatusCode().value());
+            return ResponseEntity.status(spring.getStatusCode()).body(Map.of("error",
+                    status == null ? "error" : status.name().toLowerCase(java.util.Locale.ROOT)));
+        }
+        if (e instanceof org.springframework.security.access.AccessDeniedException) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "forbidden"));
+        }
+        LOG.error("Request failed ({})", e.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", "server_error"));
+    }
+
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class);
 }

@@ -34,6 +34,11 @@ public class UploadController {
     static final long MAX_VIDEO = 512L * 1024 * 1024;
     /** A voice message (AAC in MP4, about 1.8 MB for the longest, 5 minutes). */
     static final long MAX_AUDIO = 10L * 1024 * 1024;
+    /**
+     * What one account may ask to upload in a day (security audit 2026-12-03: no one can fill the storage), counted from
+     * the slots asked for; about ten of the longest videos. Over it, 429 rate_limited, which every app already handles.
+     */
+    static final long DAILY_BYTES = 5L * 1024 * 1024 * 1024;
     static final String MIME = "image/jpeg|image/png|image/webp|image/gif|video/mp4|video/quicktime|video/webm|audio/mp4";
 
     private final JdbcTemplate jdbc;
@@ -57,6 +62,12 @@ public class UploadController {
     public List<UploadSlot> uploads(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UploadRequest r) {
         byte[] me = Ids.bytes(TokenService.userOf(jwt));
         if (!limiter.tryAcquire("uploads", me, 60, 60_000)) {
+            throw ApiException.rateLimited();
+        }
+        long asked = r.files().stream().mapToLong(UploadItem::size).sum();
+        Long today = jdbc.queryForObject("SELECT COALESCE(SUM(size_bytes), 0) FROM media_uploads WHERE owner_id = ? AND created_at > ?",
+                Long.class, me, Timestamp.from(Instant.now().minus(java.time.Duration.ofDays(1))));
+        if (today + asked > DAILY_BYTES) {
             throw ApiException.rateLimited();
         }
         List<UploadSlot> slots = new ArrayList<>();

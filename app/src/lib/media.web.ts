@@ -1,13 +1,25 @@
 /**
  * Photos and videos in the web app. Photos are re-drawn on a canvas and saved as JPEG, which keeps none of the
  * original's EXIF/GPS data; an animated GIF keeps its frames and loses its comments and embedded data such as XMP
- * (lib/strip-metadata); a video is uploaded as picked, with a poster frame taken from it in the browser. Files go
- * straight to storage with presigned PUTs locked to their size and type.
+ * (lib/strip-metadata). A video is read into memory and loses its metadata as on the phones: an MP4/MOV's udta/meta
+ * boxes and top-level uuid boxes (location, device, XMP) become zero-filled 'free' boxes, and a WebM's Tags,
+ * Attachments and title become Void elements, all in place so sizes and offsets are unchanged; the cleaned copy is what's
+ * uploaded, and a video that can't be read through isn't uploaded at all. Its poster frame is taken in the browser.
+ * Files go straight to storage with presigned PUTs locked to their size and type.
  */
 import { api, ok } from '@/api/client';
 import type { components } from '@/api/schema';
 
-import { gifHasMetadata, isGif, stripGifMetadata } from './strip-metadata';
+import {
+  gifHasMetadata,
+  isGif,
+  memoryBoxIO,
+  mp4HasMetadata,
+  neutralizeMp4Metadata,
+  neutralizeWebmMetadata,
+  stripGifMetadata,
+  webmHasMetadata,
+} from './strip-metadata';
 
 export const MAX_IMAGES = 4;
 export const VOICE_MIME = 'audio/mp4';
@@ -73,6 +85,25 @@ function posterFrame(src: string): Promise<{ frame: Prepared; width: number; hei
   });
 }
 
+/**
+ * Removes a video's metadata in place (MP4/MOV by `mime`, else WebM), or throws a message for the person if it can't be
+ * done or checked, so a video is never uploaded with its location.
+ */
+export function stripVideoMetadata(bytes: Uint8Array, mime: string): void {
+  try {
+    if (mime === 'video/webm') {
+      neutralizeWebmMetadata(bytes);
+      if (webmHasMetadata(bytes)) throw new Error('metadata left');
+    } else {
+      const io = memoryBoxIO(bytes);
+      neutralizeMp4Metadata(io);
+      if (mp4HasMetadata(io)) throw new Error('metadata left');
+    }
+  } catch {
+    throw new Error('Couldn’t remove this video’s hidden details, such as where it was filmed, so it wasn’t added. Try saving it again as an MP4.');
+  }
+}
+
 export async function prepare(media: PickedMedia): Promise<PreparedItem> {
   if (media.type === 'image') {
     if (looksLikeGif(media)) {
@@ -92,9 +123,12 @@ export async function prepare(media: PickedMedia): Promise<PreparedItem> {
     const preview = await toJpeg(img, img.naturalWidth, img.naturalHeight, THUMB_EDGE, 0.7);
     return { type: 'image', full, preview, durationMs: 0 };
   }
-  const blob = await (await fetch(media.uri)).blob();
-  const mime = blob.type || media.mimeType || 'video/mp4';
+  const picked = await (await fetch(media.uri)).blob();
+  const mime = picked.type || media.mimeType || 'video/mp4';
   if (!/^video\/(mp4|quicktime|webm)$/.test(mime)) throw new Error('Only MP4, MOV and WebM videos are supported.');
+  const bytes = new Uint8Array(await picked.arrayBuffer()); // a copy: the picked file itself is never changed
+  stripVideoMetadata(bytes, mime);
+  const blob = new Blob([bytes], { type: mime });
   const { frame, width, height, durationMs } = await posterFrame(media.uri);
   return { type: 'video', full: { blob, mime, width, height }, preview: frame, durationMs };
 }

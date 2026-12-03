@@ -54,6 +54,19 @@ class MediaFlowIT extends IntegrationTest {
         assertThat(c.get("/v1/feed")).isEmpty();
     }
 
+    /** Security audit 2026-12-03: one account can't fill the storage; a day's uploads have a (generous) ceiling. */
+    @Test
+    void aDaysUploadsHaveACeiling() {
+        TestUser a = user("media_quota");
+        Map<String, Object> video = Map.of("size", 512L * 1024 * 1024, "mime", "video/mp4");
+        assertThat(a.list("POST", "/v1/media/uploads", Map.of("files", java.util.Collections.nCopies(8, video))).getBody()).hasSize(8);
+        var over = a.call("POST", "/v1/media/uploads", Map.of("files", java.util.Collections.nCopies(3, video)));
+        assertThat(over.getStatusCode().value()).isEqualTo(429);
+        assertThat(over.getBody()).containsEntry("error", "rate_limited");
+        // Others aren't affected.
+        assertThat(user("media_quota_b").list("POST", "/v1/media/uploads", Map.of("files", List.of(video))).getBody()).hasSize(1);
+    }
+
     @Test
     void anAnimatedGifIsKeptAsAGifWithAStillThumbnail() throws Exception {
         TestUser a = user("media_gif");

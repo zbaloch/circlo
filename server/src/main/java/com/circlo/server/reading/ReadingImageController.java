@@ -31,25 +31,42 @@ public class ReadingImageController {
 
     private record Image(String type, byte[] bytes) {}
 
+    /** Per address a minute: plenty for reading (images are kept a day by the browser), not for a flood. */
+    static final int PER_MINUTE = 240;
+    /** Fetches from publishers at once, across everyone. */
+    private final java.util.concurrent.Semaphore fetching = new java.util.concurrent.Semaphore(16);
+    /** Links that failed, not tried again for a while (security audit 2026-12-03). */
+    private final Cache<String, Boolean> failed = Caffeine.newBuilder().maximumSize(50_000).expireAfterWrite(Duration.ofMinutes(15)).build();
+
     private final ReadingImages images;
     private final FeedHttp http;
+    private final com.circlo.server.web.RateLimiter limiter;
     private final Cache<String, Image> recent = Caffeine.newBuilder()
             .maximumWeight(64L * 1024 * 1024)
             .weigher((String k, Image v) -> v.bytes().length + k.length())
             .expireAfterWrite(Duration.ofHours(1))
             .build();
 
-    public ReadingImageController(ReadingImages images, FeedHttp http) {
+    public ReadingImageController(ReadingImages images, FeedHttp http, com.circlo.server.web.RateLimiter limiter) {
         this.images = images;
         this.http = http;
+        this.limiter = limiter;
     }
 
     @GetMapping("/v1/reading/image")
     public ResponseEntity<byte[]> image(@RequestParam(name = "u", required = false) String u, @RequestParam(name = "e", required = false) String e,
-            @RequestParam(name = "s", required = false) String s) {
+            @RequestParam(name = "s", required = false) String s, jakarta.servlet.http.HttpServletRequest request) {
+        // Signed-out (an <img> can't send a token), so limited per address (security audit 2026-12-03).
+        byte[] client = String.valueOf(request.getRemoteAddr()).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (!limiter.tryAcquire("reading-image", client, PER_MINUTE, 60_000)) {
+            throw new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "rate_limited");
+        }
         String url = images.verify(u, e, s, Instant.now()).orElseThrow(ApiException::notFound);
         Image img = recent.getIfPresent(url);
         if (img == null) {
+            if (failed.getIfPresent(url) != null) {
+                throw ApiException.notFound();
+            }
             img = fetch(url);
             recent.put(url, img);
         }
@@ -68,15 +85,29 @@ public class ReadingImageController {
     }
 
     private Image fetch(String url) {
+        boolean turn = false;
         try {
-            FeedHttp.Response res = http.image(URI.create(url));
+            turn = fetching.tryAcquire(3, java.util.concurrent.TimeUnit.SECONDS);
+            if (!turn) {
+                throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "busy");
+            }
+            FeedHttp.Response res = http.image(URI.create(url), TYPES);
             String type = type(res);
             if (type == null) {
+                failed.put(url, true);
                 throw ApiException.notFound();
             }
             return new Image(type, res.body());
         } catch (FeedHttp.Failed | IllegalArgumentException ex) {
+            failed.put(url, true);
             throw ApiException.notFound();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw ApiException.notFound();
+        } finally {
+            if (turn) {
+                fetching.release();
+            }
         }
     }
 }

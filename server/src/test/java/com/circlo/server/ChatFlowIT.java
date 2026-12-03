@@ -66,10 +66,17 @@ class ChatFlowIT extends IntegrationTest {
         assertThat(c.get("/v1/chats").get(0)).containsEntry("unread", 0);
         a.call("POST", "/v1/chats/" + chatId + "/messages", Map.of("text", "welcome cy"));
         assertThat(c.get("/v1/chats").get(0)).containsEntry("unread", 1);
+        // Someone added sees messages from then on, never what was said before (security audit 2026-12-03).
+        assertThat(c.get("/v1/chats/" + chatId + "/messages")).extracting(m -> m.get("text")).containsExactly("welcome cy");
 
         assertThat(a.status("DELETE", "/v1/chats/" + chatId + "/members/" + c.userId, null)).isEqualTo(200);
         assertThat(c.get("/v1/chats")).isEmpty();
         assertThat(c.status("GET", "/v1/chats/" + chatId + "/messages", null)).isEqualTo(404);
+        // Added again, they don't see what was said while they were out either.
+        a.call("POST", "/v1/chats/" + chatId + "/messages", Map.of("text", "while cy was out"));
+        a.call("POST", "/v1/chats/" + chatId + "/members", Map.of("userIds", List.of(c.userId.toString())));
+        assertThat(c.get("/v1/chats/" + chatId + "/messages")).isEmpty();
+        assertThat(a.status("DELETE", "/v1/chats/" + chatId + "/members/" + c.userId, null)).isEqualTo(200);
         assertThat(b.status("DELETE", "/v1/chats/" + chatId + "/members/" + b.userId, null)).isEqualTo(200); // leave
         assertThat(a.get("/v1/chats").get(0).get("members")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST).isEmpty();
     }
