@@ -62,6 +62,9 @@ jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
   };
 });
 
+let mockTouchWeb = false;
+jest.mock('@/lib/touch-web', () => ({ isTouchWeb: () => mockTouchWeb }));
+
 let mockLists: TodoList[] = [];
 let mockTodos: Todo[] = [];
 let mockNotes: TodoNote[] = [];
@@ -119,6 +122,8 @@ beforeEach(() => {
   clearTodos();
   mockParams = {};
   mockHeaderRight = undefined;
+  mockTouchWeb = false;
+  mockReorder = undefined;
   mockLists = [{ listId: 'g', name: 'General', general: true }, { listId: 'w', name: 'Work', general: false }];
   mockTodos = [];
   mockNotes = [];
@@ -169,6 +174,24 @@ describe('Todos', () => {
     await act(async () => mockReorder?.({ from: 2, to: 4 }));
     await waitFor(() => expect(mockSave).toHaveBeenCalledWith('t1', { title: 'Send invoice', listId: 'w' }));
     await waitFor(() => expect(mockOrder).toHaveBeenLastCalledWith('w', ['w1', 't1']));
+  });
+
+  // Owner 2026-12-03: in Chrome on an iPhone the list wouldn't scroll (the drag layer stops the browser scrolling).
+  it('in a phone’s browser the list is plain, so a finger scrolls it; nothing is picked up by a long press', async () => {
+    mockTouchWeb = true;
+    mockTodos = [todo('t1', 'Send invoice', { noteCount: 1 }), todo('w1', 'Quarterly report', { listId: 'w' })];
+    await render(<TodosScreen />);
+    await screen.findByText('Send invoice');
+    expect(mockReorder).toBeUndefined();
+    expect(titles()).toEqual(['Send invoice', 'Quarterly report']);
+    await fireEvent.press(screen.getByRole('button', { name: 'Send invoice, has notes' }));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/todos/[id]', params: { id: 't1' } });
+    expect(screen.getByRole('button', { name: 'Delete Quarterly report' })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Showing All' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Work' }));
+    expect(titles()).toEqual(['Quarterly report']);
+    expect(mockReorder).toBeUndefined();
   });
 
   it('swiping a to-do left shows Delete; one with notes asks first', async () => {

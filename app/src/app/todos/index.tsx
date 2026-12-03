@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { FlatList, LayoutAnimation, View } from 'react-native';
-import ReorderableList, { reorderItems, useReorderableDrag } from 'react-native-reorderable-list';
+import ReorderableList, { reorderItems, useReorderableDrag, type ReorderableListProps } from 'react-native-reorderable-list';
 
 import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { EmptyState } from '@/components/empty-state';
@@ -29,6 +29,7 @@ import {
   saveTodoNow,
   useTodos,
 } from '@/lib/todos-store';
+import { isTouchWeb } from '@/lib/touch-web';
 import { usePalette } from '@/theme/use-palette';
 
 /** How long a ticked to-do stays, checked, before it slides away (tapping it again in that moment undoes it). */
@@ -278,7 +279,7 @@ function AllView({ items, empty, row }: { items: AllItem[]; empty: boolean; row:
     }
   };
   return (
-    <ReorderableList
+    <SortableList
       data={items}
       keyExtractor={(i) => (i.kind === 'list' ? `list-${i.listId}` : i.todo.todoId)}
       onReorder={({ from, to }) => void drop(from, to)}
@@ -288,7 +289,7 @@ function AllView({ items, empty, row }: { items: AllItem[]; empty: boolean; row:
             {item.title}
           </Text>
         ) : (
-          <DraggableRow todo={item.todo} row={row} />
+          <TodoItem todo={item.todo} row={row} />
         )
       }
       ListFooterComponent={empty ? <Empty title="Nothing to do" body="Write a to-do below, as you would on paper." /> : undefined}
@@ -300,18 +301,32 @@ function AllView({ items, empty, row }: { items: AllItem[]; empty: boolean; row:
 /** One list: my order (a long press picks a to-do up). */
 function ListView({ listId, todos, name, row }: { listId: string; todos: Todo[]; name: string; row: Row }) {
   return (
-    <ReorderableList
+    <SortableList
       data={todos}
       keyExtractor={(t) => t.todoId}
       onReorder={({ from, to }) => {
         const ordered = reorderItems(todos, from, to).map((t) => t.todoId);
         reorderTodosNow(listId, ordered).catch(() => showToast('Couldn’t move it. Try again.'));
       }}
-      renderItem={({ item }) => <DraggableRow todo={item} row={row} />}
+      renderItem={({ item }) => <TodoItem todo={item} row={row} />}
       ListEmptyComponent={<Empty title={`Nothing in ${name}`} body="Write a to-do below." />}
       keyboardShouldPersistTaps="handled"
     />
   );
+}
+
+/**
+ * A list a long press picks things up in. Not in a phone's browser (owner report 2026-12-03, Chrome on iPhone): there
+ * the drag layer asks the browser not to scroll, so the list couldn't be scrolled at all. Plain there, so a finger
+ * scrolls it; ticking, opening and swiping to delete work the same. Desktop browsers and the apps keep moving.
+ */
+function SortableList<T>({ onReorder, ...props }: ReorderableListProps<T>) {
+  return isTouchWeb() ? <FlatList {...props} /> : <ReorderableList onReorder={onReorder} {...props} />;
+}
+
+/** A to-do in a SortableList: picked up by a long press where the list can move things. */
+function TodoItem({ todo, row }: { todo: Todo; row: Row }) {
+  return isTouchWeb() ? row(todo, false) : <DraggableRow todo={todo} row={row} />;
 }
 
 function DraggableRow({ todo, row }: { todo: Todo; row: Row }) {
