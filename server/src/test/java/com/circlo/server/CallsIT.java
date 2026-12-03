@@ -487,10 +487,12 @@ class CallsIT extends IntegrationTest {
         String android = (String) ben.loginAgain().get("accessToken");
         assertThat(call("PUT", "/v1/devices/current/call-token", Map.of("token", ANDROID, "service", "fcm"), android).getStatusCode().value())
                 .isEqualTo(200);
+        assertThat(ana.status("PUT", "/v1/me/profile", Map.of("name", "Ana Khan", "bio", ""))).isEqualTo(200);
         String chat = chatWith(ana, ben);
 
         String id = start(ana, chat, true);
-        String name = (String) ((Map<?, ?>) callOf(ben.call("GET", "/v1/calls/current", null)).get("person")).get("name");
+        // The app gets her whole name; the push only her first name (owner 2026-12-03).
+        assertThat(((Map<?, ?>) callOf(ben.call("GET", "/v1/calls/current", null)).get("person")).get("name")).isEqualTo("Ana Khan");
         List<TestPush.Sent> ios = push.await(IPHONE, "call:incomingCall", 1);
         assertThat(ios).hasSize(1);
         assertThat(ios.get(0).service()).isEqualTo("apns_voip");
@@ -500,7 +502,8 @@ class CallsIT extends IntegrationTest {
         assertThat(ring.get("hasVideo").asBoolean()).isTrue();
         assertThat(ring.get("caller").get("id").asString()).isEqualTo(ana.userId.toString());
         // The caller's name (owner 2026-12-02: "show the name of the user who is calling"), never an email or photo link.
-        assertThat(ring.get("caller").get("displayName").asString()).isEqualTo(name).isNotBlank();
+        assertThat(ring.get("caller").get("displayName").asString()).isEqualTo("Ana");
+        assertThat(ios.get(0).toString()).doesNotContain("Khan");
         assertThat(ring.get("caller").has("email")).isFalse();
         assertThat(ring.get("caller").has("avatarUrl")).isFalse();
         assertThat(ring.get("metadata").get("chatId").asString()).isEqualTo(chat);

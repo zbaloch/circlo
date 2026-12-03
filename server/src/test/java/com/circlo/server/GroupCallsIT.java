@@ -127,6 +127,7 @@ class GroupCallsIT extends IntegrationTest {
     @SuppressWarnings("unchecked")
     void aGroupCallRingsEveryoneAndPeopleComeAndGo(CapturedOutput output) throws Exception {
         TestUser ana = user("gc_ana"), ben = user("gc_ben"), cy = user("gc_cy"), dee = user("gc_dee"), eve = user("gc_eve");
+        assertThat(ana.status("PUT", "/v1/me/profile", Map.of("name", "Ana Khan", "bio", ""))).isEqualTo(200);
         String chat = group(ana, null, ben, cy, dee);
         assertThat(ben.status("PUT", "/v1/devices/current/call-token", Map.of("token", "cd".repeat(32), "service", "apns_voip"))).isEqualTo(200);
 
@@ -134,9 +135,9 @@ class GroupCallsIT extends IntegrationTest {
         assertThat(started.getStatusCode().value()).isEqualTo(201);
         Map<String, Object> call = callOf(started);
         String id = (String) call.get("callId");
-        String anaName = (String) ((Map<String, Object>) call.get("person")).get("name");
-        // An unnamed group is called after who started it.
-        String title = anaName + " and 2 others";
+        assertThat((Map<String, Object>) call.get("person")).containsEntry("name", "Ana Khan");
+        // An unnamed group is called after who started it, by her first name (it's the phones' ringing title too).
+        String title = "Ana and 2 others";
         assertThat(call).containsEntry("group", true).containsEntry("title", title).containsEntry("chatId", chat)
                 .containsEntry("direction", "out").containsEntry("state", "ringing").containsEntry("video", true);
         assertThat(people(call)).isEmpty();

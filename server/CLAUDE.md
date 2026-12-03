@@ -65,6 +65,8 @@
   pushed as "Missed voice call from Ana" ("… in Picnic" for a named group); a call I declined isn't pushed.
 - Pushes (`notify.Notifier`, owner 2026-12-02): who and what kind of thing ("Ana replied to you", a group's name for a
   group message), never what anyone wrote, no counts, photos or emails; a tap opens the screen from random ids.
+  Every push (messages, replies, friends, calls ringing or missed, Rolodex reminders) names people by their first
+  name only, through `notify.PushNames.first` (owner 2026-12-03: better for privacy from Apple and Google).
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.

@@ -1,5 +1,6 @@
 package com.circlo.server.calls;
 
+import com.circlo.server.notify.PushNames;
 import com.circlo.server.notify.PushSender;
 import com.circlo.server.notify.PushTokens;
 import com.circlo.server.social.People;
@@ -63,7 +64,7 @@ public class CallRinger {
     /** `callee`'s phones ring for a call from `caller`. */
     public void ring(UUID callId, UUID chatId, UUID caller, UUID callee, boolean video, Instant startedAt) {
         People.Person who = people.person(caller);
-        ring(callId, chatId, caller, callee, video, startedAt, who != null && who.name() != null && !who.name().isBlank() ? who.name() : "Someone");
+        ring(callId, chatId, caller, callee, video, startedAt, PushNames.first(who == null ? null : who.name()));
     }
 
     /** `callee`'s phones ring for a call from `caller`, shown as `title` (a group call: the group's name). */

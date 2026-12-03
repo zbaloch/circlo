@@ -1,6 +1,7 @@
 package com.circlo.server.calls;
 
 import com.circlo.server.auth.TokenService;
+import com.circlo.server.notify.PushNames;
 import com.circlo.server.social.People;
 import com.circlo.server.web.ApiException;
 import com.circlo.server.web.ClientFeatures;
@@ -108,7 +109,7 @@ public class CallController {
         return !jdbc.queryForList("SELECT 1 FROM chat_members WHERE chat_id = ? AND user_id = ?", Ids.bytes(chatId), Ids.bytes(me)).isEmpty();
     }
 
-    /** A group call's title: the group's name, or "Ana and 2 others". */
+    /** A group call's title: the group's name, or "Ana and 2 others" (a first name: it's what the phones ring with). */
     private String title(byte[] chat, UUID starter, int memberCount) {
         String name = jdbc.queryForObject("SELECT name FROM chats WHERE id = ?", String.class, (Object) chat);
         if (name != null && !name.isBlank()) {
@@ -116,7 +117,7 @@ public class CallController {
         }
         People.Person who = people.person(starter);
         int others = memberCount - 2;
-        return (who == null ? "Someone" : who.name()) + " and " + others + (others == 1 ? " other" : " others");
+        return PushNames.first(who == null ? null : who.name()) + " and " + others + (others == 1 ? " other" : " others");
     }
 
     @GetMapping("/v1/calls/config")

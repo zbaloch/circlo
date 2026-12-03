@@ -140,7 +140,7 @@ in the server and API, `lib/people*` in the app's code.
 - **Reminders are pushed by the server** (owner 2026-12-03, replacing the 1.2 local notifications; `notify.PeopleReminders`,
   V56): at 9 am my time, each birthday or other date that falls that day ("Bilal’s birthday · Turns 40 today", 29 February
   on the 28th in other years) and each catch-up that comes due that day ("Catch up with Maira · It’s been a month"),
-  at most 10 a day, once a day. Names are in them (Apple and Google see them, as with other pushes). No time zone is
+  at most 10 a day, once a day. First names are in them (Apple and Google see them, as with other pushes). No time zone is
   kept: the app sends `peopleHour`, the UTC hour that is 9 am on the phone's clock, on every launch, and the day is
   worked out from it (offsets taken as UTC−10 to UTC+13). Only phones that say `peoplePush` (1.3 apps) get them, so a
   1.2 app's local ones never double up; 1.3 cancels any left on the phone. One switch for all my phones in Settings →

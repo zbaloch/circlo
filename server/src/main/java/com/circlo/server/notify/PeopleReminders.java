@@ -135,7 +135,7 @@ public class PeopleReminders {
                 JOIN contacts c ON c.id = d.contact_id WHERE d.user_id = ? ORDER BY c.name, d.position""", rs -> {
             if (fallsOn(rs.getInt(4), rs.getInt(5), day)) {
                 int year = rs.getInt(6);
-                out.add(message(rs.getBytes(1), dateLine(rs.getString(2), rs.getString(3), rs.wasNull() ? null : year, day)));
+                out.add(message(rs.getBytes(1), dateLine(PushNames.first(rs.getString(2)), rs.getString(3), rs.wasNull() ? null : year, day)));
             }
         }, (Object) user);
         jdbc.query("""
@@ -148,7 +148,7 @@ public class PeopleReminders {
             }
             LocalDate from = base.toInstant().plus(Duration.ofHours(offset)).atZone(ZoneOffset.UTC).toLocalDate();
             if (from.plusDays(rs.getInt(3)).equals(day)) {
-                out.add(message(rs.getBytes(1), catchUpLine(rs.getString(2), rs.getInt(3))));
+                out.add(message(rs.getBytes(1), catchUpLine(PushNames.first(rs.getString(2)), rs.getInt(3))));
             }
         }, (Object) user);
         return out.size() > MAX_A_DAY ? out.subList(0, MAX_A_DAY) : out;

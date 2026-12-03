@@ -60,10 +60,11 @@ class PeopleRemindersIT extends IntegrationTest {
         assertThat(ana.call("GET", "/v1/me", null).getBody()).containsEntry("pushPeople", true);
 
         LocalDate day = LocalDate.now(ZoneOffset.UTC).plusDays(10);
-        String bilal = contact(ana, "Bilal", null, List.of(date("Birthday", day, day.getYear() - 40)));
+        // First names only (owner 2026-12-03).
+        String bilal = contact(ana, "Bilal Ahmed", null, List.of(date("Birthday", day, day.getYear() - 40)));
         contact(ana, "Imran", null, List.of(date("Anniversary", day, null), date("Birthday", day.plusDays(1), null)));
         // A rhythm starts now: a week on, it's time to catch up.
-        String maira = contact(ana, "Maira", 7, List.of());
+        String maira = contact(ana, "Maira Khan", 7, List.of());
 
         // An hour that isn't 9am there: nothing.
         reminders.sendDue(day.atTime(7, 10).toInstant(ZoneOffset.UTC));

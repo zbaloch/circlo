@@ -51,7 +51,8 @@ class PushIT extends IntegrationTest {
     void aMessageIsPushedAtOnceToTheRecipientsPhonesOnly() throws Exception {
         TestUser a = user("push_ana");
         TestUser b = user("push_ben");
-        named(a, "Ana");
+        // First names only (owner 2026-12-03): Apple and Google never see a surname.
+        named(a, "Ana Khan");
         a.befriend(b);
         phone(a, "ios", "push-tok-ana");
         phone(b, "android", "push-tok-ben-1");
@@ -66,7 +67,7 @@ class PushIT extends IntegrationTest {
         assertThat(android.get(0).data()).isEqualTo(Map.of("type", "message", "chatId", chatId));
         assertThat(await("push-tok-ben-2", "message", 1)).hasSize(1);
         // Who, but never what: no words or counts leave the server.
-        assertThat(android.get(0).toString()).doesNotContain("hello");
+        assertThat(android.get(0).toString()).doesNotContain("hello").doesNotContain("Khan");
         Thread.sleep(300);
         assertThat(of("push-tok-ana", "message")).isEmpty(); // the sender isn't told about their own message
 
@@ -107,8 +108,8 @@ class PushIT extends IntegrationTest {
         TestUser b = user("push_gus");
         phone(a, "ios", "push-tok-fay");
         phone(b, "android", "push-tok-gus");
-        named(a, "Fay");
-        named(b, "Gus");
+        named(a, "Fay Brown");
+        named(b, "Gus Green");
 
         // Gus asks Fay to connect; Fay accepts.
         a.befriend(b);

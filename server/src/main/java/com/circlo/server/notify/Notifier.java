@@ -52,10 +52,10 @@ public class Notifier {
         this.people = people;
     }
 
-    /** The name people know someone by (their username without one); "Someone" for an account that's gone. */
+    /** Someone's first name (their username without a name); "Someone" for an account that's gone. */
     private String nameOf(byte[] user) {
         People.Person p = people.person(Ids.uuid(user));
-        return p == null || p.name() == null || p.name().isBlank() ? "Someone" : p.name();
+        return PushNames.first(p == null ? null : p.name());
     }
 
     /** A chat as a push names it: null for a chat of two, else the group's name (all its people see it), "" for none. */
