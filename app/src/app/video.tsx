@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, type GestureResponderEvent, Pressable, View } from 'react-native';
+import { Animated, type GestureResponderEvent, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Attachment } from '@/lib/media';
@@ -20,6 +20,13 @@ function seek(player: Player, seconds: number) {
 function mute(player: Player, muted: boolean) {
   player.muted = muted;
 }
+
+/**
+ * The video's size, as a plain style: on the web expo-video draws a bare <video> and copies `style` onto it as is, so a
+ * NativeWind class (`flex-1`) arrives as a meaningless CSS property and the video plays at its own size instead of
+ * fitting the screen. The one style object here that isn't an animation.
+ */
+const FILL = StyleSheet.create({ video: { width: '100%', height: '100%' } });
 
 /** A swipe down further than this closes the viewer. */
 const CLOSE_DRAG = 120;
@@ -178,7 +185,7 @@ function VideoViewer({ video }: { video: Attachment }) {
     <View className="flex-1 bg-black">
       <StatusBar style="light" hidden={!shown} />
       <Animated.View className="flex-1" style={{ transform: [{ translateY: drag }], opacity: drag.interpolate({ inputRange: [0, 400], outputRange: [1, 0.4], extrapolate: 'clamp' }) }}>
-        <VideoView player={player} className="flex-1" nativeControls={false} contentFit="contain" />
+        <VideoView player={player} style={FILL.video} nativeControls={false} contentFit="contain" />
         <View testID="video-area" className="absolute inset-0" {...area} />
       </Animated.View>
 
