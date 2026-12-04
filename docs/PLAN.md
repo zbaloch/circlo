@@ -556,8 +556,8 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
   UTF-8), cut at 5,000. HEIC and other types, files missing from the picked parts and files over the limits are
   counted and left out. Threads posts and the HTML download aren't read (the screen asks for JSON).
 - `lib/import-plan` (rule 4): the whole import's audience first (starts as Only me), then per kind, year or post (the
-  most specific wins); posts and reels on, stories and archived posts off; what fits in the free space ticked, newest
-  first.
+  most specific wins); posts, reels and archived posts on, stories off; archived posts as Only me until the person
+  picks for them (owner 2026-12-05); what fits in the free space ticked, newest first.
 - `lib/import-run`: newest first, each post's photos and videos prepared like any upload (`lib/media`), uploaded with
   `forImport`, then sent; rate limits waited out, dropped connections retried, a full storage stops it, Stop works,
   and done keys are kept in local storage so a second run skips what's in.

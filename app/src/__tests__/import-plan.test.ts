@@ -36,16 +36,18 @@ const FAMILY = { kind: 'circles' as const, ids: [1] };
 const FRIENDS = { kind: 'circles' as const, ids: [2] };
 
 describe('the review before an import (owner: choose who sees it while importing)', () => {
-  it('starts as Only me, with posts and reels; stories and archived posts are off', () => {
+  it('starts as Only me, with posts, reels and archived posts; stories are off', () => {
     const plan = newPlan(ITEMS, 1e9);
     expect(plan.defaultAudience).toEqual({ kind: 'onlyMe' });
-    expect(selected(plan, ITEMS).map((i) => i.id)).toEqual(['r1', 'p3', 'p2', 'p1']);
+    expect(selected(plan, ITEMS).map((i) => i.id)).toEqual(['r1', 'p3', 'p2', 'p1', 'a1']);
     expect(ITEMS.every((i) => audienceOf(plan, i).kind === 'onlyMe')).toBe(true);
   });
 
-  it('one audience for the whole import, chosen first', () => {
-    const plan = withDefault(newPlan(ITEMS, 1e9), FAMILY);
-    expect(selected(plan, ITEMS).map((i) => audienceOf(plan, i))).toEqual([FAMILY, FAMILY, FAMILY, FAMILY]);
+  it('one audience for the whole import, chosen first; archived posts stay Only me until I choose for them', () => {
+    let plan = withDefault(newPlan(ITEMS, 1e9), FAMILY);
+    expect(selected(plan, ITEMS).map((i) => audienceOf(plan, i))).toEqual([FAMILY, FAMILY, FAMILY, FAMILY, { kind: 'onlyMe' }]);
+    plan = withKindAudience(plan, 'archived', null);
+    expect(audienceOf(plan, ITEMS[5])).toEqual(FAMILY);
   });
 
   it('then changed for a kind, a year or a single post: the most specific choice wins', () => {
@@ -68,11 +70,11 @@ describe('the review before an import (owner: choose who sees it while importing
     plan = withItem(plan, ITEMS[2], false);
     expect(isIncluded(plan, ITEMS[2])).toBe(false);
     plan = withYear(plan, ITEMS, 2022, false);
-    expect(selected(plan, ITEMS).map((i) => i.id)).toEqual(['r1', 'p1']);
+    expect(selected(plan, ITEMS).map((i) => i.id)).toEqual(['r1', 'p1', 'a1']);
     plan = withYear(plan, ITEMS, 2022, true);
     plan = withKind(withKind(plan, 'reel', false), 'story', true);
-    expect(selected(plan, ITEMS).map((i) => i.id)).toEqual(['s1', 'p3', 'p2', 'p1']);
-    expect(byYear(plan, ITEMS).map((y) => [y.year, y.items.length])).toEqual([[2024, 1], [2022, 2], [2019, 1]]);
+    expect(selected(plan, ITEMS).map((i) => i.id)).toEqual(['s1', 'p3', 'p2', 'p1', 'a1']);
+    expect(byYear(plan, ITEMS).map((y) => [y.year, y.items.length])).toEqual([[2024, 1], [2022, 2], [2019, 1], [2018, 1]]);
   });
 
   it('what fits in my free storage is ticked, newest first', () => {

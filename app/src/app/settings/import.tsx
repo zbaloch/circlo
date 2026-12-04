@@ -376,7 +376,7 @@ function Review({ download, plan, setPlan, book, freeBytes, openYear, setOpenYea
 
       <Section title="What to import">
         {KINDS.filter((k) => counts[k]).map((k) => (
-          <Row key={k} title={`${KIND_LABELS[k]} · ${counts[k]!.toLocaleString('en')}`} subtitle={k === 'story' ? 'Off to begin with: stories were meant to disappear.' : k === 'archived' ? 'Posts you hid from your profile.' : undefined}>
+          <Row key={k} title={`${KIND_LABELS[k]} · ${counts[k]!.toLocaleString('en')}`} subtitle={k === 'story' ? 'Off to begin with: stories were meant to disappear.' : k === 'archived' ? 'Posts you hid from your profile. They come in as Only me unless you choose otherwise.' : undefined}>
             {plan.kinds[k]
               ? chip(plan.kindAudience[k] ?? null, () => pick({ title: `Who sees your ${KIND_LABELS[k].toLowerCase()}`, current: plan.kindAudience[k] ?? null, canInherit: true, apply: (a) => setPlan(withKindAudience(plan, k, a)) }), `Who sees your ${KIND_LABELS[k].toLowerCase()}`)
               : null}
