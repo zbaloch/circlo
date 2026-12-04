@@ -13,6 +13,8 @@ jest.mock('expo-router', () => ({
   useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
 }));
 jest.mock('@/api/client', () => ({}));
+const mockOpenLink = jest.fn();
+jest.mock('@/lib/links', () => ({ openLink: (u: string) => mockOpenLink(u) }));
 jest.mock('@/lib/session', () => ({ useSession: () => ({ status: 'signedIn', account: { userId: 'me' } }) }));
 jest.mock('@/lib/addressbook', () => ({
   ...jest.requireActual('@/lib/addressbook'),
@@ -68,6 +70,18 @@ beforeEach(() => {
 });
 
 describe('importing from Instagram', () => {
+  // Owner 2026-12-05: Meta makes the download hard to find, so the screen links straight to it.
+  it('links straight to Instagram’s Download your information page, on the web and on phones', async () => {
+    await render(<ImportScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Open Instagram’s download page' }));
+    expect(mockOpenLink).toHaveBeenLastCalledWith('https://accountscenter.instagram.com/info_and_permissions/dyi/');
+    expect(screen.getByText(/Format: JSON \(not HTML\)/)).toBeTruthy();
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await render(<ImportScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Open Instagram’s download page' }));
+    expect(mockOpenLink).toHaveBeenCalledTimes(2);
+  });
+
   it('phones point to the web app, where the download can be read', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await render(<ImportScreen />);

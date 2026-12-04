@@ -13,6 +13,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
 import { Toggle } from '@/components/ui/toggle';
 import { describeError } from '@/lib/account';
+import { openLink } from '@/lib/links';
 import { loadAddressBook, type AddressBook, type Audience } from '@/lib/addressbook';
 import { audienceLabel } from '@/lib/circles';
 import { showAlert } from '@/lib/dialog';
@@ -43,6 +44,17 @@ import type { Archive } from '@/lib/zip-reader';
 import { usePalette } from '@/theme/use-palette';
 
 const WEB_APP = 'app.hellocirclo.com';
+/**
+ * Instagram's own "Download your information" page in Accounts Center (owner 2026-12-05: Meta makes it hard to find).
+ * Signed out, Instagram asks to sign in first and then opens it.
+ */
+export const INSTAGRAM_DOWNLOAD_PAGE = 'https://accountscenter.instagram.com/info_and_permissions/dyi/';
+const STEPS = [
+  'Tap Download or transfer information, then choose your Instagram account.',
+  'Choose Some of your information and tick Posts, Stories and Reels (add Followers and following to see your Close Friends here), or choose All available information.',
+  'Choose Download to device. Set Date range: All time, Format: JSON (not HTML), Media quality: High. Then tap Create files.',
+  'Instagram emails you when it’s ready, from a few minutes to a couple of days. Open the same page again and download every part (they stay there for 4 days).',
+];
 const KINDS: ImportKind[] = ['post', 'reel', 'story', 'archived'];
 const n = (count: number, one: string, many: string) => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
 
@@ -104,6 +116,10 @@ export default function ImportScreen() {
         <Text className="text-[15px] leading-5 text-ink dark:text-ink-dark">
           {`Bring your Instagram photos and videos into Circlo, with their captions and dates. Instagram’s download is large, so importing is done on a computer: open ${WEB_APP}, sign in, and go to Settings → Import from Instagram.`}
         </Text>
+        <Text className="text-[15px] leading-5 text-ink dark:text-ink-dark">
+          You can ask Instagram for your download now: choose Format: JSON and Date range: All time. It emails you when it’s ready.
+        </Text>
+        <Button label="Open Instagram’s download page" variant="outline" onPress={() => openLink(INSTAGRAM_DOWNLOAD_PAGE)} />
         <ImportedSoFar imports={imports} userId={account?.userId} onRemoved={refresh} onError={setError} />
         <ErrorText>{error}</ErrorText>
       </ScrollView>
@@ -161,16 +177,14 @@ export default function ImportScreen() {
           </Text>
           <View className="gap-2 rounded-2xl bg-surface-raised p-4 dark:bg-surface-raised-dark">
             <Text className="text-[15px] font-bold text-ink dark:text-ink-dark">First, download your information from Instagram</Text>
-            {[
-              'In Instagram, open Accounts Center → Your information and permissions → Download your information.',
-              'Choose Download or transfer information → your Instagram account → All available information → Download to device.',
-              'Set Date range: All time, Format: JSON, Media quality: High, then Create files.',
-              'Instagram emails you when it’s ready (it can take a day or two). Download every part it gives you.',
-            ].map((step, i) => (
+            <Text className="text-[15px] leading-5 text-ink dark:text-ink-dark">1. Open Instagram’s Download your information page (sign in if it asks):</Text>
+            <Button label="Open Instagram’s download page" variant="outline" onPress={() => openLink(INSTAGRAM_DOWNLOAD_PAGE)} />
+            {STEPS.map((step, i) => (
               <Text key={step} className="text-[15px] leading-5 text-ink dark:text-ink-dark">
-                {i + 1}. {step}
+                {i + 2}. {step}
               </Text>
             ))}
+            <Text className="text-[15px] leading-5 text-ink dark:text-ink-dark">6. Come back here and choose the zip files (not an unzipped folder).</Text>
           </View>
           <Text className="text-[13px] leading-[18px] text-muted dark:text-muted-dark">
             Your download is read here, in your browser, and never uploaded. Only the posts you choose are added, with their photos’ hidden details (such as
