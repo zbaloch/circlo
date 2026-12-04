@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import ArticleScreen from '@/app/feeds/[id]';
-import { MiniPlayer } from '@/components/podcast-player';
+import { MiniPlayer, nowPlayingBarOn } from '@/components/podcast-player';
 import { ArticleRow } from '@/components/reading-ui';
 import { clock, getPlayerState, lengthLabel, nextRate, playEpisode, savedPosition, stopPodcast, withPosition } from '@/lib/podcast-player';
 import { episodeOf, originalLabel, type Article, type ArticleDetail } from '@/lib/reading';
@@ -191,6 +191,39 @@ describe('Playing an episode', () => {
     await status({ currentTime: 2212, playing: false, didJustFinish: true });
     await settle();
     expect(await savedPosition('p1')).toBe(0);
+    // Finished: the player goes away, with its lock-screen controls (Android's notification).
+    expect(getPlayerState().episode).toBeNull();
+    expect(mockPlayer.clearLockScreenControls).toHaveBeenCalled();
+  });
+
+  // Owner 2026-12-04: "there is no way to stop it… not just pause it", and Android's notification stayed.
+  it('the bar stops it altogether: no player, no lock-screen controls, and it starts where I stopped next time', async () => {
+    await act(async () => playEpisode(episodeOf(episode('p1'), 'http://api.test')!));
+    await status({ currentTime: 300 });
+    await render(<MiniPlayer />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Stop' }));
+    await settle();
+    expect(mockPlayer.pause).toHaveBeenCalled();
+    expect(mockPlayer.clearLockScreenControls).toHaveBeenCalled();
+    expect(mockPlayer.remove).toHaveBeenCalled();
+    expect(getPlayerState().episode).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(await savedPosition('p1')).toBe(300);
+  });
+
+  it('the episode’s own screen can stop it too', async () => {
+    mockParams = { id: 'p1' };
+    mockDetail = { article: episode('p1'), content: [] };
+    await render(<ArticleScreen />);
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull(); // nothing playing yet
+    await fireEvent.press(await screen.findByRole('button', { name: 'Play' }));
+    await settle();
+    await status({ currentTime: 42 });
+    await fireEvent.press(screen.getByRole('button', { name: 'Stop' }));
+    await settle();
+    expect(getPlayerState().episode).toBeNull();
+    expect(mockPlayer.clearLockScreenControls).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
   });
 
   it('keeps playing elsewhere in Feeds, with a bar to pause it or go back to it', async () => {
@@ -205,6 +238,19 @@ describe('Playing an episode', () => {
     expect(getPlayerState().episode).toBeNull();
     expect(mockPlayer.clearLockScreenControls).toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+  });
+
+  // Owner 2026-12-04: "podcast is playing in the background but i dont see any controls in other parts of the app".
+  it('the bar shows across the app: above the tabs, and under every other screen but those with their own bottom', () => {
+    // The tabs show it above their bar (TabLayout), so the app-wide one stays out of the way there.
+    for (const p of ['/', '/search', '/notifications', '/messages']) expect(nowPlayingBarOn(p)).toBe(false);
+    for (const p of ['/feeds', '/feeds/p2', '/shelf', '/todos', '/rolodex', '/profile', '/friend/u1', '/settings', '/settings/about', '/circles']) {
+      expect(nowPlayingBarOn(p)).toBe(true);
+    }
+    // Screens with a composer or that fill the screen keep their bottom.
+    for (const p of ['/chat/c1', '/post/p1', '/compose', '/reply/p1', '/viewer', '/video', '/call', '/scan', '/enable-microphone']) {
+      expect(nowPlayingBarOn(p)).toBe(false);
+    }
   });
 
   it('an episode row shows its length', async () => {

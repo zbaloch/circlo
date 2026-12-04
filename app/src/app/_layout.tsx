@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppBanner } from '@/components/app-banner';
 import { AppFrame } from '@/components/app-frame';
 import { CallLayer } from '@/components/call-layer';
+import { NowPlayingBar, useNowPlayingBar } from '@/components/now-playing-bar';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { BackButton, HeaderBar } from '@/components/ui/header';
 import { Spinner } from '@/components/ui/spinner';
@@ -48,6 +49,7 @@ function Navigator() {
   const session = useSession();
   const palette = usePalette();
   const insets = useSafeAreaInsets();
+  const nowPlaying = useNowPlayingBar();
   if (session.status === 'loading') {
     return (
       <View className="flex-1 items-center justify-center bg-surface dark:bg-surface-dark">
@@ -61,7 +63,8 @@ function Navigator() {
   // Screens with the standard header keep clear of Android's navigation bar: the app draws under it, and with the
   // three-button bar the end of a screen was hidden behind it. Its height is 0 where there is none. Screens that keep
   // clear themselves (tabs, the thread, chat, full-screen ones) don't use this.
-  const page = (title: string) => ({ title, contentStyle: { backgroundColor: palette.surface, paddingBottom: insets.bottom } });
+  // With a podcast's bar under the screen (NowPlayingBar), the bar keeps clear of the edge instead.
+  const page = (title: string) => ({ title, contentStyle: { backgroundColor: palette.surface, paddingBottom: nowPlaying ? 0 : insets.bottom } });
   // Keyed on the auth state: signing in or out drops all navigation history, so finished onboarding screens are
   // unmounted and can never be navigated back to.
   return (
@@ -167,6 +170,8 @@ export default function RootLayout() {
             {/* Web app on an iPhone or iPad only: a way to the App Store (lib/app-banner). */}
             <AppBanner />
             <Navigator />
+            {/* A podcast that's playing: its bar under screens without a bottom of their own (the tabs show it above theirs). */}
+            <NowPlayingBar />
             {/* Calls: ringing over any screen, and the bar back to a call. */}
             <CallLayer />
             <ToastHost />

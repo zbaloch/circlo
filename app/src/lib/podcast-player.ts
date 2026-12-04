@@ -103,9 +103,10 @@ function onStatus(status: AudioStatus) {
     void player?.seekTo(at);
   }
   if (status.didJustFinish) {
-    emit({ playing: false, position: 0 });
-    // Finished: next time it starts from the beginning.
+    // Finished: next time it starts from the beginning, and the player goes away (bar, lock screen, Android's
+    // notification) instead of sitting there paused.
     void savePosition(episode.articleId, null);
+    unload();
     return;
   }
   emit({
@@ -203,8 +204,8 @@ export function setRate(rate: number): void {
   emit({ rate });
 }
 
-/** Stops and unloads (sign-out): clears the lock screen and forgets every saved position. */
-export async function stopPodcast(): Promise<void> {
+/** No player any more: nothing plays, and the lock-screen controls (Android's media notification) go too. */
+function unload(): void {
   if (player) {
     player.pause();
     player.clearLockScreenControls();
@@ -213,6 +214,24 @@ export async function stopPodcast(): Promise<void> {
   }
   pendingSeek = null;
   emit({ episode: null, playing: false, buffering: false, position: 0, duration: 0 });
+}
+
+/**
+ * Stops the episode altogether (owner 2026-12-04: "there should be a way to stop it, not just pause it"): the bar, the
+ * lock-screen controls and Android's notification go away. Where I stopped is kept, so it resumes there next time.
+ */
+export async function closePodcast(): Promise<void> {
+  const episode = state.episode;
+  const at = state.position;
+  player?.pause();
+  // Saved before the player goes, so the episode's screen shows Resume straight away.
+  if (episode && at > 0) await savePosition(episode.articleId, at);
+  unload();
+}
+
+/** Stops and unloads (sign-out): clears the lock screen and forgets every saved position. */
+export async function stopPodcast(): Promise<void> {
+  unload();
   await deleteItem(POSITIONS_KEY).catch(() => undefined);
 }
 

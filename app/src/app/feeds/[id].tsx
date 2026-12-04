@@ -12,7 +12,7 @@ import { ContentText } from '@/components/content-text';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/form';
 import { IconButton } from '@/components/icon-button';
-import { EpisodePlayer, MiniPlayer } from '@/components/podcast-player';
+import { EpisodePlayer } from '@/components/podcast-player';
 import { SourceTile, VideoThumbnail } from '@/components/reading-ui';
 import { SendToChatSheet } from '@/components/send-to-chat-sheet';
 import { Icon } from '@/components/ui/icon';
@@ -132,7 +132,6 @@ export default function ArticleScreen() {
           <Text className="text-center text-sm text-muted dark:text-muted-dark">Opens on its own site, where its usual cookies and ads apply.</Text>
         </View>
       </ScrollView>
-      <MiniPlayer hideFor={article.articleId} />
       <ActionSheet actions={sheet} onClose={() => setSheet(null)} />
       {account ? <SendToChatSheet account={account} text={sending} onClose={() => setSending(null)} /> : null}
     </View>

@@ -10,6 +10,7 @@ import {
   BACK_SECONDS,
   FORWARD_SECONDS,
   clock,
+  closePodcast,
   lengthLabel,
   nextRate,
   playEpisode,
@@ -138,6 +139,16 @@ export function EpisodePlayer({ episode }: { episode: Episode }) {
         {episode.durationSeconds ? (
           <Text className="text-sm text-muted dark:text-muted-dark">{lengthLabel(episode.durationSeconds)}</Text>
         ) : null}
+        {current ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Stop"
+            accessibilityHint="Stops the episode and closes the player; it resumes where you stopped"
+            onPress={() => void closePodcast()}
+            className="rounded-full border border-border px-3 py-1 active:bg-surface-raised dark:border-border-dark dark:active:bg-surface-raised-dark">
+            <Text className="text-sm font-bold text-ink dark:text-ink-dark">Stop</Text>
+          </Pressable>
+        ) : null}
       </View>
       <Text className="text-center text-sm text-muted dark:text-muted-dark">Plays from the podcast’s own server.</Text>
     </View>
@@ -145,8 +156,9 @@ export function EpisodePlayer({ episode }: { episode: Episode }) {
 }
 
 /**
- * The playing episode, as a bar at the bottom of Feeds: artwork, title, show, play or pause. Tapping it opens the
- * episode. Hidden when nothing is loaded (or on that episode's own screen).
+ * The playing episode, as a bar: artwork, title, show, play or pause, and stop (owner 2026-12-04: a way to stop it, not
+ * just pause it). Tapping it opens the episode. Hidden when nothing is loaded (or on that episode's own screen). It sits
+ * above the tabs (TabLayout) and under other screens (components/now-playing-bar), so it's there wherever I go in the app.
  */
 export function MiniPlayer({ hideFor }: { hideFor?: string }) {
   const palette = usePalette();
@@ -179,7 +191,24 @@ export function MiniPlayer({ hideFor }: { hideFor?: string }) {
         <IconButton accessibilityLabel={player.playing ? 'Pause' : 'Play'} onPress={toggle}>
           <Icon name={player.playing ? 'pause' : 'play'} size={24} color={palette.ink} />
         </IconButton>
+        <IconButton accessibilityLabel="Stop" onPress={() => void closePodcast()}>
+          <Icon name="close" size={24} color={palette.muted} />
+        </IconButton>
       </View>
     </View>
   );
+}
+
+/** The tabs, which show the bar above their own bar (TabLayout). */
+const TAB_PATHS = new Set(['/', '/search', '/notifications', '/messages']);
+/** Screens with their own bottom (a composer, a full-screen view, a camera) or before signing in. */
+const OWN_BOTTOM = [
+  '/chat/', '/post/', '/compose', '/reply/', '/viewer', '/video', '/call', '/scan', '/enable-', '/intro', '/security-alert', '/report/',
+  '/welcome', '/login', '/signup', '/verify-email', '/forgot-password', '/i/',
+];
+
+/** Whether the app-wide bar goes under the screen at this path (pure; exported for tests). */
+export function nowPlayingBarOn(pathname: string): boolean {
+  if (TAB_PATHS.has(pathname)) return false;
+  return !OWN_BOTTOM.some((p) => pathname === p.replace(/\/$/, '') || pathname.startsWith(p));
 }

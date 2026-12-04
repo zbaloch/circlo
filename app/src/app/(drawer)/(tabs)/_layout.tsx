@@ -1,5 +1,7 @@
 import { Tabs } from 'expo-router';
+import { View } from 'react-native';
 
+import { MiniPlayer } from '@/components/podcast-player';
 import { DrawerAvatarButton, HeaderBar } from '@/components/ui/header';
 import { TabBar, type TabSpec } from '@/components/ui/tab-bar';
 import { CHAT_ENABLED } from '@/lib/features';
@@ -30,7 +32,13 @@ export default function TabLayout() {
   const unreadChats = hasUnreadChats(useConversations(), useBlocked());
   return (
     <Tabs
-      tabBar={(props) => <TabBar {...props} tabs={TABS} dots={{ notifications: unseenRequests || activity.unseen > 0, messages: unreadChats }} />}
+      // A podcast that's playing shows above the tabs, with pause and stop (owner 2026-12-04).
+      tabBar={(props) => (
+        <View>
+          <MiniPlayer />
+          <TabBar {...props} tabs={TABS} dots={{ notifications: unseenRequests || activity.unseen > 0, messages: unreadChats }} />
+        </View>
+      )}
       screenOptions={{
         header: ({ options }) => (
           <HeaderBar title={options.title} left={<DrawerAvatarButton />} right={options.headerRight?.({ canGoBack: false })} />

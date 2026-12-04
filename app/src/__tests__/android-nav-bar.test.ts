@@ -9,7 +9,8 @@ describe('keeping clear of the Android navigation bar', () => {
   const options = (name: string) => root.match(new RegExp(`<Stack\\.Screen name="${name.replace(/[[\]/]/g, '\\$&')}" options=\\{([^}]*\\}?[^}]*)\\}`))?.[1] ?? '';
 
   it('pads screens with the standard header by the bar’s height', () => {
-    expect(root).toMatch(/paddingBottom: insets\.bottom/);
+    // …unless a podcast's bar sits under the screen, which keeps clear of it instead (owner 2026-12-04).
+    expect(root).toMatch(/paddingBottom: nowPlaying \? 0 : insets\.bottom/);
     for (const name of ['profile', 'circles', 'devices', 'settings/index', 'settings/account', 'settings/notifications', 'settings/privacy',
       'settings/about', 'edit-profile', 'friend/[id]', 'scan', 'circle/[n]', 'preview/[id]', 'new-message', 'report/[id]', 'change-password']) {
       expect([name, options(name)]).toEqual([name, expect.stringMatching(/^page\(/)]);
