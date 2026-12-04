@@ -475,6 +475,100 @@ no SFU; built, see "Group calls" below).
    Calls are built as an ordinary feature, TURN over 443 is there for reliability, and Circlo doesn't advertise
    calls as working where other apps' calls are blocked. Get legal advice before promoting Circlo in those countries.
 
+## Importers: Instagram, Facebook, Snapchat (owner request 2026-12-04, planned, not built)
+
+Years of photos are what keep people on the big networks. Each of the three lets people download their own data, so
+Circlo reads that download and turns it into the person's own Circlo posts. **Build order**: Instagram (closest to
+Circlo, and its Close Friends list fits a circle), then Facebook (Meta's two exports are alike, so it reuses most of
+the code), then Snapchat Memories (Snapchat now charges for Memories storage over a free amount, so people are
+looking for a new home for them). Same rules as 2.0: older apps keep working and every server change is additive.
+
+**Never logs into anyone's account and never scrapes.** The person downloads their archive from the platform and
+picks the file(s) in Circlo; that is all Circlo touches.
+
+### Rules (owner 2026-12-04)
+
+1. **Only my own content.** My photos, videos, captions and dates. Never other people's comments, likes, tags
+   or messages: they didn't agree to be on Circlo. Location tags and coordinates in the export are dropped (no
+   locations, as everywhere). Mentions in a caption stay as plain text I wrote, never links.
+2. **Read on the device.** The archive is opened in the app; it is never uploaded and the server never sees it. Each
+   photo and video goes through `lib/media` like any upload (re-encoded, EXIF/GPS and metadata boxes removed).
+3. **Keep the original date.** Re-encoding removes it, so the date comes from the export's JSON. An imported post
+   sits in the timeline at its original date, never at the top.
+4. **I choose who sees it, while importing** (owner: "users can choose while importing what they want by default for
+   the full import"). Before anything is uploaded, one **default audience for the whole import** (the same choices
+   as Compose: Only me, Everyone, or one or more circles), shown preselected as Only me. Then I can change it for a
+   year, a kind (posts, stories, reels, albums) or a single post, and untick anything to leave it out. Afterwards
+   each imported post is an ordinary post: its audience can be changed like any other.
+5. **No noise for friends.** Imported posts never notify anyone, never count as new in the daily email or badges,
+   and (rule 3) never land at the top of a timeline, whatever audience I chose.
+6. **Friends don't come across.** Exports hold names and handles, never emails, and Circlo has no search. Instagram's
+   Close Friends (and Facebook's friends) are shown **on the device only** as a list to invite: "Copy my invite link"
+   to send them on Instagram or Facebook. The names are never sent to the server.
+7. **Undo.** "Remove everything I imported from Instagram" deletes those posts and their media in one go.
+8. **Web app first.** People download these archives on a computer, and they can be several GB in several zip files,
+   which phones handle badly. Phones come later, once the web importer is proven.
+
+### What each export gives (check against a real export before building: the formats change)
+
+| | How the person gets it | What Circlo takes |
+|---|---|---|
+| **Instagram** (Threads is in the same download) | Accounts Center → Your information and permissions → Download your information → JSON, All time, High media quality | Posts (photos, carousels, videos) with captions and dates; reels; stories archive (off by default, since stories were meant to vanish); the Close Friends list for rule 6 |
+| **Facebook** | Same place, Facebook profile, JSON | Posts with my photos/videos and text; albums (each album's photos with its name as the text); life events as text posts (optional). Not check-ins, not other people's posts on my wall, not friends' tags |
+| **Snapchat** | Settings → My Data, with Memories included (or the Memories export) | Saved Memories (photos, videos) with dates; a snap's caption only if it's in the export. Snapchat's Memories may come as time-limited download links rather than files: if so, the app fetches each link itself (on the web this may be blocked by the browser, and then Snapchat waits for the phone importer) |
+
+Known gotcha: Meta's JSON writes text as UTF-8 bytes escaped as Latin-1 (`Ã©` for "é"), so captions are
+decoded once more before use. Fixtures in tests are **made-up** exports in the real shape; never commit a real one
+(the repo is public).
+
+### Server (`imports` package)
+
+- `POST /v1/posts` takes an optional **`imported`**: `{ source: instagram | facebook | snapchat, at: <original time>,
+  key: <SHA-256 of source + the item's id in the export> }`. With it: `created_at` is `at` (not in the future, not
+  before 2004), no activity, push or digest entry is made, and the post keeps `imported_source`. The key is unique
+  per author (stored as the hash), so running the same import again, or resuming one, skips what's already in:
+  the server answers with the existing post instead of making a second one.
+- Posts gain optional `importedFrom` (`instagram` …) in `Post`; older apps ignore it, newer ones show a small
+  "From Instagram" beside the date.
+- Imports have their own allowance instead of the 30 posts a minute and 5 GB a day (`UploadController.DAILY_BYTES`)
+  that a person posting by hand never reaches; see the owner decisions for how much.
+- `DELETE /v1/imports/{source}`: deletes my posts with that `imported_source` and their media (rule 7).
+- Migration: `posts.imported_source`, `posts.imported_key` (hash, unique with `author_id`), nullable.
+- Imported posts are ordinary posts for everything else: the same access checks, in my export, gone with my account.
+
+### App (web first)
+
+- **Settings → Import from Instagram / Facebook / Snapchat**: a short how-to (where to download, which options to
+  pick), then pick the zip file(s). Unzipped in the browser, entry by entry (a streaming zip reader), so a 5 GB
+  archive never sits in memory.
+- **Review**: a grid by year with counts ("2019 · 143 posts"), kinds as switches (posts, reels, stories, albums), the
+  **default audience** picker on top (rule 4), and per-year / per-post overrides and unticks. Shows the total size
+  and what fits in my storage.
+- **Import**: uploads one post at a time with a progress bar; the tab must stay open. Progress is kept in local
+  storage, and the server's keys make it safe to stop and resume later from the same files.
+- Posts over the post limits: see the owner decisions (carousels have up to 20 items, captions up to 2,200
+  characters, Facebook albums hundreds).
+- **Invite list** (rule 6) at the end, from Close Friends or friends, on the device only.
+- Tests first: a parser per source over made-up fixtures (dates, carousels, videos, text decoding, skipped kinds,
+  locations dropped); the review's audience choices; resuming; the server's `imported` handling (`ImportsIT`: no
+  notifications, original date ordering, key reuse, delete by source, access checks unchanged).
+
+### Website and stores
+
+- Privacy policy: imports are read on the device, the archive never leaves it, only the chosen posts are uploaded,
+  and other people's data in the archive is left out. Support page: how to download each archive.
+- No new kind of data for the store privacy labels (photos, videos and text are already declared).
+
+### Owner decisions needed before importers
+
+1. **Posts with more than 4 photos** (Instagram carousels, Facebook albums): (a) imported posts may hold up to 20,
+   shown as 4 with "+16" (check first how 1.2/1.3 apps draw more than 4), or (b) split into posts of 4. Recommended:
+   (a), and Facebook albums become one post per 20 photos.
+2. **Captions over 1,500 characters**: allow imported text up to 5,000 (recommended), or cut it.
+3. **Storage**: an Instagram archive can be several GB, and media lives on Circlo's own server. Decide the free
+   allowance for imports (and whether importing waits for the storage plans), and check the server's disk first.
+4. **Stories**: off by default (recommended) or on.
+
 ---
 
 # Original plan (2026-10-25)
