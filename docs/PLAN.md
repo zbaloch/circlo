@@ -533,6 +533,8 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
 - Imports have their own allowance instead of the 30 posts a minute and 5 GB a day (`UploadController.DAILY_BYTES`)
   that a person posting by hand never reaches; see the owner decisions for how much.
 - `DELETE /v1/imports/{source}`: deletes my posts with that `imported_source` and their media (rule 7).
+- With `imported`, a post may have up to 20 items, photos and videos mixed, and text up to 5,000 characters. Every
+  post read takes `?media=all`; without it (older apps) a post gets at most 4 photos and never a mix (format table).
 - Migration: `posts.imported_source`, `posts.imported_key` (hash, unique with `author_id`), nullable.
 - Imported posts are ordinary posts for everything else: the same access checks, in my export, gone with my account.
 
@@ -546,8 +548,8 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
   and what fits in my storage.
 - **Import**: uploads one post at a time with a progress bar; the tab must stay open. Progress is kept in local
   storage, and the server's keys make it safe to stop and resume later from the same files.
-- Posts over the post limits: see the owner decisions (carousels have up to 20 items, captions up to 2,200
-  characters, Facebook albums hundreds).
+- Carousels, albums and long text follow the owner decisions and the format table below (20 items, mixed allowed,
+  5,000 characters).
 - **Invite list** (rule 6) at the end, from Close Friends or friends, on the device only.
 - Tests first: a parser per source over made-up fixtures (dates, carousels, videos, text decoding, skipped kinds,
   locations dropped); the review's audience choices; resuming; the server's `imported` handling (`ImportsIT`: no
@@ -559,15 +561,37 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
   and other people's data in the archive is left out. Support page: how to download each archive.
 - No new kind of data for the store privacy labels (photos, videos and text are already declared).
 
-### Owner decisions needed before importers
+### Owner decisions (2026-12-04: "go with your recommendations for all four")
 
-1. **Posts with more than 4 photos** (Instagram carousels, Facebook albums): (a) imported posts may hold up to 20,
-   shown as 4 with "+16" (check first how 1.2/1.3 apps draw more than 4), or (b) split into posts of 4. Recommended:
-   (a), and Facebook albums become one post per 20 photos.
-2. **Captions over 1,500 characters**: allow imported text up to 5,000 (recommended), or cut it.
-3. **Storage**: an Instagram archive can be several GB, and media lives on Circlo's own server. Decide the free
-   allowance for imports (and whether importing waits for the storage plans), and check the server's disk first.
-4. **Stories**: off by default (recommended) or on.
+1. **More than 4 photos**: an imported post holds up to **20 items**, photos and videos mixed (as an Instagram
+   carousel), drawn as 4 tiles with "+16" on the last. Facebook albums become one post per 20 photos, in order,
+   each with the album's name. Posts made by hand keep 4 photos or 1 video.
+2. **Long text**: imported text up to **5,000 characters** (hand-made posts keep 1,500). The rare longer Facebook
+   post is cut at 5,000 with "…".
+3. **Storage**: importing doesn't wait for the storage plans. Imports count toward the same total as everything else
+   (Settings → Storage), with the draft free allowance of **5 GB**. The review screen shows what fits and lets me
+   choose (newest first by default); the rest can wait for a paid plan. Before building, check the media storage's
+   free space and decide whether imports move media to Hetzner Object Storage first.
+4. **Stories**: off by default; one switch turns them on.
+
+### Does Circlo's post format fit? (checked 2026-12-04 against `Attachments`, `MediaGrid`, `UploadController`)
+
+Mostly yes: photos (JPEG/PNG/WebP/GIF), videos (MP4/MOV/WebM up to 512 MB and 1 hour), text, and every photo
+shape (`singlePhotoShape` covers 1:2 to 3:1, so Instagram's 4:5, square and 1.91:1 and 9:16 stories all fit) are
+already handled. What changes or is left out:
+
+| What | Today | For imports |
+|---|---|---|
+| Carousels over 4 items, albums | 4 photos or 1 video (`Attachments.MAX_PER_ITEM`, `too_much_media`) | Up to 20 on imported posts (decision 1); a new tile grid with "+N" and a play mark on video tiles; the viewer swipes through all of them, videos playing in place |
+| Photos and videos mixed in one post | Not allowed (`videos == 1 && items.size() > 1`) | Allowed on imported posts only |
+| **Older apps (1.2, 1.3)** | `MediaGrid` draws only the video if there is one, and only 3 tiles for 5+ photos | Newer apps ask for all items (`?media=all`, as `?replies=all`). Older apps get a post they draw correctly: its first 4 photos, or, for a carousel that's all videos, its first video. They never get more than 4 or a mix |
+| Captions over 1,500 | `invalid_text` | Up to 5,000 (decision 2) |
+| Text-only posts (Facebook statuses) | Fine | As they are; a shared link stays as a link in the text |
+| Snapchat overlays (captions, stickers, drawings) | — | If the export gives the overlay as a separate picture, it's drawn onto photos before upload; videos come without it (re-encoding video in the browser is too slow) |
+| Videos over 512 MB or 1 hour (Facebook Lives) | Refused | Skipped, listed on the review screen as "too long to import" |
+| Reels with Instagram's licensed music | — | Imported as they are, for the people I share with; Circlo never plays them to anyone else |
+| Other people's reshared posts, check-ins, polls, tags of friends, feelings, comments, likes | — | Left out (rule 1; Circlo has no reposts) |
+| Alt text, filters, likes counts | Circlo has none | Dropped |
 
 ---
 
