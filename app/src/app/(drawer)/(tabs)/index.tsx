@@ -19,6 +19,9 @@ import { onLiveChange } from '@/lib/live';
 import { pushRoute } from '@/lib/push-route';
 import { dismissPost, retryPost, useOutbox } from '@/lib/outbox';
 import { offerBackgroundChecksNow, onNotificationOpened } from '@/lib/background-check';
+import { CALLS_ENABLED } from '@/lib/features';
+import { askForCallsUpFront } from '@/lib/microphone';
+import { systemCalls } from '@/lib/system-calls';
 import type { StoredAccount } from '@/lib/keystore';
 import { newSignIns } from '@/lib/security-events';
 import type { FeedPost } from '@/lib/posts';
@@ -50,7 +53,12 @@ export default function HomeScreen() {
   // (the system popup only follows a "yes" there). Tapping one of their notifications opens the Notifications tab.
   useEffect(() => {
     if (!account) return;
-    offerBackgroundChecksNow().then((offer) => offer && router.push('/enable-notifications'));
+    // Then, on a later start, the microphone and camera, so the first call can be answered from the lock screen
+    // (owner 2026-12-04).
+    offerBackgroundChecksNow().then((offer) => {
+      if (offer) router.push('/enable-notifications');
+      else if (CALLS_ENABLED && systemCalls.available) void askForCallsUpFront();
+    });
     // A tapped notification opens what it's about: the reply, the chat or the requests.
     return onNotificationOpened((data) => router.navigate(pushRoute(data)));
   }, [account]);

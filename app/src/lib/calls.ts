@@ -8,7 +8,8 @@ import type { components } from '@/api/schema';
 import { claimAudio, releaseAudio } from './audio-focus';
 import { callAudio } from './call-audio';
 import { onLiveChange } from './live';
-import { allowedAlready, ensureCamera, ensureMicrophone } from './microphone';
+import { showAlert } from './dialog';
+import { allowAfterAnsweringOnPhone, ensureCamera, ensureMicrophone } from './microphone';
 import { getMedia, newPeer, newStream } from './rtc';
 import type { CandidateInit, Facing, IceServer, Peer, PeerEvent, SessionInit, Sender, Stream, Track } from './rtc-types';
 import { type SystemCallEnd, systemCalls } from './system-calls';
@@ -567,20 +568,22 @@ async function joinMesh(callId: string, camera: boolean): Promise<StartProblem> 
 
 /**
  * Answers the call ringing here (with the camera, for a video call, unless `camera` is false). `fromPhone`: answered on
- * the phone's own screen (perhaps locked), where Circlo's permission pages can't show: only what's already allowed.
+ * the phone's own screen (perhaps locked): Circlo asks for what isn't allowed yet once it's in front, where it can
+ * (lib/microphone allowAfterAnsweringOnPhone).
  */
 export async function answerCall(camera = true, fromPhone = false): Promise<StartProblem> {
   const callId = state.callId;
   if (state.phase !== 'incoming' || !callId) return null;
   callAudio.stopRinging();
   if (ringTimer) clearTimeout(ringTimer);
-  const mic = fromPhone ? ((await allowedAlready('microphone')) ? 'granted' : 'denied') : await ensureMicrophone();
+  const mic = fromPhone ? await allowAfterAnsweringOnPhone('microphone') : await ensureMicrophone();
   if (mic !== 'granted') {
     if (fromPhone) systemCalls.failedToAnswer(callId);
     declineCall(fromPhone);
-    return mic === 'blocked' ? 'Turn on the microphone for Circlo in Settings to answer calls.' : null;
+    if (mic === 'blocked') return 'Turn on the microphone for Circlo in Settings to answer calls.';
+    return fromPhone ? 'Circlo needs your microphone to answer calls. Allow it, and the next call goes through.' : null;
   }
-  const withCamera = state.video && camera ? (fromPhone ? await allowedAlready('camera') : (await ensureCamera()) === 'granted') : false;
+  const withCamera = state.video && camera ? (await (fromPhone ? allowAfterAnsweringOnPhone('camera') : ensureCamera())) === 'granted' : false;
   const res = await api.POST('/v1/calls/{callId}/answer', { params: { path: { callId } } }).catch(() => null);
   if (!res?.data) {
     if (fromPhone) systemCalls.failedToAnswer(callId);
@@ -761,7 +764,9 @@ async function ringFor(c: ServerCall) {
 async function answeredOnPhone(callId: string) {
   if (state.callId !== callId || state.phase !== 'incoming') await refresh();
   if (state.callId === callId && state.phase === 'incoming') {
-    await answerCall(true, true);
+    // Nothing else shows why it didn't connect (the phone's screen just ends the call).
+    const problem = await answerCall(true, true);
+    if (problem) showAlert('Call', problem);
     return;
   }
   // Gone already (they gave up, or another device of mine answered).

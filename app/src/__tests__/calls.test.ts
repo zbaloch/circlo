@@ -103,8 +103,11 @@ let mockCam = 'granted';
 jest.mock('@/lib/microphone', () => ({
   ensureMicrophone: async () => mockMic,
   ensureCamera: async () => mockCam,
-  allowedAlready: async (kind: string) => (kind === 'camera' ? mockCam : mockMic) === 'granted',
+  allowAfterAnsweringOnPhone: (kind: string) => mockAfterPhone(kind),
 }));
+const mockAfterPhone = jest.fn(async (kind: string) => (kind === 'camera' ? mockCam : mockMic));
+const mockAlert = jest.fn();
+jest.mock('@/lib/dialog', () => ({ showAlert: (...a: unknown[]) => mockAlert(...a) }));
 // The phone's own call screens (CallKit / Telecom): off unless a test turns them on.
 let mockPhone: SystemCallEvents | null = null;
 const mockSystem = {
@@ -385,7 +388,7 @@ describe('the phone’s own call screens (calls ring with Circlo closed)', () =>
     expect(getCall()).toMatchObject({ phase: 'connecting', callId: 'c1' });
   });
 
-  it('without the microphone allowed, answering on the lock screen fails there and declines', async () => {
+  it('without the microphone allowed, answering on the lock screen fails there, declines and says why', async () => {
     mockMic = 'denied';
     mockReplies['GET /v1/calls/current'] = ringing;
     await act(async () => refresh());
@@ -395,6 +398,30 @@ describe('the phone’s own call screens (calls ring with Circlo closed)', () =>
     expect(mockCalls.some((c) => c.path === '/v1/calls/{callId}/decline')).toBe(true);
     expect(mockCalls.some((c) => c.path === '/v1/calls/{callId}/answer')).toBe(false);
     expect(getCall().phase).toBe('idle');
+    expect(mockAlert).toHaveBeenCalledWith('Call', 'Circlo needs your microphone to answer calls. Allow it, and the next call goes through.');
+  });
+
+  // Owner 2026-12-04: answered on Android's call screen with the microphone not yet allowed, it didn't connect.
+  it('answering on the phone’s screen asks for the microphone (and the camera) the way it can there, then connects', async () => {
+    mockReplies['GET /v1/calls/current'] = ringing;
+    mockReplies['POST /v1/calls/{callId}/answer'] = answered;
+    mockReplies['GET /v1/calls/{callId}/signals'] = offer;
+    await act(async () => refresh());
+    act(() => mockPhone!.answered('c1'));
+    await flush();
+    expect(mockAfterPhone).toHaveBeenCalledWith('microphone');
+    expect(mockAfterPhone).toHaveBeenCalledWith('camera');
+    expect(mockCalls.some((c) => c.path === '/v1/calls/{callId}/answer')).toBe(true);
+    expect(mockAlert).not.toHaveBeenCalled();
+  });
+
+  it('turned off in Settings: answering on the phone’s screen says where to turn it on', async () => {
+    mockMic = 'blocked';
+    mockReplies['GET /v1/calls/current'] = ringing;
+    await act(async () => refresh());
+    act(() => mockPhone!.answered('c1'));
+    await flush();
+    expect(mockAlert).toHaveBeenCalledWith('Call', 'Turn on the microphone for Circlo in Settings to answer calls.');
   });
 
   it('declined on the phone’s screen: the caller hears it', async () => {
