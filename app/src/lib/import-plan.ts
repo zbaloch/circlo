@@ -7,7 +7,7 @@
  * the person picks something else for them. Pure.
  */
 import type { Audience } from './addressbook';
-import type { ImportItem, ImportKind } from './instagram-import';
+import type { ImportItem, ImportKind } from './import-download';
 
 export type ImportPlan = {
   defaultAudience: Audience;
@@ -19,10 +19,17 @@ export type ImportPlan = {
   excluded: string[];
 };
 
-export const KIND_LABELS: Record<ImportKind, string> = { post: 'Posts', reel: 'Reels', story: 'Stories', archived: 'Archived posts' };
+export const KIND_LABELS: Record<ImportKind, string> = {
+  post: 'Posts',
+  reel: 'Reels',
+  story: 'Stories',
+  archived: 'Archived posts',
+  album: 'Albums',
+  other: 'Other photos and videos',
+};
 
 /** Stories were meant to vanish, so they start off (owner 2026-12-04); archived posts are in, as Only me (owner 2026-12-05). */
-const KINDS_ON: Record<ImportKind, boolean> = { post: true, reel: true, story: false, archived: true };
+const KINDS_ON: Record<ImportKind, boolean> = { post: true, reel: true, story: false, archived: true, album: true, other: true };
 
 export const yearOf = (item: ImportItem) => new Date(item.at).getUTCFullYear();
 export const bytesOf = (item: ImportItem) => item.media.reduce((n, m) => n + m.bytes, 0);

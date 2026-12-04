@@ -9,8 +9,8 @@ jest.mock('@/lib/me', () => ({ useMe: () => mockMe }));
 
 describe('Settings and privacy', () => {
   it('lists one link per area, Devices first, as on X', () => {
-    expect(SETTINGS_PAGES.map((p) => p.title)).toEqual(['Devices', 'Your account', 'Storage', 'Import from Instagram', 'Display', 'Notifications', 'Privacy and safety', 'About Circlo']);
-    expect(SETTINGS_PAGES.map((p) => p.href)).toEqual(['/devices', '/settings/account', '/settings/storage', '/settings/import', '/settings/display', '/settings/notifications', '/settings/privacy', '/settings/about']);
+    expect(SETTINGS_PAGES.map((p) => p.title)).toEqual(['Devices', 'Your account', 'Storage', 'Import from Instagram', 'Import from Facebook', 'Display', 'Notifications', 'Privacy and safety', 'About Circlo']);
+    expect(SETTINGS_PAGES.map((p) => p.href)).toEqual(['/devices', '/settings/account', '/settings/storage', '/settings/import', '/settings/import-facebook', '/settings/display', '/settings/notifications', '/settings/privacy', '/settings/about']);
     for (const p of SETTINGS_PAGES) expect(p.subtitle).toBeTruthy();
   });
 

@@ -13,6 +13,7 @@ export const SETTINGS_PAGES: Page[] = [
   { icon: 'person-outline', title: 'Your account', subtitle: 'Change your password, export your data or delete your account.', href: '/settings/account' },
   { icon: 'images', title: 'Storage', subtitle: 'See how much space your photos and videos use.', href: '/settings/storage' },
   { icon: 'download-outline', title: 'Import from Instagram', subtitle: 'Bring your photos and videos into Circlo, with their captions and dates.', href: '/settings/import' },
+  { icon: 'download-outline', title: 'Import from Facebook', subtitle: 'Bring your posts, photos, videos and albums into Circlo, with their dates.', href: '/settings/import-facebook' },
   { icon: 'contrast-outline', title: 'Display', subtitle: 'Light, dark or dim, or the way your device is set.', href: '/settings/display' },
   { icon: 'notifications-outline', title: 'Notifications', subtitle: 'Choose how Circlo tells you about new things.', href: '/settings/notifications' },
   { icon: 'shield-checkmark-outline', title: 'Privacy and safety', subtitle: 'Who can add you, who sees you in shared circles, and the people you’ve blocked.', href: '/settings/privacy' },

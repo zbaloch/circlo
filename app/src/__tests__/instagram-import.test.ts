@@ -1,4 +1,5 @@
-import { caption, fixMetaText, readInstagram } from '@/lib/instagram-import';
+import { caption, fixMetaText } from '@/lib/import-download';
+import { readInstagram } from '@/lib/instagram-import';
 import type { Archive } from '@/lib/zip-reader';
 
 // Made-up downloads in the shape Instagram writes (never a real one: the repo is public).
@@ -88,7 +89,7 @@ describe('reading my Instagram download', () => {
   });
 
   it('lists my Close Friends to invite', async () => {
-    expect((await readInstagram(archive(FILES))).closeFriends).toEqual(['ana.k', 'bilal']);
+    expect((await readInstagram(archive(FILES))).friends).toEqual(['ana.k', 'bilal']);
   });
 
   it('a file missing from the parts I picked, and one too big, are counted, not imported', async () => {

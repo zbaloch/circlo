@@ -6,7 +6,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 
 import { api, ok } from '@/api/client';
-import type { ImportSource, RunDeps } from './import-run';
+import { IMPORT_SOURCES, type ImportSource, type RunDeps } from './import-run';
 import { apiAudience } from './circles';
 import type { NewAttachment } from './media';
 import { prepare, upload } from './media';
@@ -80,7 +80,7 @@ export function browserDeps(archive: Archive, userId: string, source: ImportSour
 export type ImportSummary = { source: ImportSource; posts: number };
 
 export async function fetchImports(): Promise<ImportSummary[]> {
-  return ok(await api.GET('/v1/imports')).filter((s): s is ImportSummary => s.source === 'instagram');
+  return ok(await api.GET('/v1/imports')).filter((s): s is ImportSummary => IMPORT_SOURCES.includes(s.source as ImportSource));
 }
 
 /** Deletes every post I imported from this network; returns how many. */

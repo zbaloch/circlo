@@ -475,7 +475,7 @@ no SFU; built, see "Group calls" below).
    Calls are built as an ordinary feature, TURN over 443 is there for reliability, and Circlo doesn't advertise
    calls as working where other apps' calls are blocked. Get legal advice before promoting Circlo in those countries.
 
-## Importers: Instagram, Facebook, Snapchat (owner request 2026-12-04; Instagram built for v1.4)
+## Importers: Instagram, Facebook, Snapchat (owner request 2026-12-04; Instagram and Facebook built for v1.4)
 
 Years of photos are what keep people on the big networks. Each of the three lets people download their own data, so
 Circlo reads that download and turns it into the person's own Circlo posts. **Build order**: Instagram (closest to
@@ -514,7 +514,7 @@ picks the file(s) in Circlo; that is all Circlo touches.
 | | How the person gets it | What Circlo takes |
 |---|---|---|
 | **Instagram** (Threads is in the same download) | Accounts Center → Your information and permissions → Download your information → JSON, All time, High media quality | Posts (photos, carousels, videos) with captions and dates; reels; stories archive (off by default, since stories were meant to vanish); the Close Friends list for rule 6 |
-| **Facebook** | Same place, Facebook profile, JSON | Posts with my photos/videos and text; albums (each album's photos with its name as the text); life events as text posts (optional). Not check-ins, not other people's posts on my wall, not friends' tags |
+| **Facebook** | Same place, Facebook profile, JSON (accountscenter.facebook.com/info_and_permissions/dyi/) | Posts with my photos/videos and text, and words-only posts (a link I shared stays in the text); albums I made (photos not already in a post, up to 20 to a post with the album's name); other photos and videos not in a post (Facebook's own albums such as Mobile uploads and Profile pictures, your_videos, uncategorised photos), one to a post; stories (off by default); friends' names for rule 6. Not check-ins' places, posts in groups, other people's posts on my wall, friends' tags, or posts that only reshare something from Facebook or Instagram. Life events not yet |
 | **Snapchat** | Settings → My Data, with Memories included (or the Memories export) | Saved Memories (photos, videos) with dates; a snap's caption only if it's in the export. Snapchat's Memories may come as time-limited download links rather than files: if so, the app fetches each link itself (on the web this may be blocked by the browser, and then Snapchat waits for the phone importer) |
 
 Known gotcha: Meta's JSON writes text as UTF-8 bytes escaped as Latin-1 (`Ã©` for "é"), so captions are
@@ -544,13 +544,20 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
 - Imported posts are ordinary posts for everything else: the same access checks, in my export, gone with my account.
 - Tests: `ImportsIT` (date and no notifying, never twice, the limits, older apps, removing, storage, other people).
 
-### App (built for Instagram, v1.4; web app only)
+### App (built for Instagram and Facebook, v1.4; web app only)
 
-- **Settings → Import from Instagram** (`app/settings/import.tsx`): how to download (Accounts Center, JSON, All time,
-  High quality), then pick the zip file(s). On phones the screen says to use the web app.
+- **Settings → Import from Instagram / Import from Facebook** (`app/settings/import.tsx`, `import-facebook.tsx`, both
+  `components/import-screen` with the network's details from `lib/import-sources`): a button straight to the network's
+  Download your information page (owner 2026-12-05: Meta makes it hard to find), every step in both versions of Meta's
+  wording ("Create export" / "Download or transfer information"; JSON, All time, High quality), then pick the zip
+  file(s). On phones the screen says to use the web app, with the same button.
 - `lib/zip-reader`: reads the picked zips without loading them whole: the central directory only, then each entry
   sliced out and inflated with the browser's DecompressionStream; Zip64; several parts read as one. No library
   (zip.js needs WebAssembly and workers, which the web bundle doesn't take well).
+- `lib/import-download`: what the readers share (item types, Meta's escaped text, captions cut at 5,000, finding the
+  media a JSON names; more than 20 photos make several posts). `lib/facebook-import`: your_posts(…)_N.json, album/N.json,
+  your_videos.json, your_uncategorized_photos.json, stories/*.json and your_friends.json (or friends.json), in today's
+  layout (your_facebook_activity/posts/…) or the older one (posts/, photos_and_videos/); each photo once.
 - `lib/instagram-import`: finds posts_N.json, archived_posts.json, reels.json, stories.json, close_friends.json and the
   pre-2020 media.json wherever they are, and each file by the end of its path. Captions decoded (Meta's escaped
   UTF-8), cut at 5,000. HEIC and other types, files missing from the picked parts and files over the limits are
@@ -564,7 +571,7 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
 - The album grid (`MediaGrid` → `AlbumGrid`): the first 4 as tiles, a play mark on videos, "+N" on the last; a photo
   opens the viewer (all the post's photos swipe), a video opens full screen.
 - **Invite list** (rule 6) at the end, from Close Friends, on the device only, with "Get my invite link".
-- Tests: `zip-reader`, `instagram-import`, `import-plan`, `import-run`, `import-screen`, `album-grid`.
+- Tests: `zip-reader`, `instagram-import`, `facebook-import`, `import-plan`, `import-run`, `import-screen`, `album-grid`.
 
 ### Website and stores
 

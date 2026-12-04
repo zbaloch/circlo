@@ -1,6 +1,6 @@
 import type { Audience } from '@/lib/addressbook';
 import { runImport, type RunDeps } from '@/lib/import-run';
-import type { ImportItem } from '@/lib/instagram-import';
+import type { ImportItem } from '@/lib/import-download';
 import type { NewAttachment, PreparedItem } from '@/lib/media';
 
 const item = (id: string, iso: string, paths: string[], text = id): ImportItem => ({

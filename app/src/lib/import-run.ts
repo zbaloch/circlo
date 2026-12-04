@@ -6,10 +6,12 @@
  * started again. Pure apart from what it's given.
  */
 import type { Audience } from './addressbook';
-import type { ImportItem } from './instagram-import';
+import type { ImportItem } from './import-download';
 import type { NewAttachment, PreparedItem } from './media';
 
-export type ImportSource = 'instagram';
+/** The networks this app imports from (Snapchat later). */
+export type ImportSource = 'instagram' | 'facebook';
+export const IMPORT_SOURCES: ImportSource[] = ['instagram', 'facebook'];
 
 export type RunDeps = {
   /** A file from the download. */

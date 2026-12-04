@@ -97,6 +97,7 @@ function Navigator() {
         <Stack.Screen name="settings/account" options={page('Your account')} />
         <Stack.Screen name="settings/storage" options={page('Storage')} />
         <Stack.Screen name="settings/import" options={page('Import')} />
+        <Stack.Screen name="settings/import-facebook" options={page('Import')} />
         <Stack.Screen name="settings/growth" options={page('Growth')} />
         <Stack.Screen name="settings/display" options={page('Display')} />
         <Stack.Screen name="settings/notifications" options={page('Notifications')} />

@@ -79,7 +79,7 @@
   connect again. Blocked people never see each other's messages, in any chat, nor get notified about each other. Signup
   never says an email has an account: it answers 201 and emails that address that it has one, with no code
   (`SecurityAlerts.signupWithYourEmail`); only `username_taken` is refused.
-- Importers (owner 2026-12-04, v1.4; PLAN.md "Importers"): `posts.ImportController`. The app reads the person's own
+- Importers (owner 2026-12-04, v1.4; PLAN.md "Importers"; the app imports from Instagram and Facebook): `posts.ImportController`. The app reads the person's own
   download on their device; only their chosen posts arrive, one at a time, at `POST /v1/imports/{source}/posts`: kept at
   their original date (2004 to now), never notifying anyone or counting toward an evening note, up to 20 photos and
   videos together and 5,000 characters, and never twice (`posts.imported_key`, a SHA-256 the app makes, unique per

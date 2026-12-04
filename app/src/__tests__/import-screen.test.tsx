@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { Platform } from 'react-native';
 
 import ImportScreen from '@/app/settings/import';
+import ImportFacebookScreen from '@/app/settings/import-facebook';
 import type { RunDeps } from '@/lib/import-run';
 import type { Archive } from '@/lib/zip-reader';
 
@@ -130,6 +131,49 @@ describe('importing from Instagram', () => {
     mockPicked = { paths: ['x/index.html'], size: () => 1, blob: async () => new Blob(['']), text: async () => '<html>' };
     await render(<ImportScreen />);
     await fireEvent.press(screen.getByRole('button', { name: 'Choose your download (zip files)' }));
-    await waitFor(() => expect(screen.getByText(/doesn’t look like an Instagram download in JSON/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/doesn’t look like your Instagram download in JSON/)).toBeTruthy());
+  });
+});
+
+// Settings → Import from Facebook (owner 2026-12-05, v1.4): the same screen, with Facebook's page, steps and kinds.
+const FB: Record<string, string> = {
+  'fb/your_facebook_activity/posts/your_posts__check_ins__photos_and_videos_1.json': JSON.stringify([
+    { timestamp: t('2012-03-04T10:00:00Z'), data: [{ post: 'First status' }] },
+    { timestamp: t('2015-06-01T12:00:00Z'), data: [{ post: 'Beach' }], attachments: [{ data: [{ media: { uri: 'your_facebook_activity/posts/media/Beach_1/1.jpg', creation_timestamp: t('2015-06-01T12:00:00Z') } }] }] },
+  ]),
+  'fb/your_facebook_activity/posts/media/Beach_1/1.jpg': 'jpeg',
+  'fb/your_facebook_activity/posts/album/0.json': JSON.stringify({ name: 'Summer', photos: [{ uri: 'your_facebook_activity/posts/media/Summer_2/a.jpg', creation_timestamp: t('2015-07-01T00:00:00Z') }] }),
+  'fb/your_facebook_activity/posts/media/Summer_2/a.jpg': 'jpeg',
+  'fb/connections/friends/your_friends.json': JSON.stringify({ friends_v2: [{ name: 'Ana Kovač' }, { name: 'Bilal' }] }),
+};
+const fbArchive: Archive = { paths: Object.keys(FB), size: (p) => FB[p].length, blob: async (p) => new Blob([FB[p]]), text: async (p) => FB[p] };
+
+describe('importing from Facebook', () => {
+  it('links straight to Facebook’s Download your information page and spells out the steps', async () => {
+    await render(<ImportFacebookScreen />);
+    expect(screen.getByText('Import from Facebook')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Open Facebook’s download page' }));
+    expect(mockOpenLink).toHaveBeenLastCalledWith('https://accountscenter.facebook.com/info_and_permissions/dyi/');
+    expect(screen.getByText(/Create export \(on some accounts it’s called Download or transfer information\), then choose your Facebook profile/)).toBeTruthy();
+    expect(screen.getByText(/tick Posts \(it has your photos, videos and albums\) and Friends and followers/)).toBeTruthy();
+    expect(screen.getByText(/Format: JSON \(not HTML\)/)).toBeTruthy();
+    expect(screen.getByText(/7\. Come back here and choose all the zip files/)).toBeTruthy();
+  });
+
+  it('reads the download, imports posts of words only and albums at their dates, and lists friends to invite', async () => {
+    mockPicked = fbArchive;
+    await render(<ImportFacebookScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose your download (zip files)' }));
+    await waitFor(() => expect(screen.getByText('Your Facebook')).toBeTruthy());
+    expect(screen.getByText(/2 posts, 1 albums/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Import 3 posts' }));
+    await waitFor(() => expect(screen.getByText('Import finished')).toBeTruthy());
+    expect(mockSent.map((s) => [s.text, s.at, s.media.length, s.audience])).toEqual([
+      ['Summer', '2015-07-01T00:00:00.000Z', 1, { kind: 'onlyMe' }],
+      ['Beach', '2015-06-01T12:00:00.000Z', 1, { kind: 'onlyMe' }],
+      ['First status', '2012-03-04T10:00:00.000Z', 0, { kind: 'onlyMe' }],
+    ]);
+    expect(screen.getByText('Invite your Facebook friends')).toBeTruthy();
+    expect(screen.getByText(/Ana Kovač · Bilal/)).toBeTruthy();
   });
 });

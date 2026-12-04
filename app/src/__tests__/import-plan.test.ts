@@ -13,7 +13,7 @@ import {
   withYear,
   withYearAudience,
 } from '@/lib/import-plan';
-import type { ImportItem, ImportKind } from '@/lib/instagram-import';
+import type { ImportItem, ImportKind } from '@/lib/import-download';
 
 const item = (id: string, kind: ImportKind, iso: string, bytes = 10): ImportItem => ({
   id,
