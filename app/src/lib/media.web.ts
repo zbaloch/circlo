@@ -145,25 +145,40 @@ function put(url: string, file: Prepared, onProgress: (sent: number) => void): P
   });
 }
 
-export async function upload(items: PreparedItem[], onProgress?: (fraction: number) => void): Promise<NewAttachment[]> {
+/** How many items one request for upload slots may cover (the server takes 8 files: 4 items with their previews). */
+const SLOTS_PER_REQUEST = 4;
+
+/**
+ * Uploads prepared items, asking for slots 4 items at a time (an imported post may have 20). `forImport`: files for an
+ * imported post, which the server checks against the free storage (413 `storage_full`).
+ */
+export async function upload(items: PreparedItem[], onProgress?: (fraction: number) => void, opts: { forImport?: boolean } = {}): Promise<NewAttachment[]> {
   if (items.length === 0) return [];
-  const files = items.flatMap((i) => [i.full, i.preview]);
-  const slots = ok(await api.POST('/v1/media/uploads', { body: { files: files.map((f) => ({ size: f.blob.size, mime: f.mime as never })) } }));
-  const total = files.reduce((a, f) => a + f.blob.size, 0);
+  const total = items.reduce((a, i) => a + i.full.blob.size + i.preview.blob.size, 0);
   let done = 0;
-  for (let i = 0; i < files.length; i++) {
-    await put(slots[i].putUrl, files[i], (sent) => onProgress?.((done + sent) / total));
-    done += files[i].blob.size;
-    onProgress?.(done / total);
+  const out: NewAttachment[] = [];
+  for (let start = 0; start < items.length; start += SLOTS_PER_REQUEST) {
+    const batch = items.slice(start, start + SLOTS_PER_REQUEST);
+    const files = batch.flatMap((i) => [i.full, i.preview]);
+    const body = { files: files.map((f) => ({ size: f.blob.size, mime: f.mime as never })), ...(opts.forImport ? { forImport: true } : {}) };
+    const slots = ok(await api.POST('/v1/media/uploads', { body }));
+    for (let i = 0; i < files.length; i++) {
+      await put(slots[i].putUrl, files[i], (sent) => onProgress?.((done + sent) / total));
+      done += files[i].blob.size;
+      onProgress?.(done / total);
+    }
+    batch.forEach((item, i) =>
+      out.push({
+        type: item.type,
+        objectKey: slots[2 * i].objectKey,
+        previewKey: slots[2 * i + 1].objectKey,
+        width: item.full.width,
+        height: item.full.height,
+        durationMs: item.durationMs,
+      }),
+    );
   }
-  return items.map((item, i) => ({
-    type: item.type,
-    objectKey: slots[2 * i].objectKey,
-    previewKey: slots[2 * i + 1].objectKey,
-    width: item.full.width,
-    height: item.full.height,
-    durationMs: item.durationMs,
-  }));
+  return out;
 }
 
 export async function uploadAvatar(media: PickedMedia): Promise<string> {

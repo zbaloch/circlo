@@ -475,7 +475,7 @@ no SFU; built, see "Group calls" below).
    Calls are built as an ordinary feature, TURN over 443 is there for reliability, and Circlo doesn't advertise
    calls as working where other apps' calls are blocked. Get legal advice before promoting Circlo in those countries.
 
-## Importers: Instagram, Facebook, Snapchat (owner request 2026-12-04, planned, not built)
+## Importers: Instagram, Facebook, Snapchat (owner request 2026-12-04; Instagram built for v1.4)
 
 Years of photos are what keep people on the big networks. Each of the three lets people download their own data, so
 Circlo reads that download and turns it into the person's own Circlo posts. **Build order**: Instagram (closest to
@@ -521,39 +521,50 @@ Known gotcha: Meta's JSON writes text as UTF-8 bytes escaped as Latin-1 (`Ã©` 
 decoded once more before use. Fixtures in tests are **made-up** exports in the real shape; never commit a real one
 (the repo is public).
 
-### Server (`imports` package)
+### Server (built for Instagram, v1.4: `posts.ImportController`, V57)
 
-- `POST /v1/posts` takes an optional **`imported`**: `{ source: instagram | facebook | snapchat, at: <original time>,
-  key: <SHA-256 of source + the item's id in the export> }`. With it: `created_at` is `at` (not in the future, not
-  before 2004), no activity, push or digest entry is made, and the post keeps `imported_source`. The key is unique
-  per author (stored as the hash), so running the same import again, or resuming one, skips what's already in:
-  the server answers with the existing post instead of making a second one.
-- Posts gain optional `importedFrom` (`instagram` …) in `Post`; older apps ignore it, newer ones show a small
-  "From Instagram" beside the date.
-- Imports have their own allowance instead of the 30 posts a minute and 5 GB a day (`UploadController.DAILY_BYTES`)
-  that a person posting by hand never reaches; see the owner decisions for how much.
-- `DELETE /v1/imports/{source}`: deletes my posts with that `imported_source` and their media (rule 7).
-- With `imported`, a post may have up to 20 items, photos and videos mixed, and text up to 5,000 characters. Every
-  post read takes `?media=all`; without it (older apps) a post gets at most 4 photos and never a mix (format table).
-- Migration: `posts.imported_source`, `posts.imported_key` (hash, unique with `author_id`), nullable.
+- `POST /v1/imports/{source}/posts` (`instagram`; `facebook` and `snapchat` are accepted for later) with
+  `{ text, audience, at: <original time>, key: <SHA-256 of source + the item's id in the download>, media }`. The
+  post's `created_at` is `at` (not in the future, not before 2004: `invalid_date`); no "New posts", push or
+  evening-note count; `imported_source` and `imported_key` kept. The key is unique per author, so the same import
+  run again or resumed makes nothing new: the answer is 200 with the post already made (201 for a new one). A
+  separate endpoint, not a field on `POST /v1/posts`, so imports have their own limits (300 a minute) and aren't
+  counted as "posts/created" in usage counts.
+- An imported post may have up to 20 items, photos and videos together (`Attachments.attach(..., album)`,
+  `MAX_IMPORTED`), and up to 5,000 characters (`posts.body` is VARCHAR(5000) since V57). Posts made by hand keep
+  1,500 characters and 4 photos or 1 video.
+- Apps that send `albums` in X-Circlo-Features (1.4) get every item. Others (1.2, 1.3) get, for a post with more than
+  4 photos or photos and videos together, its first 4 photos, or its first video when it has no photo
+  (`Attachments.forOlderApps`, in `PostController.views`, so the feed, profiles, threads and previews all agree).
+- `Post.importedFrom` (`instagram` …, null otherwise); older apps ignore it, 1.4 shows "from Instagram" beside the date.
+- `POST /v1/media/uploads` takes `forImport: true`: the files must fit in the 5 GB of free storage with everything
+  already kept (`UploadController.IMPORT_FREE_BYTES`), else 413 `storage_full`. The 5 GB a day still applies.
+- `GET /v1/imports` (per network, how many posts) and `DELETE /v1/imports/{source}` (deletes them with their replies,
+  likes and files: rule 7).
 - Imported posts are ordinary posts for everything else: the same access checks, in my export, gone with my account.
+- Tests: `ImportsIT` (date and no notifying, never twice, the limits, older apps, removing, storage, other people).
 
-### App (web first)
+### App (built for Instagram, v1.4; web app only)
 
-- **Settings → Import from Instagram / Facebook / Snapchat**: a short how-to (where to download, which options to
-  pick), then pick the zip file(s). Unzipped in the browser, entry by entry (a streaming zip reader), so a 5 GB
-  archive never sits in memory.
-- **Review**: a grid by year with counts ("2019 · 143 posts"), kinds as switches (posts, reels, stories, albums), the
-  **default audience** picker on top (rule 4), and per-year / per-post overrides and unticks. Shows the total size
-  and what fits in my storage.
-- **Import**: uploads one post at a time with a progress bar; the tab must stay open. Progress is kept in local
-  storage, and the server's keys make it safe to stop and resume later from the same files.
-- Carousels, albums and long text follow the owner decisions and the format table below (20 items, mixed allowed,
-  5,000 characters).
-- **Invite list** (rule 6) at the end, from Close Friends or friends, on the device only.
-- Tests first: a parser per source over made-up fixtures (dates, carousels, videos, text decoding, skipped kinds,
-  locations dropped); the review's audience choices; resuming; the server's `imported` handling (`ImportsIT`: no
-  notifications, original date ordering, key reuse, delete by source, access checks unchanged).
+- **Settings → Import from Instagram** (`app/settings/import.tsx`): how to download (Accounts Center, JSON, All time,
+  High quality), then pick the zip file(s). On phones the screen says to use the web app.
+- `lib/zip-reader`: reads the picked zips without loading them whole: the central directory only, then each entry
+  sliced out and inflated with the browser's DecompressionStream; Zip64; several parts read as one. No library
+  (zip.js needs WebAssembly and workers, which the web bundle doesn't take well).
+- `lib/instagram-import`: finds posts_N.json, archived_posts.json, reels.json, stories.json, close_friends.json and the
+  pre-2020 media.json wherever they are, and each file by the end of its path. Captions decoded (Meta's escaped
+  UTF-8), cut at 5,000. HEIC and other types, files missing from the picked parts and files over the limits are
+  counted and left out. Threads posts and the HTML download aren't read (the screen asks for JSON).
+- `lib/import-plan` (rule 4): the whole import's audience first (starts as Only me), then per kind, year or post (the
+  most specific wins); posts and reels on, stories and archived posts off; what fits in the free space ticked, newest
+  first.
+- `lib/import-run`: newest first, each post's photos and videos prepared like any upload (`lib/media`), uploaded with
+  `forImport`, then sent; rate limits waited out, dropped connections retried, a full storage stops it, Stop works,
+  and done keys are kept in local storage so a second run skips what's in.
+- The album grid (`MediaGrid` → `AlbumGrid`): the first 4 as tiles, a play mark on videos, "+N" on the last; a photo
+  opens the viewer (all the post's photos swipe), a video opens full screen.
+- **Invite list** (rule 6) at the end, from Close Friends, on the device only, with "Get my invite link".
+- Tests: `zip-reader`, `instagram-import`, `import-plan`, `import-run`, `import-screen`, `album-grid`.
 
 ### Website and stores
 
@@ -582,9 +593,9 @@ already handled. What changes or is left out:
 
 | What | Today | For imports |
 |---|---|---|
-| Carousels over 4 items, albums | 4 photos or 1 video (`Attachments.MAX_PER_ITEM`, `too_much_media`) | Up to 20 on imported posts (decision 1); a new tile grid with "+N" and a play mark on video tiles; the viewer swipes through all of them, videos playing in place |
+| Carousels over 4 items, albums | 4 photos or 1 video (`Attachments.MAX_PER_ITEM`, `too_much_media`) | Up to 20 on imported posts (decision 1); a new tile grid with "+N" and a play mark on video tiles; a photo opens the viewer, where the post's photos swipe, and a video opens full screen |
 | Photos and videos mixed in one post | Not allowed (`videos == 1 && items.size() > 1`) | Allowed on imported posts only |
-| **Older apps (1.2, 1.3)** | `MediaGrid` draws only the video if there is one, and only 3 tiles for 5+ photos | Newer apps ask for all items (`?media=all`, as `?replies=all`). Older apps get a post they draw correctly: its first 4 photos, or, for a carousel that's all videos, its first video. They never get more than 4 or a mix |
+| **Older apps (1.2, 1.3)** | `MediaGrid` draws only the video if there is one, and only 3 tiles for 5+ photos | 1.4 says `albums` in X-Circlo-Features and gets all items. Older apps get a post they draw correctly: its first 4 photos, or, for a carousel that's all videos, its first video. They never get more than 4 or a mix |
 | Captions over 1,500 | `invalid_text` | Up to 5,000 (decision 2) |
 | Text-only posts (Facebook statuses) | Fine | As they are; a shared link stays as a link in the text |
 | Snapchat overlays (captions, stickers, drawings) | — | If the export gives the overlay as a separate picture, it's drawn onto photos before upload; videos come without it (re-encoding video in the browser is too slow) |

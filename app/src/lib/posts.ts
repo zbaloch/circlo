@@ -4,6 +4,7 @@
  */
 import { api, ok } from '@/api/client';
 import type { components } from '@/api/schema';
+import type { ImportedFrom } from '@/lib/imported-from';
 
 import { loadAddressBook, type AddressBook, type Audience } from './addressbook';
 import { apiAudience, fromApiAudience, validAudience } from './circles';
@@ -33,7 +34,10 @@ export type FeedPost = {
   likedByMe: boolean;
   /** What the post is about (a Shelf item as posted), if anything. */
   shelf?: ShelfCard | null;
+  /** The network an imported post came from (v1.4), shown beside its date. */
+  importedFrom?: ImportedFrom | null;
 };
+
 
 type PostRow = components['schemas']['Post'];
 
@@ -55,6 +59,7 @@ export function fromRow(row: PostRow, myId: string): FeedPost {
     likeCount: row.likeCount,
     likedByMe: row.likedByMe,
     shelf: row.shelf ? cardFrom(row.shelf) : null,
+    importedFrom: row.importedFrom ?? null,
   };
 }
 

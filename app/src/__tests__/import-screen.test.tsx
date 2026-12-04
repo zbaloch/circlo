@@ -1,0 +1,121 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
+
+import ImportScreen from '@/app/settings/import';
+import type { RunDeps } from '@/lib/import-run';
+import type { Archive } from '@/lib/zip-reader';
+
+// Settings → Import from Instagram (owner 2026-12-04, v1.4): pick the download, choose who sees the posts while
+// importing (owner: a default for the whole import first, then Only me, Family, Friends… for parts), import.
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({
+  router: { push: (p: unknown) => mockPush(p), back: jest.fn() },
+  useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
+}));
+jest.mock('@/api/client', () => ({}));
+jest.mock('@/lib/session', () => ({ useSession: () => ({ status: 'signedIn', account: { userId: 'me' } }) }));
+jest.mock('@/lib/addressbook', () => ({
+  ...jest.requireActual('@/lib/addressbook'),
+  loadAddressBook: async () => ({ contacts: {}, circleDefs: [{ id: 1, name: 'Family', membersVisible: true }, { id: 2, name: 'Close Friends', membersVisible: true }] }),
+}));
+jest.mock('@/lib/storage-usage', () => ({ ...jest.requireActual('@/lib/storage-usage'), fetchStorage: async () => ({ usedBytes: 0 }) }));
+
+const t = (iso: string) => Date.parse(iso) / 1000;
+const FILES: Record<string, string> = {
+  'ig/your_instagram_activity/media/posts_1.json': JSON.stringify([
+    { media: [{ uri: 'media/posts/201905/a.jpg', creation_timestamp: t('2019-05-01T18:30:00Z'), title: 'Sunset' }] },
+    { media: [{ uri: 'media/posts/202207/b.jpg', creation_timestamp: t('2022-07-01T09:00:00Z'), title: 'Trip' }] },
+  ]),
+  'ig/your_instagram_activity/media/stories.json': JSON.stringify({ ig_stories: [{ uri: 'media/stories/202401/s.jpg', creation_timestamp: t('2024-01-05T08:00:00Z') }] }),
+  'ig/connections/followers_and_following/close_friends.json': JSON.stringify({ relationships_close_friends: [{ string_list_data: [{ value: 'ana.k' }] }] }),
+  'ig/media/posts/201905/a.jpg': 'jpeg',
+  'ig/media/posts/202207/b.jpg': 'jpeg',
+  'ig/media/stories/202401/s.jpg': 'jpeg',
+};
+const mockArchive: Archive = {
+  paths: Object.keys(FILES),
+  size: (p) => FILES[p].length,
+  blob: async (p) => new Blob([FILES[p]]),
+  text: async (p) => FILES[p],
+};
+const mockSent: Parameters<RunDeps['create']>[0][] = [];
+let mockPicked: Archive | null = mockArchive;
+jest.mock('@/lib/import-web', () => ({
+  IMPORT_FREE_BYTES: 5 * 1024 ** 3,
+  pickDownload: async () => mockPicked,
+  fetchImports: async () => [],
+  loadDone: async () => new Set(),
+  removeImported: jest.fn(),
+  browserDeps: (): RunDeps => ({
+    read: async () => new Blob(['x']),
+    prepare: async (_f, type) => ({ type, full: {}, preview: {}, durationMs: 0 }) as never,
+    upload: async (items) => items.map(() => ({ type: 'image', objectKey: 'k', previewKey: 'p', width: 1, height: 1, durationMs: 0 })),
+    create: async (body) => {
+      mockSent.push(body);
+      return true;
+    },
+    sha256: async (s) => s,
+    done: new Set(),
+    remember: async () => undefined,
+    sleep: async () => undefined,
+  }),
+}));
+
+beforeEach(() => {
+  mockSent.length = 0;
+  mockPicked = mockArchive;
+  jest.replaceProperty(Platform, 'OS', 'web');
+});
+
+describe('importing from Instagram', () => {
+  it('phones point to the web app, where the download can be read', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await render(<ImportScreen />);
+    expect(screen.getByText(/open app\.hellocirclo\.com/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Choose your download/ })).toBeNull();
+  });
+
+  it('reads the download, starts as Only me with stories off, and imports with the audience chosen for everything', async () => {
+    await render(<ImportScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose your download (zip files)' }));
+    await waitFor(() => expect(screen.getByText('Your Instagram')).toBeTruthy());
+    expect(screen.getByText(/2 posts, 1 stories/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Import 2 posts' })).toBeTruthy();
+
+    // The whole import's audience, chosen first: Family.
+    await fireEvent.press(screen.getByRole('button', { name: 'Who sees everything you import' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: /Family/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Import 2 posts' }));
+    await waitFor(() => expect(screen.getByText('Import finished')).toBeTruthy());
+    expect(mockSent.map((s) => [s.text, s.at, s.audience])).toEqual([
+      ['Trip', '2022-07-01T09:00:00.000Z', { kind: 'circles', ids: [1] }],
+      ['Sunset', '2019-05-01T18:30:00.000Z', { kind: 'circles', ids: [1] }],
+    ]);
+    expect(screen.getByText('2 posts imported.')).toBeTruthy();
+    // Close Friends to invite, from the download, on this device only.
+    expect(screen.getByText('@ana.k')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Get my invite link' })));
+    expect(mockPush).toHaveBeenCalledWith('/invite');
+  });
+
+  it('a year can have its own audience, and one can be left out', async () => {
+    await render(<ImportScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose your download (zip files)' }));
+    await waitFor(() => expect(screen.getByText('Your Instagram')).toBeTruthy());
+    await fireEvent.press(screen.getByRole('button', { name: 'Who sees your posts from 2019' }));
+    await fireEvent.press(screen.getByRole('radio', { name: /Everyone/ }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Import 2022' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Import 1 post' }));
+    await waitFor(() => expect(screen.getByText('Import finished')).toBeTruthy());
+    expect(mockSent.map((s) => [s.text, s.audience])).toEqual([['Sunset', { kind: 'everyone' }]]);
+  });
+
+  it('says so when the files aren’t an Instagram download in JSON', async () => {
+    mockPicked = { paths: ['x/index.html'], size: () => 1, blob: async () => new Blob(['']), text: async () => '<html>' };
+    await render(<ImportScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose your download (zip files)' }));
+    await waitFor(() => expect(screen.getByText(/doesn’t look like an Instagram download in JSON/)).toBeTruthy());
+  });
+});

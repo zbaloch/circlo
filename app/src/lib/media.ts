@@ -127,35 +127,49 @@ async function prepareGif(media: PickedMedia): Promise<PreparedItem | null> {
   return { type: 'image', full: { file: out, mime: 'image/gif', width, height }, preview, durationMs: 0 };
 }
 
-/** Uploads prepared items. `onProgress` gets 0..1 over the total size. */
-export async function upload(items: PreparedItem[], onProgress?: (fraction: number) => void): Promise<NewAttachment[]> {
+/** How many items one request for upload slots may cover (the server takes 8 files: 4 items with their previews). */
+const SLOTS_PER_REQUEST = 4;
+
+/**
+ * Uploads prepared items, asking for slots 4 items at a time. `onProgress` gets 0..1 over the total size. `forImport`:
+ * files for an imported post (checked against the free storage; imports run in the web app for now).
+ */
+export async function upload(items: PreparedItem[], onProgress?: (fraction: number) => void, opts: { forImport?: boolean } = {}): Promise<NewAttachment[]> {
   if (items.length === 0) return [];
-  const files = items.flatMap((i) => [i.full, i.preview]);
-  const slots = ok(await api.POST('/v1/media/uploads', { body: { files: files.map((f) => ({ size: f.file.size, mime: f.mime as never })) } }));
-  const total = files.reduce((a, f) => a + f.file.size, 0);
+  const total = items.reduce((a, i) => a + i.full.file.size + i.preview.file.size, 0);
   let done = 0;
-  for (let i = 0; i < files.length; i++) {
-    const f = files[i];
-    const slot = slots[i];
-    if (!slot || slot.size !== f.file.size) throw new Error('bad upload slot');
-    const res = await f.file.upload(slot.putUrl, {
-      httpMethod: 'PUT',
-      uploadType: UploadType.BINARY_CONTENT,
-      headers: { 'Content-Type': f.mime },
-      onProgress: ({ bytesSent }) => onProgress?.((done + bytesSent) / total),
-    });
-    if (res.status !== 200) throw new Error(`upload failed (${res.status})`);
-    done += f.file.size;
-    onProgress?.(done / total);
+  const out: NewAttachment[] = [];
+  for (let start = 0; start < items.length; start += SLOTS_PER_REQUEST) {
+    const batch = items.slice(start, start + SLOTS_PER_REQUEST);
+    const files = batch.flatMap((i) => [i.full, i.preview]);
+    const body = { files: files.map((f) => ({ size: f.file.size, mime: f.mime as never })), ...(opts.forImport ? { forImport: true } : {}) };
+    const slots = ok(await api.POST('/v1/media/uploads', { body }));
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const slot = slots[i];
+      if (!slot || slot.size !== f.file.size) throw new Error('bad upload slot');
+      const res = await f.file.upload(slot.putUrl, {
+        httpMethod: 'PUT',
+        uploadType: UploadType.BINARY_CONTENT,
+        headers: { 'Content-Type': f.mime },
+        onProgress: ({ bytesSent }) => onProgress?.((done + bytesSent) / total),
+      });
+      if (res.status !== 200) throw new Error(`upload failed (${res.status})`);
+      done += f.file.size;
+      onProgress?.(done / total);
+    }
+    batch.forEach((item, i) =>
+      out.push({
+        type: item.type,
+        objectKey: slots[2 * i].objectKey,
+        previewKey: slots[2 * i + 1].objectKey,
+        width: item.full.width,
+        height: item.full.height,
+        durationMs: item.durationMs,
+      }),
+    );
   }
-  return items.map((item, i) => ({
-    type: item.type,
-    objectKey: slots[2 * i].objectKey,
-    previewKey: slots[2 * i + 1].objectKey,
-    width: item.full.width,
-    height: item.full.height,
-    durationMs: item.durationMs,
-  }));
+  return out;
 }
 
 /** Uploads one photo for my profile (a square-ish 1024 px JPEG without metadata); returns its object key. */

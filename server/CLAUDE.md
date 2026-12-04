@@ -79,6 +79,13 @@
   connect again. Blocked people never see each other's messages, in any chat, nor get notified about each other. Signup
   never says an email has an account: it answers 201 and emails that address that it has one, with no code
   (`SecurityAlerts.signupWithYourEmail`); only `username_taken` is refused.
+- Importers (owner 2026-12-04, v1.4; PLAN.md "Importers"): `posts.ImportController`. The app reads the person's own
+  download on their device; only their chosen posts arrive, one at a time, at `POST /v1/imports/{source}/posts`: kept at
+  their original date (2004 to now), never notifying anyone or counting toward an evening note, up to 20 photos and
+  videos together and 5,000 characters, and never twice (`posts.imported_key`, a SHA-256 the app makes, unique per
+  author: a repeat answers 200 with the existing post). Apps without `albums` in X-Circlo-Features get any post's items
+  through `Attachments.forOlderApps` (at most 4 photos, never a mix). Upload slots with `forImport` must fit in the 5 GB
+  free storage (413 `storage_full`). `DELETE /v1/imports/{source}` removes all of one network's imported posts.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.

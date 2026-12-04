@@ -8,6 +8,7 @@ import { Avatar } from '@/components/avatar';
 import { MediaGrid } from '@/components/post-media';
 import { ShelfPostCard } from '@/components/shelf-ui';
 import type { OutboxItem } from '@/lib/outbox';
+import { IMPORTED_FROM } from '@/lib/imported-from';
 import type { FeedPost } from '@/lib/posts';
 import { fullTime, relativeTime } from '@/lib/time';
 import { useNow } from '@/lib/use-now';
@@ -92,7 +93,10 @@ export function PostDetail({ post, name, handle, avatarUrl, audience, onReply, o
       {post.shelf ? <ShelfPostCard card={post.shelf} /> : null}
       {post.media.length ? <MediaGrid media={post.media} onPress={onMediaPress} /> : null}
       <View className="flex-row flex-wrap items-center gap-2">
-        <Text className="text-[15px] text-muted dark:text-muted-dark">{fullTime(post.createdAtMs)}</Text>
+        <Text className="text-[15px] text-muted dark:text-muted-dark">
+          {fullTime(post.createdAtMs)}
+          {post.importedFrom ? ` · from ${IMPORTED_FROM[post.importedFrom]}` : ''}
+        </Text>
         {audience ? (
           <View className="flex-row items-center gap-1">
             <Icon name={audienceIcon(post.audience?.kind)} size={12} color={palette.muted} />
@@ -133,6 +137,12 @@ export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onRe
               </Text>
             ) : null}
             <Text className="shrink-0 text-[15px] text-muted dark:text-muted-dark">· {relativeTime(post.createdAtMs, now)}</Text>
+            {post.importedFrom ? (
+              // An imported post (v1.4) keeps its original date; this says where it was first posted.
+              <Text numberOfLines={1} className="shrink text-[15px] text-muted dark:text-muted-dark">
+                · from {IMPORTED_FROM[post.importedFrom]}
+              </Text>
+            ) : null}
             {audience ? (
               // Who it's for, after the time (only ever on my own posts), so it doesn't take a line of its own.
               <View className="shrink flex-row items-center gap-1">
