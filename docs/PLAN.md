@@ -588,8 +588,8 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
    post is cut at 5,000 with "…".
 3. **Storage**: importing doesn't wait for the storage plans. Imports count toward the same total as everything else
    (Settings → Storage), with the draft free allowance of **5 GB**. The review screen shows what fits and lets me
-   choose (newest first by default); the rest can wait for a paid plan. Before building, check the media storage's
-   free space and decide whether imports move media to Hetzner Object Storage first.
+   choose (newest first by default); the rest can wait for a paid plan. Checked 2026-12-05: photos and videos already
+   live in Hetzner Object Storage, not on the server's disk, so imports need no move.
 4. **Stories**: off by default; one switch turns them on.
 
 ### Does Circlo's post format fit? (checked 2026-12-04 against `Attachments`, `MediaGrid`, `UploadController`)
