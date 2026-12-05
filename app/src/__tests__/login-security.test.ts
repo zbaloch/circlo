@@ -68,6 +68,12 @@ describe('login error messages', () => {
     expect(describeError(new ApiError(409, 'email_taken'))).toMatch(/already a Circlo account/);
     expect(describeError(new ApiError(400, 'invalid_code'))).toMatch(/code isn’t right/);
   });
+
+  // The server's limit is what counts (an app can be ahead of or behind it), so the message names no number.
+  it('explains circle problems', () => {
+    expect(describeError(new ApiError(409, 'too_many_circles'))).toBe('You have all the circles you can. Delete one to make another.');
+    expect(describeError(new ApiError(400, 'invalid_circle_name'))).toBe('A circle’s name can be up to 40 characters.');
+  });
 });
 
 describe('what people type', () => {

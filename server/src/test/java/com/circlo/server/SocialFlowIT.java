@@ -81,10 +81,15 @@ class SocialFlowIT extends IntegrationTest {
         assertThat(a.get("/v1/friends").get(0)).containsEntry("circles", List.of(2, 6));
         assertThat(a.status("DELETE", "/v1/circles/6", null)).isEqualTo(200);
         assertThat(a.get("/v1/friends").get(0)).containsEntry("circles", List.of(2));
-        for (int i = 0; i < 3; i++) {
-            a.call("POST", "/v1/circles", Map.of("name", "Extra " + i));
+        for (int i = 0; i < 5; i++) {
+            assertThat(a.status("POST", "/v1/circles", Map.of("name", "Extra " + i))).isEqualTo(201);
         }
+        assertThat(a.get("/v1/circles")).hasSize(10);
         assertThat(a.call("POST", "/v1/circles", Map.of("name", "One too many")).getBody()).containsEntry("error", "too_many_circles");
+        // A post can go to all ten.
+        List<Integer> all = List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+        assertThat(a.status("POST", "/v1/posts", Map.of("text", "To everyone I sorted", "audience", Map.of("kind", "circles", "circles", all))))
+                .isEqualTo(201);
         // Someone else's circles can't be changed, and a stranger can't be put in mine.
         TestUser stranger = user("soc_stranger");
         assertThat(a.status("PUT", "/v1/friends/" + stranger.userId + "/circles", Map.of("circles", List.of(1)))).isEqualTo(404);

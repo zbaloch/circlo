@@ -11,7 +11,7 @@ import { usePalette } from '@/theme/use-palette';
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 
 /**
- * Your circles: Only me and Everyone, then the circles you made (up to 8), each opening its screen, and New circle.
+ * Your circles: Only me and Everyone, then the circles you made (up to 10), each opening its screen, and New circle.
  * Shown in the People tab's Circles section and on the My Circles screen. Only you ever see circle names and who is in
  * them.
  */

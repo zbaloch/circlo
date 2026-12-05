@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * My circles (owner decision 2026-10-29): up to 8, ids 1–8. New accounts start with Family, Close Friends, School, Work
+ * My circles (owner decision 2026-10-29; 10 since 2026-12-05): up to 10, ids 1–10. New accounts start with Family, Close Friends, School, Work
  * and Acquaintances (owner decision 2026-11-03), which keep their names (owner decision 2026-11-20): a circle with one
  * of those names can't be renamed, and no circle can be renamed to one. Circles people make are renamable by their
  * owner only. A friend can be in any number of them. Circle names and memberships are returned only to their owner and nobody is told
@@ -41,7 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class CircleController {
 
-    public static final int MAX_CIRCLES = 8;
+    public static final int MAX_CIRCLES = 10;
     static final List<String> STARTERS = List.of("Family", "Close Friends", "School", "Work", "Acquaintances");
     /** Starter circles whose people see each other until the owner switches it off. */
     static final Set<String> MEMBERS_VISIBLE = Set.of("Family", "Close Friends");

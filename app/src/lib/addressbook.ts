@@ -10,7 +10,7 @@ import type { StoredAccount } from './keystore';
 /** Who a post is for: only me, all my friends, or one or more of my circles. */
 export type Audience = { kind: 'onlyMe' } | { kind: 'everyone' } | { kind: 'circles'; ids: number[] };
 
-/** One of my circles: an id 1–8, the name only I see, and whether its people see each other (without its name). */
+/** One of my circles: an id 1–10, the name only I see, and whether its people see each other (without its name). */
 export type CircleDef = { id: number; name: string; membersVisible?: boolean };
 
 export type Contact = {
@@ -37,7 +37,7 @@ export const STARTER_CIRCLES: CircleDef[] = [
   { id: 4, name: 'Work', membersVisible: false },
   { id: 5, name: 'Acquaintances', membersVisible: false },
 ];
-export const MAX_CIRCLES = 8;
+export const MAX_CIRCLES = 10;
 
 let cache: { owner: string; book: AddressBook } | null = null;
 let loading: Promise<AddressBook> | null = null;

@@ -2114,7 +2114,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Add a circle (up to 8) */
+        /** Add a circle (up to 10) */
         post: {
             parameters: {
                 query?: never;

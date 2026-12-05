@@ -69,7 +69,8 @@ describe('circles', () => {
     expect(validAudience(book, { kind: 'circles', ids: [2, 2] })).toBe(false);
   });
 
-  it('new circles take the lowest free id, up to 8', () => {
+  it('new circles take the lowest free id, up to 10', () => {
+    expect(MAX_CIRCLES).toBe(10);
     expect(nextCircleId(book)).toBe(7);
     const full = { circleDefs: Array.from({ length: MAX_CIRCLES }, (_, i) => ({ id: i + 1, name: `c${i}` })) };
     expect(nextCircleId(full)).toBeNull();
