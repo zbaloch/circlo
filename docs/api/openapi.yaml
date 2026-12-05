@@ -842,7 +842,7 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/Circle" } }
     post:
-      summary: Add a circle (up to 8)
+      summary: Add a circle (up to 10)
       requestBody: { $ref: "#/components/requestBodies/CircleName" }
       responses:
         "201":

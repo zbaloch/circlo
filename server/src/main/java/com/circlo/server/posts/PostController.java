@@ -5,6 +5,7 @@ import com.circlo.server.notify.Notifier;
 import com.circlo.server.media.Attachments;
 import com.circlo.server.media.MediaSweeper;
 import com.circlo.server.shelf.ShelfItems;
+import com.circlo.server.social.CircleController;
 import com.circlo.server.social.People;
 import com.circlo.server.web.ApiException;
 import com.circlo.server.web.Ids;
@@ -74,7 +75,7 @@ public class PostController {
     // ---------- create ----------
 
     /** `kind`: onlyMe, everyone or circles (with `circles`: one or more of my circle ids). */
-    public record Audience(@NotNull @Pattern(regexp = "onlyMe|everyone|circles") String kind, @Size(max = 8) List<Integer> circles) {}
+    public record Audience(@NotNull @Pattern(regexp = "onlyMe|everyone|circles") String kind, @Size(max = CircleController.MAX_CIRCLES) List<Integer> circles) {}
 
     public record NewPost(@NotNull @Size(max = 4 * MAX_CHARS) String text, @NotNull @Valid Audience audience,
             @Size(max = Attachments.MAX_PER_ITEM) List<Attachments.@Valid NewAttachment> media, @Valid ShelfItems.PostShelf shelf) {}

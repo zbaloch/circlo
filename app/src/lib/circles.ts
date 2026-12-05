@@ -1,5 +1,5 @@
 /**
- * Circles (owner decision 2026-10-29): Only me and Everyone are built in, plus up to 8 circles of my own. A friend can
+ * Circles (owner decision 2026-10-29): Only me and Everyone are built in, plus up to 10 circles of my own. A friend can
  * be in any number; a post goes to Only me, Everyone, or any set of circles, and a circle's posts reach the people
  * who were in it when they were posted. Circle names and memberships are author-only: nobody is told when they're
  * added, moved or removed, and readers never see a circle label.
