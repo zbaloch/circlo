@@ -27,6 +27,8 @@ export const DRAWER_ITEMS: Item[] = [
   { label: 'Todos', icon: 'list-todo', href: '/todos' },
   // Feeds ("reading" in code and the API, as /v1/feed is the timeline): web feeds. A quiet dot when something arrived since I last looked; no counts, no pushes.
   { label: 'Feeds', icon: 'rss-outline', href: '/feeds', dot: 'reading' },
+  // Import (owner 2026-12-05): Instagram, Facebook and Snapchat in one place.
+  { label: 'Import', icon: 'download-outline', href: '/import' },
   // Devices is the first link inside Settings and privacy.
   { label: 'Settings and privacy', icon: 'settings-outline', href: '/settings' },
 ];

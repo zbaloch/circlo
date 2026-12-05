@@ -2376,7 +2376,7 @@ export interface paths {
         put?: never;
         /**
          * Upload slots (presigned PUT URLs locked to each size and type, 15 minutes)
-         * @description Photos up to 25 MB, videos up to 512 MB, voice messages (`audio/mp4`, AAC in MP4) up to 10 MB; larger is `file_too_large`. Another type is `invalid_request`.
+         * @description Photos up to 25 MB, videos up to 512 MB, voice messages (`audio/mp4`, AAC in MP4) up to 10 MB; larger is `file_too_large`. Another type is `invalid_request`. With `forImport` (files for an imported post, v1.4) they must also fit in the 5 GB of free storage with everything already kept, else 413 `storage_full`.
          */
         post: {
             parameters: {
@@ -2394,6 +2394,8 @@ export interface paths {
                             /** @enum {string} */
                             mime: "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "video/mp4" | "video/quicktime" | "video/webm" | "audio/mp4";
                         }[];
+                        /** @description Files for an imported post (counted against the free storage) */
+                        forImport?: boolean;
                     };
                 };
             };
@@ -2414,6 +2416,155 @@ export interface paths {
                     };
                 };
                 400: components["responses"]["Error"];
+                413: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What I've imported, per network */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One row per network I've imported from */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            source: components["schemas"]["ImportSource"];
+                            posts: number;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/imports/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: components["schemas"]["ImportSource"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes every post I imported from this network, with its replies, likes and files */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    source: components["schemas"]["ImportSource"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description How many posts were deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            removed: number;
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/imports/{source}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: components["schemas"]["ImportSource"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Creates one of my posts from my download of another network
+         * @description The app reads the download on the device and sends only my own posts, one at a time. The post keeps its original date (`at`, from 2004 to now; else `invalid_date`), never notifies anyone, may hold up to 20 photos and videos together and up to 5,000 characters. `key` (64 hex characters, a SHA-256 the app makes from the source and the item's id) is unique per person: sending an item already imported answers 200 with that post and makes nothing. Apps that don't send `albums` in X-Circlo-Features get, of any post with more than 4 photos or photos and videos together, its first 4 photos (or its first video when it has no photo).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    source: components["schemas"]["ImportSource"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Up to 5,000 characters; may be empty with media */
+                        text: string;
+                        audience: components["schemas"]["Audience"];
+                        /** Format: date-time */
+                        at: string;
+                        key: string;
+                        media?: components["schemas"]["NewAttachment"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description Already imported; the post made from it then */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Post"];
+                    };
+                };
+                /** @description The new post */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Post"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
             };
         };
         delete?: never;
@@ -5691,7 +5842,11 @@ export interface components {
             audience?: components["schemas"]["Audience"] | null;
             /** @description What the post is about (a Shelf item as posted), or null */
             shelf?: components["schemas"]["ShelfCard"] | null;
+            /** @description The network an imported post came from (v1.4), shown beside its date; null for posts made in Circlo */
+            importedFrom?: components["schemas"]["ImportSource"] | null;
         };
+        /** @enum {string} */
+        ImportSource: "instagram" | "facebook" | "snapchat";
         /** @enum {string} */
         ShelfKind: "book" | "film" | "series" | "album" | "song" | "game" | "thing";
         /** @enum {string} */

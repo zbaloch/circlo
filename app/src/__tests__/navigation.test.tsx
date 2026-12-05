@@ -79,7 +79,7 @@ describe('app shell', () => {
   });
 
   it('drawer has Profile, Shelf, then the personal tools (Rolodex, Todos, Feeds), then Settings and privacy', () => {
-    expect(DRAWER_ITEMS.map((i) => i.label)).toEqual(['Profile', 'Shelf', 'Rolodex', 'Todos', 'Feeds', 'Settings and privacy']);
+    expect(DRAWER_ITEMS.map((i) => i.label)).toEqual(['Profile', 'Shelf', 'Rolodex', 'Todos', 'Feeds', 'Import', 'Settings and privacy']);
   });
 
   it('Home shows the empty state and a labelled compose button', async () => {

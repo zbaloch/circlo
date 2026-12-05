@@ -27,6 +27,7 @@ import ContactBookIcon from '@hugeicons/core-free-icons/ContactBookIcon';
 import ContrastIcon from '@hugeicons/core-free-icons/ContrastIcon';
 import Delete02Icon from '@hugeicons/core-free-icons/Delete02Icon';
 import Download01Icon from '@hugeicons/core-free-icons/Download01Icon';
+import Facebook01Icon from '@hugeicons/core-free-icons/Facebook01Icon';
 import FavouriteIcon from '@hugeicons/core-free-icons/FavouriteIcon';
 import File01Icon from '@hugeicons/core-free-icons/File01Icon';
 import Film01Icon from '@hugeicons/core-free-icons/Film01Icon';
@@ -40,6 +41,7 @@ import HourglassIcon from '@hugeicons/core-free-icons/HourglassIcon';
 import Image01Icon from '@hugeicons/core-free-icons/Image01Icon';
 import ImagesIcon from '@hugeicons/core-free-icons/ImagesIcon';
 import InformationCircleIcon from '@hugeicons/core-free-icons/InformationCircleIcon';
+import InstagramIcon from '@hugeicons/core-free-icons/InstagramIcon';
 import Key01Icon from '@hugeicons/core-free-icons/Key01Icon';
 import Layers01Icon from '@hugeicons/core-free-icons/Layers01Icon';
 import LibraryIcon from '@hugeicons/core-free-icons/LibraryIcon';
@@ -69,6 +71,7 @@ import ScanIcon from '@hugeicons/core-free-icons/ScanIcon';
 import Search01Icon from '@hugeicons/core-free-icons/Search01Icon';
 import SecurityCheckIcon from '@hugeicons/core-free-icons/SecurityCheckIcon';
 import SentIcon from '@hugeicons/core-free-icons/SentIcon';
+import SnapchatIcon from '@hugeicons/core-free-icons/SnapchatIcon';
 import Settings01Icon from '@hugeicons/core-free-icons/Settings01Icon';
 import Share08Icon from '@hugeicons/core-free-icons/Share08Icon';
 import Shield01Icon from '@hugeicons/core-free-icons/Shield01Icon';
@@ -124,6 +127,10 @@ const ICONS = {
   'game-controller-outline': { icon: GameController01Icon },
   'checkmark-done-outline': { icon: TickDouble01Icon },
   'download-outline': { icon: Download01Icon },
+  // The networks Circlo imports from (Import page only).
+  instagram: { icon: InstagramIcon },
+  facebook: { icon: Facebook01Icon },
+  snapchat: { icon: SnapchatIcon },
   'link-outline': { icon: Link01Icon },
   'rss-outline': { icon: RssIcon },
   'send-outline': { icon: SentIcon },

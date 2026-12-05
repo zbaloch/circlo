@@ -93,11 +93,83 @@ export function singlePhotoShape(width: number, height: number): { tall: boolean
   return { tall: shape.ratio < 1, className: shape.className };
 }
 
+/** 2 side by side, 3 as one large plus two stacked, 4 as 2×2. */
+function Tiles({ count, cell }: { count: number; cell: (i: number) => React.ReactNode }) {
+  return (
+    <View className="aspect-[16/9] w-full flex-row gap-0.5 overflow-hidden rounded-2xl">
+      {count === 2 ? (
+        <>
+          {cell(0)}
+          {cell(1)}
+        </>
+      ) : (
+        <>
+          <View className="flex-1 gap-0.5">
+            {cell(0)}
+            {count === 4 ? cell(2) : null}
+          </View>
+          <View className="flex-1 gap-0.5">
+            {cell(1)}
+            {cell(count === 4 ? 3 : 2)}
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+/**
+ * An imported post's album (v1.4: up to 20 photos and videos together, as an Instagram carousel): its first 4 as
+ * tiles, a video with a play mark, and "+16" on the last tile for the rest. A photo opens the viewer on that photo,
+ * where all the post's photos swipe; a video opens full screen.
+ */
+function AlbumGrid({ media, onPress }: { media: Attachment[]; onPress?: (index: number) => void }) {
+  const photos = media.filter((m) => m.type === 'image');
+  const shown = media.slice(0, 4);
+  const more = media.length - shown.length;
+  const cell = (i: number) => {
+    const m = shown[i];
+    const last = i === shown.length - 1 && more > 0;
+    const photoIndex = photos.indexOf(m);
+    const label = m.type === 'video' ? `Play video, ${i + 1} of ${media.length}` : `Photo ${i + 1} of ${media.length}`;
+    return (
+      <Pressable
+        key={m.objectKey}
+        accessibilityRole={m.type === 'video' ? 'button' : 'imagebutton'}
+        accessibilityLabel={last ? `${label}, and ${more} more` : label}
+        onPress={() => {
+          if (m.type === 'video') {
+            openVideo(m);
+            router.push('/video');
+          } else onPress?.(photoIndex);
+        }}
+        className="relative flex-1">
+        <MediaImage objectKey={m.previewKey ?? m.objectKey} url={m.previewUrl ?? m.url} className="h-full w-full" />
+        {m.type === 'video' && !last ? (
+          <View className="absolute inset-0 items-center justify-center">
+            <View className="h-9 w-9 items-center justify-center rounded-full bg-black/60">
+              <Icon name="play" size={18} color="#FFFFFF" />
+            </View>
+          </View>
+        ) : null}
+        {last ? (
+          <View className="absolute inset-0 items-center justify-center bg-black/50">
+            <Text className="text-2xl font-bold text-white">+{more}</Text>
+          </View>
+        ) : null}
+      </Pressable>
+    );
+  };
+  return shown.length === 1 ? cell(0) : <Tiles count={shown.length} cell={cell} />;
+}
+
 /**
  * PLAN.md 2A media: one photo in its own shape (singlePhotoShape); 2 side by side, 3 as one large plus two stacked,
- * 4 as 2×2.
+ * 4 as 2×2; one video as its poster. More than 4, or photos and videos together, only come on imported posts
+ * (AlbumGrid).
  */
 export function MediaGrid({ media, onPress }: { media: Attachment[]; onPress?: (index: number) => void }) {
+  if (media.length > 4 || (media.length > 1 && media.some((m) => m.type === 'video'))) return <AlbumGrid media={media} onPress={onPress} />;
   const video = media.find((m) => m.type === 'video');
   if (video) return <VideoPoster video={video} className="aspect-video w-full rounded-2xl" />;
   const tiles = media.filter((m) => m.type === 'image');
@@ -118,25 +190,5 @@ export function MediaGrid({ media, onPress }: { media: Attachment[]; onPress?: (
     );
   }
   const cell = (i: number) => tap(i, <MediaImage objectKey={tiles[i].previewKey ?? tiles[i].objectKey} url={tiles[i].previewUrl ?? tiles[i].url} className="h-full w-full" />, 'flex-1');
-  return (
-    <View className="aspect-[16/9] w-full flex-row gap-0.5 overflow-hidden rounded-2xl">
-      {tiles.length === 2 ? (
-        <>
-          {cell(0)}
-          {cell(1)}
-        </>
-      ) : (
-        <>
-          <View className="flex-1 gap-0.5">
-            {cell(0)}
-            {tiles.length === 4 ? cell(2) : null}
-          </View>
-          <View className="flex-1 gap-0.5">
-            {cell(1)}
-            {cell(tiles.length === 4 ? 3 : 2)}
-          </View>
-        </>
-      )}
-    </View>
-  );
+  return <Tiles count={tiles.length} cell={cell} />;
 }

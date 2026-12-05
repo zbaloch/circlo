@@ -15,6 +15,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -39,6 +40,8 @@ public class UploadController {
      * the slots asked for; about ten of the longest videos. Over it, 429 rate_limited, which every app already handles.
      */
     static final long DAILY_BYTES = 5L * 1024 * 1024 * 1024;
+    /** The free storage an import may fill (the draft free plan). */
+    public static final long IMPORT_FREE_BYTES = 5L * 1024 * 1024 * 1024;
     static final String MIME = "image/jpeg|image/png|image/webp|image/gif|video/mp4|video/quicktime|video/webm|audio/mp4";
 
     private final JdbcTemplate jdbc;
@@ -53,7 +56,11 @@ public class UploadController {
 
     public record UploadItem(@Min(1) @Max(MAX_VIDEO) long size, @NotNull @Pattern(regexp = MIME) String mime) {}
 
-    public record UploadRequest(@NotNull @Size(min = 1, max = 2 * Attachments.MAX_PER_ITEM) List<@Valid UploadItem> files) {}
+    /**
+     * `forImport`: files for an imported post (v1.4). They must fit in the free storage, {@link #IMPORT_FREE_BYTES}
+     * (owner 2026-12-04: imports count toward the same total as everything else and don't wait for paid plans).
+     */
+    public record UploadRequest(@NotNull @Size(min = 1, max = 2 * Attachments.MAX_PER_ITEM) List<@Valid UploadItem> files, Boolean forImport) {}
 
     public record UploadSlot(String objectKey, String putUrl, long size, String mime) {}
 
@@ -69,6 +76,15 @@ public class UploadController {
                 Long.class, me, Timestamp.from(Instant.now().minus(java.time.Duration.ofDays(1))));
         if (today + asked > DAILY_BYTES) {
             throw ApiException.rateLimited();
+        }
+        if (Boolean.TRUE.equals(r.forImport())) {
+            // Everything I keep (posts, chats, my photo) and what I'm uploading now.
+            Long kept = jdbc.queryForObject("SELECT COALESCE(SUM(size_bytes), 0) FROM media_uploads WHERE owner_id = ? "
+                    + "AND (post_id IS NOT NULL OR message_id IS NOT NULL OR is_avatar OR created_at > ?)",
+                    Long.class, me, Timestamp.from(Instant.now().minus(MediaSweeper.ATTACH_WINDOW)));
+            if (kept + asked > IMPORT_FREE_BYTES) {
+                throw new ApiException(HttpStatus.CONTENT_TOO_LARGE, "storage_full");
+            }
         }
         List<UploadSlot> slots = new ArrayList<>();
         for (UploadItem f : r.files()) {

@@ -475,7 +475,7 @@ no SFU; built, see "Group calls" below).
    Calls are built as an ordinary feature, TURN over 443 is there for reliability, and Circlo doesn't advertise
    calls as working where other apps' calls are blocked. Get legal advice before promoting Circlo in those countries.
 
-## Importers: Instagram, Facebook, Snapchat (owner request 2026-12-04, planned, not built)
+## Importers: Instagram, Facebook, Snapchat (owner request 2026-12-04; all three built for v1.4)
 
 Years of photos are what keep people on the big networks. Each of the three lets people download their own data, so
 Circlo reads that download and turns it into the person's own Circlo posts. **Build order**: Instagram (closest to
@@ -514,46 +514,70 @@ picks the file(s) in Circlo; that is all Circlo touches.
 | | How the person gets it | What Circlo takes |
 |---|---|---|
 | **Instagram** (Threads is in the same download) | Accounts Center → Your information and permissions → Download your information → JSON, All time, High media quality | Posts (photos, carousels, videos) with captions and dates; reels; stories archive (off by default, since stories were meant to vanish); the Close Friends list for rule 6 |
-| **Facebook** | Same place, Facebook profile, JSON | Posts with my photos/videos and text; albums (each album's photos with its name as the text); life events as text posts (optional). Not check-ins, not other people's posts on my wall, not friends' tags |
-| **Snapchat** | Settings → My Data, with Memories included (or the Memories export) | Saved Memories (photos, videos) with dates; a snap's caption only if it's in the export. Snapchat's Memories may come as time-limited download links rather than files: if so, the app fetches each link itself (on the web this may be blocked by the browser, and then Snapchat waits for the phone importer) |
+| **Facebook** | Same place, Facebook profile, JSON (accountscenter.facebook.com/info_and_permissions/dyi/) | Posts with my photos/videos and text, and words-only posts (a link I shared stays in the text); albums I made (photos not already in a post, up to 20 to a post with the album's name); other photos and videos not in a post (Facebook's own albums such as Mobile uploads and Profile pictures, your_videos, uncategorised photos), one to a post; stories (off by default); friends' names for rule 6. Not check-ins' places, posts in groups, other people's posts on my wall, friends' tags, or posts that only reshare something from Facebook or Instagram. Life events not yet |
+| **Snapchat** | accounts.snapchat.com → My Data, with **Export your Memories** ticked | Saved Memories (photos, videos), one to a post, at the time json/memories_history.json gives (matched by the `mid` in its links; else noon on the date in the file's name); a photo's `-overlay.png` (caption, stickers, drawings) drawn onto it before upload, a video's left out; friends' names for rule 6. Without Export your Memories the download only links to them (Snapchat's links can't be fetched from a browser), so the screen asks for the download again. Not chat media, and the JSON's locations are never read. Built 2026-12-05 from Snapchat's documented layout: check against a real download |
 
 Known gotcha: Meta's JSON writes text as UTF-8 bytes escaped as Latin-1 (`Ã©` for "é"), so captions are
 decoded once more before use. Fixtures in tests are **made-up** exports in the real shape; never commit a real one
 (the repo is public).
 
-### Server (`imports` package)
+### Server (built for Instagram, v1.4: `posts.ImportController`, V57)
 
-- `POST /v1/posts` takes an optional **`imported`**: `{ source: instagram | facebook | snapchat, at: <original time>,
-  key: <SHA-256 of source + the item's id in the export> }`. With it: `created_at` is `at` (not in the future, not
-  before 2004), no activity, push or digest entry is made, and the post keeps `imported_source`. The key is unique
-  per author (stored as the hash), so running the same import again, or resuming one, skips what's already in:
-  the server answers with the existing post instead of making a second one.
-- Posts gain optional `importedFrom` (`instagram` …) in `Post`; older apps ignore it, newer ones show a small
-  "From Instagram" beside the date.
-- Imports have their own allowance instead of the 30 posts a minute and 5 GB a day (`UploadController.DAILY_BYTES`)
-  that a person posting by hand never reaches; see the owner decisions for how much.
-- `DELETE /v1/imports/{source}`: deletes my posts with that `imported_source` and their media (rule 7).
-- With `imported`, a post may have up to 20 items, photos and videos mixed, and text up to 5,000 characters. Every
-  post read takes `?media=all`; without it (older apps) a post gets at most 4 photos and never a mix (format table).
-- Migration: `posts.imported_source`, `posts.imported_key` (hash, unique with `author_id`), nullable.
+- `POST /v1/imports/{source}/posts` (`instagram`; `facebook` and `snapchat` are accepted for later) with
+  `{ text, audience, at: <original time>, key: <SHA-256 of source + the item's id in the download>, media }`. The
+  post's `created_at` is `at` (not in the future, not before 2004: `invalid_date`); no "New posts", push or
+  evening-note count; `imported_source` and `imported_key` kept. The key is unique per author, so the same import
+  run again or resumed makes nothing new: the answer is 200 with the post already made (201 for a new one). A
+  separate endpoint, not a field on `POST /v1/posts`, so imports have their own limits (300 a minute) and aren't
+  counted as "posts/created" in usage counts.
+- An imported post may have up to 20 items, photos and videos together (`Attachments.attach(..., album)`,
+  `MAX_IMPORTED`), and up to 5,000 characters (`posts.body` is VARCHAR(5000) since V57). Posts made by hand keep
+  1,500 characters and 4 photos or 1 video.
+- Apps that send `albums` in X-Circlo-Features (1.4) get every item. Others (1.2, 1.3) get, for a post with more than
+  4 photos or photos and videos together, its first 4 photos, or its first video when it has no photo
+  (`Attachments.forOlderApps`, in `PostController.views`, so the feed, profiles, threads and previews all agree).
+- `Post.importedFrom` (`instagram` …, null otherwise); older apps ignore it, 1.4 shows "from Instagram" beside the date.
+- `POST /v1/media/uploads` takes `forImport: true`: the files must fit in the 5 GB of free storage with everything
+  already kept (`UploadController.IMPORT_FREE_BYTES`), else 413 `storage_full`. The 5 GB a day still applies.
+- `GET /v1/imports` (per network, how many posts) and `DELETE /v1/imports/{source}` (deletes them with their replies,
+  likes and files: rule 7).
 - Imported posts are ordinary posts for everything else: the same access checks, in my export, gone with my account.
+- Tests: `ImportsIT` (date and no notifying, never twice, the limits, older apps, removing, storage, other people).
 
-### App (web first)
+### App (built for Instagram, Facebook and Snapchat, v1.4; web app only)
 
-- **Settings → Import from Instagram / Facebook / Snapchat**: a short how-to (where to download, which options to
-  pick), then pick the zip file(s). Unzipped in the browser, entry by entry (a streaming zip reader), so a 5 GB
-  archive never sits in memory.
-- **Review**: a grid by year with counts ("2019 · 143 posts"), kinds as switches (posts, reels, stories, albums), the
-  **default audience** picker on top (rule 4), and per-year / per-post overrides and unticks. Shows the total size
-  and what fits in my storage.
-- **Import**: uploads one post at a time with a progress bar; the tab must stay open. Progress is kept in local
-  storage, and the server's keys make it safe to stop and resume later from the same files.
-- Carousels, albums and long text follow the owner decisions and the format table below (20 items, mixed allowed,
-  5,000 characters).
-- **Invite list** (rule 6) at the end, from Close Friends or friends, on the device only.
-- Tests first: a parser per source over made-up fixtures (dates, carousels, videos, text decoding, skipped kinds,
-  locations dropped); the review's audience choices; resuming; the server's `imported` handling (`ImportsIT`: no
-  notifications, original date ordering, key reuse, delete by source, access checks unchanged).
+- **Import** in the side menu (owner 2026-12-05: one place for every network; `app/import/index.tsx`) lists Instagram,
+  Facebook and Snapchat, each its own page (`app/import/instagram.tsx`, `facebook.tsx`, `snapchat.tsx`, all
+  `components/import-screen` with the network's details from `lib/import-sources`): a button straight to the network's
+  Download your information page (owner 2026-12-05: Meta makes it hard to find), every step in both versions of Meta's
+  wording ("Create export" / "Download or transfer information"; JSON, All time, High quality), then pick the zip
+  file(s). On phones the screen says to use the web app, with the same button.
+- `lib/zip-reader`: reads the picked zips without loading them whole: the central directory only, then each entry
+  sliced out and inflated with the browser's DecompressionStream; Zip64; several parts read as one. No library
+  (zip.js needs WebAssembly and workers, which the web bundle doesn't take well).
+- `lib/import-download`: what the readers share (item types, Meta's escaped text, captions cut at 5,000, finding the
+  media a JSON names; more than 20 photos make several posts). `lib/facebook-import`: your_posts(…)_N.json, album/N.json,
+  your_videos.json, your_uncategorized_photos.json, stories/*.json and your_friends.json (or friends.json), in today's
+  layout (your_facebook_activity/posts/…) or the older one (posts/, photos_and_videos/); each photo once.
+- `lib/instagram-import`: finds posts_N.json, archived_posts.json, reels.json, stories.json, close_friends.json and the
+  pre-2020 media.json wherever they are, and each file by the end of its path. Captions decoded (Meta's escaped
+  UTF-8), cut at 5,000. HEIC and other types, files missing from the picked parts and files over the limits are
+  counted and left out. Threads posts and the HTML download aren't read (the screen asks for JSON).
+- `lib/import-plan` (rule 4): the whole import's audience first (starts as Only me), then per kind, year or post (the
+  most specific wins); posts, reels and archived posts on, stories off; archived posts as Only me until the person
+  picks for them (owner 2026-12-05); what fits in the free space ticked, newest first.
+- `lib/import-run`: newest first, each post's photos and videos prepared like any upload (`lib/media`), uploaded with
+  `forImport`, then sent; rate limits waited out, dropped connections retried, a full storage stops it, Stop works,
+  and done keys are kept in local storage so a second run skips what's in.
+- The album grid (`MediaGrid` → `AlbumGrid`): the first 4 as tiles, a play mark on videos, "+N" on the last; a photo
+  opens the viewer (all the post's photos swipe), a video opens full screen.
+- **Invite list** (rule 6) at the end, from Close Friends, on the device only, with "Get my invite link".
+- `lib/snapchat-import`: the memories folder (`<date>_<id>-main.<ext>` and `-overlay.png`, or older `<date>_<id>.<ext>`)
+  with times from memories_history.json, and friends.json's Friends. The overlay is drawn in the browser
+  (`import-web` `drawOverlay`: canvas, JPEG) and `lib/media` then re-encodes it like any photo; if drawing fails the
+  photo comes without it.
+- Tests: `zip-reader`, `instagram-import`, `facebook-import`, `snapchat-import`, `import-plan`, `import-run`,
+  `import-screen`, `album-grid`.
 
 ### Website and stores
 
@@ -570,8 +594,8 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
    post is cut at 5,000 with "…".
 3. **Storage**: importing doesn't wait for the storage plans. Imports count toward the same total as everything else
    (Settings → Storage), with the draft free allowance of **5 GB**. The review screen shows what fits and lets me
-   choose (newest first by default); the rest can wait for a paid plan. Before building, check the media storage's
-   free space and decide whether imports move media to Hetzner Object Storage first.
+   choose (newest first by default); the rest can wait for a paid plan. Checked 2026-12-05: photos and videos already
+   live in Hetzner Object Storage, not on the server's disk, so imports need no move.
 4. **Stories**: off by default; one switch turns them on.
 
 ### Does Circlo's post format fit? (checked 2026-12-04 against `Attachments`, `MediaGrid`, `UploadController`)
@@ -582,9 +606,9 @@ already handled. What changes or is left out:
 
 | What | Today | For imports |
 |---|---|---|
-| Carousels over 4 items, albums | 4 photos or 1 video (`Attachments.MAX_PER_ITEM`, `too_much_media`) | Up to 20 on imported posts (decision 1); a new tile grid with "+N" and a play mark on video tiles; the viewer swipes through all of them, videos playing in place |
+| Carousels over 4 items, albums | 4 photos or 1 video (`Attachments.MAX_PER_ITEM`, `too_much_media`) | Up to 20 on imported posts (decision 1); a new tile grid with "+N" and a play mark on video tiles; a photo opens the viewer, where the post's photos swipe, and a video opens full screen |
 | Photos and videos mixed in one post | Not allowed (`videos == 1 && items.size() > 1`) | Allowed on imported posts only |
-| **Older apps (1.2, 1.3)** | `MediaGrid` draws only the video if there is one, and only 3 tiles for 5+ photos | Newer apps ask for all items (`?media=all`, as `?replies=all`). Older apps get a post they draw correctly: its first 4 photos, or, for a carousel that's all videos, its first video. They never get more than 4 or a mix |
+| **Older apps (1.2, 1.3)** | `MediaGrid` draws only the video if there is one, and only 3 tiles for 5+ photos | 1.4 says `albums` in X-Circlo-Features and gets all items. Older apps get a post they draw correctly: its first 4 photos, or, for a carousel that's all videos, its first video. They never get more than 4 or a mix |
 | Captions over 1,500 | `invalid_text` | Up to 5,000 (decision 2) |
 | Text-only posts (Facebook statuses) | Fine | As they are; a shared link stays as a link in the text |
 | Snapchat overlays (captions, stickers, drawings) | — | If the export gives the overlay as a separate picture, it's drawn onto photos before upload; videos come without it (re-encoding video in the browser is too slow) |

@@ -33,6 +33,10 @@ import org.springframework.stereotype.Component;
 public class Attachments {
 
     public static final int MAX_PER_ITEM = 4;
+    /** An imported post (owner 2026-12-04, v1.4): up to 20 photos and videos together, as an Instagram carousel. */
+    public static final int MAX_IMPORTED = 20;
+    /** What an app says (X-Circlo-Features) when it draws more than 4 items, and photos and videos together. */
+    public static final String ALBUMS = "albums";
     /** A voice message lasts from 1 second to 5 minutes. */
     public static final int MIN_VOICE_MS = 1_000;
     public static final int MAX_VOICE_MS = 300_000;
@@ -96,6 +100,14 @@ public class Attachments {
 
     /** Validates and stores the attachments of a new post or message (exactly one of `postId` and `messageId`). */
     public void attach(byte[] me, byte[] postId, byte[] messageId, List<NewAttachment> items) {
+        attach(me, postId, messageId, items, false);
+    }
+
+    /**
+     * As above; an `album` (an imported post only) may hold up to {@link #MAX_IMPORTED} photos and videos together,
+     * where anything else holds up to 4 photos or 1 video.
+     */
+    public void attach(byte[] me, byte[] postId, byte[] messageId, List<NewAttachment> items, boolean album) {
         if (isVoice(items)) {
             attachVoice(me, postId, messageId, items);
             return;
@@ -107,7 +119,7 @@ public class Attachments {
             }
         }
         long videos = items.stream().filter(a -> a.type().equals("video")).count();
-        if (items.size() > MAX_PER_ITEM || videos > 1 || (videos == 1 && items.size() > 1)) {
+        if (album ? items.size() > MAX_IMPORTED : (items.size() > MAX_PER_ITEM || videos > 1 || (videos == 1 && items.size() > 1))) {
             throw ApiException.badRequest("too_much_media");
         }
         Set<String> seen = new HashSet<>();
@@ -153,6 +165,20 @@ public class Attachments {
                 VALUES (?, NULL, ?, 0, 'audio', ?, NULL, ?, 0, 0, ?)""",
                 Ids.bytes(Ids.newId()), messageId, a.objectKey(), mime, a.durationMs());
         jdbc.update("UPDATE media_uploads SET message_id = ? WHERE object_key = ?", messageId, a.objectKey());
+    }
+
+    /**
+     * What an app that doesn't draw albums (1.2, 1.3: no "albums") gets of a post's items: as they are when it could
+     * have been made by hand (up to 4 photos, or 1 video); else its first 4 photos, or its first video when it has no
+     * photo. Those apps drew 3 tiles for 5 photos or more, and only the video of a mix. Pure.
+     */
+    public static List<AttachmentView> forOlderApps(List<AttachmentView> items) {
+        List<AttachmentView> photos = items.stream().filter(a -> a.type().equals("image")).toList();
+        boolean byHand = photos.size() == items.size() ? items.size() <= MAX_PER_ITEM : items.size() == 1;
+        if (byHand) {
+            return items;
+        }
+        return photos.isEmpty() ? items.subList(0, 1) : photos.subList(0, Math.min(MAX_PER_ITEM, photos.size()));
     }
 
     /** Attachments of many posts (`post_id`) or messages (`message_id`), in order, with fresh download URLs. */

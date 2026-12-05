@@ -20,6 +20,7 @@ type FakePlayer = {
   emit: (event: string, payload?: unknown) => void;
 };
 const mockPlayers: FakePlayer[] = [];
+const mockViewProps: Record<string, unknown>[] = [];
 jest.mock('expo-video', () => {
   const React = jest.requireActual('react');
   return {
@@ -58,7 +59,10 @@ jest.mock('expo-video', () => {
       }
       return ref.current;
     },
-    VideoView: () => null,
+    VideoView: (props: Record<string, unknown>) => {
+      mockViewProps.push(props);
+      return null;
+    },
   };
 });
 jest.mock('expo-image', () => ({ Image: () => null }));
@@ -120,6 +124,17 @@ describe('the full-screen video viewer', () => {
       player().status = 'readyToPlay';
       player().emit('statusChange', { status: 'readyToPlay' });
     });
+
+  // On the web expo-video copies `style` onto a bare <video>: a NativeWind class there became a bogus `flex-1` CSS
+  // property and the video played at its own size (2026-12-05). It gets a plain style that fills the screen.
+  it('fills the screen with a plain style, not a class', async () => {
+    mockViewProps.length = 0;
+    await open();
+    const props = mockViewProps[mockViewProps.length - 1];
+    expect(props.className).toBeUndefined();
+    expect(props.style).toMatchObject({ width: '100%', height: '100%' });
+    expect(props.contentFit).toBe('contain');
+  });
 
   it('plays straight away, with a spinner until it is ready', async () => {
     await open();

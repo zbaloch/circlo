@@ -8,6 +8,7 @@ import com.circlo.server.shelf.ShelfItems;
 import com.circlo.server.social.CircleController;
 import com.circlo.server.social.People;
 import com.circlo.server.web.ApiException;
+import com.circlo.server.web.ClientFeatures;
 import com.circlo.server.web.Ids;
 import com.circlo.server.web.RateLimiter;
 import jakarta.validation.Valid;
@@ -40,7 +41,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Posts: text up to 500 characters and up to 4 photos or 1 video, shared with Only me, Everyone (all my friends) or
+ * Posts: text up to 1,500 characters and up to 4 photos or 1 video (imported ones more: ImportController), shared with Only me, Everyone (all my friends) or
  * one or more of my circles. The audience is returned only to the author; readers never learn which circle a post
  * went to.
  */
@@ -120,10 +121,10 @@ public class PostController {
     }
 
     /** An audience as stored: `kind` only_me, everyone or circles, and the circle ids (sorted, for circles only). */
-    private record Chosen(String kind, List<Integer> circles) {}
+    record Chosen(String kind, List<Integer> circles) {}
 
     /** Checks an audience against my circles; a circle choice needs one or more circles that are mine. */
-    private Chosen chosen(byte[] me, Audience a) {
+    Chosen chosen(byte[] me, Audience a) {
         String kind = switch (a.kind()) {
             case "onlyMe" -> "only_me";
             case "everyone" -> "everyone";
@@ -189,17 +190,18 @@ public class PostController {
     /** The audience of my own post. Never present on other people's posts. */
     public record AudienceView(String kind, List<Integer> circles) {}
 
+    /** `importedFrom`: the network an imported post came from (`instagram`), shown beside its date; null otherwise. */
     public record PostView(UUID postId, UUID authorId, People.Person author, String text, Instant createdAt,
             List<Attachments.AttachmentView> media, int replyCount, int likeCount, boolean likedByMe, AudienceView audience,
-            ShelfItems.ShelfView shelf) {}
+            ShelfItems.ShelfView shelf, String importedFrom) {}
 
-    private static final String SELECT = "SELECT p.id, p.author_id, p.body, p.audience, p.created_at FROM posts p ";
+    private static final String SELECT = "SELECT p.id, p.author_id, p.body, p.audience, p.created_at, p.imported_source FROM posts p ";
 
     /** Posts matching `where` (which must already limit them to what `viewer` may see), with everything a card needs. */
     List<PostView> views(byte[] viewer, String where, Object... args) {
-        record Row(UUID id, UUID author, String body, String audience, Instant createdAt) {}
+        record Row(UUID id, UUID author, String body, String audience, Instant createdAt, String importedFrom) {}
         List<Row> rows = jdbc.query(SELECT + where, (rs, i) -> new Row(Ids.uuid(rs.getBytes(1)), Ids.uuid(rs.getBytes(2)), rs.getString(3),
-                rs.getString(4), rs.getTimestamp(5).toInstant()), args);
+                rs.getString(4), rs.getTimestamp(5).toInstant(), rs.getString(6)), args);
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -224,6 +226,7 @@ public class PostController {
                     circles.computeIfAbsent(Ids.uuid(rs.getBytes(1)), k -> new ArrayList<>()).add(rs.getInt(2));
                 }, idArgs);
         UUID me = Ids.uuid(viewer);
+        boolean albums = ClientFeatures.has(Attachments.ALBUMS);
         return rows.stream().filter(r -> authors.containsKey(r.author())).map(r -> {
             AudienceView audience = null;
             if (r.author().equals(me)) {
@@ -238,8 +241,10 @@ public class PostController {
             ShelfItems.ShelfView about = shelves.get(r.id());
             boolean card = about != null && ShelfItems.understood(about.kind(), about.state());
             String text = about != null && !card ? ShelfItems.withLine(r.body(), about) : r.body();
-            return new PostView(r.id(), r.author(), authors.get(r.author()), text, r.createdAt(), media.getOrDefault(r.id(), List.of()),
-                    replies.getOrDefault(r.id(), 0), likes.getOrDefault(r.id(), 0), liked.contains(r.id()), audience, card ? about : null);
+            List<Attachments.AttachmentView> items = media.getOrDefault(r.id(), List.of());
+            return new PostView(r.id(), r.author(), authors.get(r.author()), text, r.createdAt(), albums ? items : Attachments.forOlderApps(items),
+                    replies.getOrDefault(r.id(), 0), likes.getOrDefault(r.id(), 0), liked.contains(r.id()), audience, card ? about : null,
+                    r.importedFrom());
         }).toList();
     }
 
