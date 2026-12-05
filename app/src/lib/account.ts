@@ -23,6 +23,10 @@ export function describeError(e: unknown): string {
       return 'That doesn’t look like an email address.';
     case 'invalid_name':
       return 'Enter your name (up to 50 characters).';
+    case 'too_many_circles':
+      return 'You have all the circles you can. Delete one to make another.';
+    case 'invalid_circle_name':
+      return 'A circle’s name can be up to 40 characters.';
     case 'fixed_circle_name':
       return 'Family, Close Friends, School, Work and Acquaintances keep their names. Choose another name.';
     case 'invalid_bio':

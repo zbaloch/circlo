@@ -151,9 +151,8 @@ function cleanName(name: string): string {
 }
 
 export async function createCircle(account: StoredAccount, name: string): Promise<number> {
-  const res = await api.POST('/v1/circles', { body: { name: cleanName(name) } });
-  if (res.response.status === 409) throw new Error(`You can have up to ${MAX_CIRCLES} circles.`);
-  const circle = ok(res);
+  // A full set answers 409 too_many_circles, which describeError explains.
+  const circle = ok(await api.POST('/v1/circles', { body: { name: cleanName(name) } }));
   await refreshAddressBook(account);
   return circle.id;
 }
