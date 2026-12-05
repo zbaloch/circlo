@@ -248,7 +248,7 @@ describe('Playing an episode', () => {
       expect(nowPlayingBarOn(p)).toBe(true);
     }
     // Screens with a composer or that fill the screen keep their bottom.
-    for (const p of ['/chat/c1', '/post/p1', '/compose', '/reply/p1', '/viewer', '/video', '/call', '/scan', '/enable-microphone']) {
+    for (const p of ['/chat/c1', '/post/p1', '/compose', '/viewer', '/video', '/call', '/scan', '/enable-microphone']) {
       expect(nowPlayingBarOn(p)).toBe(false);
     }
   });

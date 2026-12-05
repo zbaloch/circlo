@@ -33,19 +33,17 @@ export function audienceBadge(book: Pick<AddressBook, 'circleDefs'> | null, post
 }
 
 /**
- * Where a post's reply icon goes. In a list, a post that already has replies opens its thread so they can be read
- * first (replying is one more tap there); a post without replies opens the reply composer straight away, with the post
- * shown above it. In the thread it's always the composer, which comes back to the thread with the new reply
- * highlighted (elsewhere it shows a toast). Pure.
+ * Where a post's reply icon goes in a list: the post, whose reply box is under it (owner 2026-12-05, Facebook style).
+ * A post without replies opens ready to type (`write`); one with replies opens with them to read first. In the thread
+ * itself the icon goes to the box (`opts.onReply`). Pure.
  */
-export function replyTarget(post: Pick<FeedPost, 'postId' | 'replyCount'>, inThread = false): Href {
-  if (inThread) return { pathname: '/reply/[id]', params: { id: post.postId, from: 'thread' } };
+export function replyTarget(post: Pick<FeedPost, 'postId' | 'replyCount'>): Href {
   if (post.replyCount > 0) return { pathname: '/post/[id]', params: { id: post.postId } };
-  return { pathname: '/reply/[id]', params: { id: post.postId } };
+  return { pathname: '/post/[id]', params: { id: post.postId, write: '1' } };
 }
 
 /** Everything a post card needs, shared by Home, the thread view and profiles. */
-export function usePostActions(account: StoredAccount | null, book: AddressBook | null, opts: { inThread?: boolean; onChange?: () => void } = {}) {
+export function usePostActions(account: StoredAccount | null, book: AddressBook | null, opts: { inThread?: boolean; onChange?: () => void; onReply?: () => void } = {}) {
   // My post whose audience I'm changing, if any.
   const [editing, setEditing] = useState<FeedPost | null>(null);
   const like = async (post: FeedPost) => {
@@ -114,7 +112,7 @@ export function usePostActions(account: StoredAccount | null, book: AddressBook 
       avatarUrl: post.authorAvatar,
       audience: audienceBadge(book, post),
       onOpen: opts.inThread ? undefined : open,
-      onReply: () => router.push(replyTarget(post, opts.inThread)),
+      onReply: () => (opts.onReply ? opts.onReply() : router.push(replyTarget(post))),
       onAuthor: () => openProfile(account, post.authorId),
       onLike: () => like(post),
       onMore: () => more(post),

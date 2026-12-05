@@ -15,8 +15,11 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@/api/client', () => ({}));
 jest.mock('@/components/post-card', () => ({ PostDetail: () => null }));
+jest.mock('@/components/keyboard-spacer', () => ({ KeyboardSpacer: () => null }));
+jest.mock('@/lib/me', () => ({ useMe: () => null }));
 jest.mock('@/components/post-actions', () => ({
   openProfile: jest.fn(),
+  authorName: () => ({ name: 'Me' }),
   usePostActions: () => ({ cardProps: () => ({}), sheet: null }),
 }));
 jest.mock('@/lib/addressbook', () => ({ loadAddressBook: jest.fn(() => new Promise(() => {})) }));
@@ -31,7 +34,6 @@ jest.mock('@/lib/thread', () => ({
   ...jest.requireActual('@/lib/thread'),
   fetchReplies: () => mockReplies(),
   fetchLikers: jest.fn(async () => []),
-  takeSentReply: () => null,
 }));
 
 const reply = {

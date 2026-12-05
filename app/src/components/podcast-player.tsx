@@ -203,7 +203,7 @@ export function MiniPlayer({ hideFor }: { hideFor?: string }) {
 const TAB_PATHS = new Set(['/', '/search', '/notifications', '/messages']);
 /** Screens with their own bottom (a composer, a full-screen view, a camera) or before signing in. */
 const OWN_BOTTOM = [
-  '/chat/', '/post/', '/compose', '/reply/', '/viewer', '/video', '/call', '/scan', '/enable-', '/intro', '/security-alert', '/report/',
+  '/chat/', '/post/', '/compose', '/viewer', '/video', '/call', '/scan', '/enable-', '/intro', '/security-alert', '/report/',
   '/welcome', '/login', '/signup', '/verify-email', '/forgot-password', '/i/',
 ];
 

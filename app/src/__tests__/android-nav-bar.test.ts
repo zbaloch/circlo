@@ -18,7 +18,7 @@ describe('keeping clear of the Android navigation bar', () => {
   });
 
   it('leaves alone the screens that already keep clear of it', () => {
-    for (const name of ['(drawer)', 'post/[id]', 'chat/[id]', 'compose', 'reply/[id]', 'viewer', 'security-alert', 'enable-notifications', 'intro']) {
+    for (const name of ['(drawer)', 'post/[id]', 'chat/[id]', 'compose', 'viewer', 'security-alert', 'enable-notifications', 'intro']) {
       expect([name, options(name)]).toEqual([name, expect.not.stringMatching(/^page\(/)]);
     }
   });
