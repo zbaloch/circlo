@@ -1,12 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
-import ImportScreen from '@/app/settings/import';
-import ImportFacebookScreen from '@/app/settings/import-facebook';
+import ImportHub, { IMPORT_PAGES } from '@/app/import/index';
+import ImportFacebookScreen from '@/app/import/facebook';
+import ImportScreen from '@/app/import/instagram';
+import ImportSnapchatScreen from '@/app/import/snapchat';
 import type { RunDeps } from '@/lib/import-run';
 import type { Archive } from '@/lib/zip-reader';
 
-// Settings → Import from Instagram (owner 2026-12-04, v1.4): pick the download, choose who sees the posts while
+// Import → Instagram (owner 2026-12-04, v1.4): pick the download, choose who sees the posts while
 // importing (owner: a default for the whole import first, then Only me, Family, Friends… for parts), import.
 const mockPush = jest.fn();
 const mockBack = jest.fn();
@@ -92,7 +94,7 @@ describe('importing from Instagram', () => {
   it('phones point to the web app, where the download can be read', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await render(<ImportScreen />);
-    expect(screen.getByText(/open app\.hellocirclo\.com/)).toBeTruthy();
+    expect(screen.getByText(/open app\.hellocirclo\.com, sign in, and choose Import in the menu, then Instagram/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Choose your download/ })).toBeNull();
   });
 
@@ -149,7 +151,7 @@ describe('importing from Instagram', () => {
   });
 });
 
-// Settings → Import from Facebook (owner 2026-12-05, v1.4): the same screen, with Facebook's page, steps and kinds.
+// Import → Facebook (owner 2026-12-05, v1.4): the same screen, with Facebook's page, steps and kinds.
 const FB: Record<string, string> = {
   'fb/your_facebook_activity/posts/your_posts__check_ins__photos_and_videos_1.json': JSON.stringify([
     { timestamp: t('2012-03-04T10:00:00Z'), data: [{ post: 'First status' }] },
@@ -189,5 +191,57 @@ describe('importing from Facebook', () => {
     ]);
     expect(screen.getByText('Invite your Facebook friends')).toBeTruthy();
     expect(screen.getByText(/Ana Kovač · Bilal/)).toBeTruthy();
+  });
+});
+
+// Import → Snapchat (owner 2026-12-05, v1.4): saved Memories, with Snapchat's page and steps.
+const SNAP: Record<string, string> = {
+  'mydata/json/memories_history.json': JSON.stringify({ 'Saved Media': [{ Date: '2024-05-01 18:22:10 UTC', 'Media Type': 'Image', 'Download Link': 'https://app.snapchat.com/dmd/memories?mid=M1&sig=x' }] }),
+  'mydata/memories/2024-05-01_M1-main.jpg': 'jpeg',
+  'mydata/memories/2024-05-01_M1-overlay.png': 'png',
+  'mydata/json/friends.json': JSON.stringify({ Friends: [{ Username: 'ana.k', 'Display Name': 'Ana K' }] }),
+};
+const snapArchive: Archive = { paths: Object.keys(SNAP), size: (p) => SNAP[p].length, blob: async (p) => new Blob([SNAP[p]]), text: async (p) => SNAP[p] };
+
+describe('importing from Snapchat', () => {
+  it('links straight to Snapchat’s My Data page and asks for the Memories themselves', async () => {
+    await render(<ImportSnapchatScreen />);
+    expect(screen.getByText('Import from Snapchat')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Open Snapchat’s download page' }));
+    expect(mockOpenLink).toHaveBeenLastCalledWith('https://accounts.snapchat.com/accounts/downloadmydata');
+    expect(screen.getByText(/Tick Export your Memories \(that puts the photos and videos themselves in the download\)/)).toBeTruthy();
+  });
+
+  it('reads the Memories and imports them at their dates', async () => {
+    mockPicked = snapArchive;
+    await render(<ImportSnapchatScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose your download (zip files)' }));
+    await waitFor(() => expect(screen.getByText('Your Snapchat')).toBeTruthy());
+    expect(screen.getByText(/1 memories/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Import 1 post' }));
+    await waitFor(() => expect(screen.getByText('Import finished')).toBeTruthy());
+    expect(mockSent.map((s) => [s.text, s.at, s.media.length])).toEqual([['', '2024-05-01T18:22:10.000Z', 1]]);
+    expect(screen.getByText('Invite your Snapchat friends')).toBeTruthy();
+  });
+
+  it('asks for the Memories themselves when the download only lists them', async () => {
+    mockPicked = { ...snapArchive, paths: ['mydata/json/memories_history.json', 'mydata/json/friends.json'] };
+    await render(<ImportSnapchatScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose your download (zip files)' }));
+    await waitFor(() => expect(screen.getByText(/with Export your Memories ticked/)).toBeTruthy());
+  });
+});
+
+// Import, from the side menu (owner 2026-12-05): one place for every network.
+describe('the Import page', () => {
+  it('lists Instagram, Facebook and Snapchat, each opening its own page', async () => {
+    expect(IMPORT_PAGES.map((p) => [p.title, p.href])).toEqual([
+      ['Instagram', '/import/instagram'],
+      ['Facebook', '/import/facebook'],
+      ['Snapchat', '/import/snapchat'],
+    ]);
+    await render(<ImportHub />);
+    await fireEvent.press(screen.getByRole('link', { name: /^Snapchat/ }));
+    expect(mockPush).toHaveBeenCalledWith('/import/snapchat');
   });
 });

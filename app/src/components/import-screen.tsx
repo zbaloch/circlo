@@ -60,7 +60,7 @@ type Phase =
   | { at: 'done'; result: RunResult; friends: string[] };
 
 /**
- * Settings → Import from Instagram / Facebook (owner 2026-12-04 and 2026-12-05, v1.4; PLAN.md "Importers"). The person
+ * Import → Instagram / Facebook / Snapchat, from the side menu (owner 2026-12-04 and 2026-12-05, v1.4; PLAN.md "Importers"). The person
  * picks their own download; it's read here, in the browser, and never uploaded. They choose who sees the posts for the
  * whole import first (it starts as Only me), then for a kind, a year or a post, untick what they don't want, and
  * import. Imported posts keep their dates and tell nobody. Web app only for now: phones are pointed to the web app.
@@ -105,10 +105,10 @@ export function ImportScreen({ info }: { info: ImportSourceInfo }) {
       <ScrollView className="flex-1 bg-surface dark:bg-surface-dark" contentContainerClassName="gap-4 p-4 pb-10">
         <Text className="text-xl font-extrabold text-ink dark:text-ink-dark">Import from {info.name}</Text>
         <Text className="text-[15px] leading-5 text-ink dark:text-ink-dark">
-          {`${info.intro} ${info.name}’s download is large, so importing is done on a computer: open ${WEB_APP}, sign in, and go to Settings → Import from ${info.name}.`}
+          {`${info.intro} ${info.name}’s download is large, so importing is done on a computer: open ${WEB_APP}, sign in, and choose Import in the menu, then ${info.name}.`}
         </Text>
         <Text className="text-[15px] leading-5 text-ink dark:text-ink-dark">
-          {`You can ask ${info.name} for your download now: choose Format: JSON and Date range: All time. It emails you when it’s ready.`}
+          {`You can ask ${info.name} for your download now: ${info.askNow}. It emails you when it’s ready.`}
         </Text>
         <Button label={`Open ${info.name}’s download page`} variant="outline" onPress={() => openLink(info.downloadPage)} />
         <ImportedSoFar info={info} imports={imports} userId={account?.userId} onRemoved={refresh} onError={setError} />
@@ -126,7 +126,7 @@ export function ImportScreen({ info }: { info: ImportSourceInfo }) {
       const download = await info.read(archive);
       if (!download.found) {
         setPhase({ at: 'start' });
-        setError(`That doesn’t look like your ${info.name} download in JSON. On ${info.name}, ask for your information again with Format: JSON, then choose all the zip files it gives you.`);
+        setError(info.notFound);
         return;
       }
       setPlan(newPlan(download.items, freeBytes ?? IMPORT_FREE_BYTES));
@@ -167,7 +167,7 @@ export function ImportScreen({ info }: { info: ImportSourceInfo }) {
           </Text>
           <View className="gap-2 rounded-2xl bg-surface-raised p-4 dark:bg-surface-raised-dark">
             <Text className="text-[15px] font-bold text-ink dark:text-ink-dark">First, download your information from {info.name}</Text>
-            <Text className="text-[15px] leading-5 text-ink dark:text-ink-dark">{`1. Open ${info.name}’s Download your information page (sign in if it asks):`}</Text>
+            <Text className="text-[15px] leading-5 text-ink dark:text-ink-dark">{`1. Open ${info.name}’s ${info.pageName} (sign in if it asks):`}</Text>
             <Button label={`Open ${info.name}’s download page`} variant="outline" onPress={() => openLink(info.downloadPage)} />
             {info.steps.map((step, i) => (
               <Text key={step} className="text-[15px] leading-5 text-ink dark:text-ink-dark">

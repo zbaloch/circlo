@@ -475,7 +475,7 @@ no SFU; built, see "Group calls" below).
    Calls are built as an ordinary feature, TURN over 443 is there for reliability, and Circlo doesn't advertise
    calls as working where other apps' calls are blocked. Get legal advice before promoting Circlo in those countries.
 
-## Importers: Instagram, Facebook, Snapchat (owner request 2026-12-04; Instagram and Facebook built for v1.4)
+## Importers: Instagram, Facebook, Snapchat (owner request 2026-12-04; all three built for v1.4)
 
 Years of photos are what keep people on the big networks. Each of the three lets people download their own data, so
 Circlo reads that download and turns it into the person's own Circlo posts. **Build order**: Instagram (closest to
@@ -515,7 +515,7 @@ picks the file(s) in Circlo; that is all Circlo touches.
 |---|---|---|
 | **Instagram** (Threads is in the same download) | Accounts Center → Your information and permissions → Download your information → JSON, All time, High media quality | Posts (photos, carousels, videos) with captions and dates; reels; stories archive (off by default, since stories were meant to vanish); the Close Friends list for rule 6 |
 | **Facebook** | Same place, Facebook profile, JSON (accountscenter.facebook.com/info_and_permissions/dyi/) | Posts with my photos/videos and text, and words-only posts (a link I shared stays in the text); albums I made (photos not already in a post, up to 20 to a post with the album's name); other photos and videos not in a post (Facebook's own albums such as Mobile uploads and Profile pictures, your_videos, uncategorised photos), one to a post; stories (off by default); friends' names for rule 6. Not check-ins' places, posts in groups, other people's posts on my wall, friends' tags, or posts that only reshare something from Facebook or Instagram. Life events not yet |
-| **Snapchat** | Settings → My Data, with Memories included (or the Memories export) | Saved Memories (photos, videos) with dates; a snap's caption only if it's in the export. Snapchat's Memories may come as time-limited download links rather than files: if so, the app fetches each link itself (on the web this may be blocked by the browser, and then Snapchat waits for the phone importer) |
+| **Snapchat** | accounts.snapchat.com → My Data, with **Export your Memories** ticked | Saved Memories (photos, videos), one to a post, at the time json/memories_history.json gives (matched by the `mid` in its links; else noon on the date in the file's name); a photo's `-overlay.png` (caption, stickers, drawings) drawn onto it before upload, a video's left out; friends' names for rule 6. Without Export your Memories the download only links to them (Snapchat's links can't be fetched from a browser), so the screen asks for the download again. Not chat media, and the JSON's locations are never read. Built 2026-12-05 from Snapchat's documented layout: check against a real download |
 
 Known gotcha: Meta's JSON writes text as UTF-8 bytes escaped as Latin-1 (`Ã©` for "é"), so captions are
 decoded once more before use. Fixtures in tests are **made-up** exports in the real shape; never commit a real one
@@ -544,9 +544,10 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
 - Imported posts are ordinary posts for everything else: the same access checks, in my export, gone with my account.
 - Tests: `ImportsIT` (date and no notifying, never twice, the limits, older apps, removing, storage, other people).
 
-### App (built for Instagram and Facebook, v1.4; web app only)
+### App (built for Instagram, Facebook and Snapchat, v1.4; web app only)
 
-- **Settings → Import from Instagram / Import from Facebook** (`app/settings/import.tsx`, `import-facebook.tsx`, both
+- **Import** in the side menu (owner 2026-12-05: one place for every network; `app/import/index.tsx`) lists Instagram,
+  Facebook and Snapchat, each its own page (`app/import/instagram.tsx`, `facebook.tsx`, `snapchat.tsx`, all
   `components/import-screen` with the network's details from `lib/import-sources`): a button straight to the network's
   Download your information page (owner 2026-12-05: Meta makes it hard to find), every step in both versions of Meta's
   wording ("Create export" / "Download or transfer information"; JSON, All time, High quality), then pick the zip
@@ -571,7 +572,12 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
 - The album grid (`MediaGrid` → `AlbumGrid`): the first 4 as tiles, a play mark on videos, "+N" on the last; a photo
   opens the viewer (all the post's photos swipe), a video opens full screen.
 - **Invite list** (rule 6) at the end, from Close Friends, on the device only, with "Get my invite link".
-- Tests: `zip-reader`, `instagram-import`, `facebook-import`, `import-plan`, `import-run`, `import-screen`, `album-grid`.
+- `lib/snapchat-import`: the memories folder (`<date>_<id>-main.<ext>` and `-overlay.png`, or older `<date>_<id>.<ext>`)
+  with times from memories_history.json, and friends.json's Friends. The overlay is drawn in the browser
+  (`import-web` `drawOverlay`: canvas, JPEG) and `lib/media` then re-encodes it like any photo; if drawing fails the
+  photo comes without it.
+- Tests: `zip-reader`, `instagram-import`, `facebook-import`, `snapchat-import`, `import-plan`, `import-run`,
+  `import-screen`, `album-grid`.
 
 ### Website and stores
 

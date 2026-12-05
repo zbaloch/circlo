@@ -7,10 +7,11 @@ import type { Archive } from './zip-reader';
 
 /**
  * Instagram: posts, reels, stories, archived posts. Facebook: posts, albums (photos in an album that weren't in a
- * post), other (videos and loose photos that weren't in a post), stories.
+ * post), other (videos and loose photos that weren't in a post), stories. Snapchat: saved Memories.
  */
-export type ImportKind = 'post' | 'reel' | 'story' | 'archived' | 'album' | 'other';
-export type ImportMedia = { path: string; type: 'image' | 'video'; bytes: number };
+export type ImportKind = 'post' | 'reel' | 'story' | 'archived' | 'album' | 'other' | 'memory';
+/** `overlay`: a picture drawn onto the photo before it's prepared (Snapchat keeps a caption and stickers apart). */
+export type ImportMedia = { path: string; type: 'image' | 'video'; bytes: number; overlay?: string };
 export type ImportItem = {
   /** Stable within the download (the kind and its first file), so the same item is recognised when imported again. */
   id: string;
@@ -24,7 +25,7 @@ export type SkipReason = 'unsupported' | 'missing' | 'tooBig';
 export type ImportDownload = {
   /** Newest first. */
   items: ImportItem[];
-  /** People to invite (Instagram's Close Friends, Facebook friends): shown on this device only, never sent anywhere. */
+  /** People to invite (Instagram's Close Friends, Facebook and Snapchat friends): shown on this device only, never sent anywhere. */
   friends: string[];
   skipped: Partial<Record<SkipReason, number>>;
   /** False when nothing in the files looks like this network's download in JSON (an HTML download, or another file). */
@@ -84,6 +85,8 @@ export function collector(archive: Archive) {
 
   return {
     resolve,
+    /** Counts something left out (a file the JSON lists that isn't in the picked parts, say). */
+    skip,
 
     /** Every JSON file whose path matches, parsed, in path order. Files that aren't JSON are left out. */
     async json(pattern: RegExp): Promise<unknown[]> {

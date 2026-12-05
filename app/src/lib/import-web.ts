@@ -45,10 +45,32 @@ export async function forgetDone(userId: string, source: ImportSource): Promise<
 
 const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime' };
 
+/**
+ * Draws Snapchat's overlay (the caption, stickers and drawings, a transparent picture) over the photo, stretched to
+ * it, and gives a JPEG; `lib/media` then re-encodes it like any photo. The browser's own decoder, nothing uploaded.
+ */
+async function drawOverlay(photo: Blob, overlay: Blob): Promise<Blob> {
+  const [base, top] = await Promise.all([createImageBitmap(photo), createImageBitmap(overlay)]);
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = base.width;
+    canvas.height = base.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no canvas');
+    ctx.drawImage(base, 0, 0);
+    ctx.drawImage(top, 0, 0, base.width, base.height);
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('no image'))), 'image/jpeg', 0.95));
+  } finally {
+    base.close();
+    top.close();
+  }
+}
+
 /** What a run needs, in the browser. */
 export function browserDeps(archive: Archive, userId: string, source: ImportSource, done: Set<string>): RunDeps {
   return {
     read: (path) => archive.blob(path),
+    overlay: drawOverlay,
     prepare: async (file, type, path) => {
       const mimeType = MIME[path.slice(path.lastIndexOf('.') + 1).toLowerCase()];
       const uri = URL.createObjectURL(new Blob([file], { type: mimeType }));

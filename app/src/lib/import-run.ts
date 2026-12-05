@@ -6,16 +6,18 @@
  * started again. Pure apart from what it's given.
  */
 import type { Audience } from './addressbook';
-import type { ImportItem } from './import-download';
+import type { ImportItem, ImportMedia } from './import-download';
 import type { NewAttachment, PreparedItem } from './media';
 
-/** The networks this app imports from (Snapchat later). */
-export type ImportSource = 'instagram' | 'facebook';
-export const IMPORT_SOURCES: ImportSource[] = ['instagram', 'facebook'];
+/** The networks this app imports from. */
+export type ImportSource = 'instagram' | 'facebook' | 'snapchat';
+export const IMPORT_SOURCES: ImportSource[] = ['instagram', 'facebook', 'snapchat'];
 
 export type RunDeps = {
   /** A file from the download. */
   read(path: string): Promise<Blob>;
+  /** A photo with its overlay drawn on (Snapchat's caption, stickers and drawings), as a JPEG. */
+  overlay?(photo: Blob, overlay: Blob): Promise<Blob>;
   prepare(file: Blob, type: 'image' | 'video', path: string): Promise<PreparedItem>;
   upload(items: PreparedItem[]): Promise<NewAttachment[]>;
   /** Sends one imported post; true when it was new, false when the server already had it. */
@@ -84,11 +86,22 @@ export async function runImport(
   return r;
 }
 
+/** The file to prepare: a photo with its overlay drawn on when there is one, else the photo as it is. */
+async function withOverlay(m: ImportMedia, deps: RunDeps): Promise<Blob> {
+  const file = await deps.read(m.path);
+  if (!m.overlay || m.type !== 'image' || !deps.overlay) return file;
+  try {
+    return await deps.overlay(file, await deps.read(m.overlay));
+  } catch {
+    return file; // the photo without its caption is better than no photo
+  }
+}
+
 async function one(item: ImportItem, key: string, audience: Audience, deps: RunDeps, r: RunResult): Promise<'imported' | 'already' | 'failed' | 'full'> {
   const prepared: PreparedItem[] = [];
   for (const m of item.media) {
     try {
-      prepared.push(await deps.prepare(await deps.read(m.path), m.type, m.path));
+      prepared.push(await deps.prepare(await withOverlay(m, deps), m.type, m.path));
     } catch {
       r.leftOut++;
     }

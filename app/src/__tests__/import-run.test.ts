@@ -83,6 +83,37 @@ describe('running an import', () => {
     expect(waited).toEqual([6000, 2000]);
   });
 
+  // Snapchat keeps a photo's caption, stickers and drawings as a separate picture: drawn on before the photo is prepared.
+  it('draws a photo’s overlay on before preparing it, and keeps the photo if that fails', async () => {
+    const drawn: string[] = [];
+    const prepared: string[] = [];
+    const names = new Map<Blob, string>();
+    const named = (name: string) => {
+      const b = new Blob([name]);
+      names.set(b, name);
+      return b;
+    };
+    const { d, sent } = deps({
+      read: async (path) => named(path),
+      overlay: async (photo, overlay) => {
+        const both = `${names.get(photo)}+${names.get(overlay)}`;
+        drawn.push(both);
+        if (both.startsWith('bad')) throw new Error('can’t draw');
+        return named(both);
+      },
+      prepare: async (file, type) => {
+        prepared.push(names.get(file)!);
+        return { type, full: {}, preview: {}, durationMs: 0 } as unknown as PreparedItem;
+      },
+    });
+    const snap = (id: string, path: string, overlay: string): ImportItem => ({ id, kind: 'memory', at: Date.parse('2024-05-01T00:00:00Z'), text: '', media: [{ path, type: 'image', bytes: 1, overlay }] });
+    const r = await runImport('snapchat', [snap('m1', 'a.jpg', 'a.png'), snap('m2', 'bad.jpg', 'bad.png')], () => ({ kind: 'onlyMe' }), d);
+    expect(drawn).toEqual(['a.jpg+a.png', 'bad.jpg+bad.png']);
+    expect(prepared).toEqual(['a.jpg+a.png', 'bad.jpg']);
+    expect(r).toMatchObject({ imported: 2, leftOut: 0 });
+    expect(sent).toHaveLength(2);
+  });
+
   it('a photo that can’t be prepared is left out; the rest of the post still comes', async () => {
     const { d, sent } = deps({
       prepare: async (_f, type, path) => {

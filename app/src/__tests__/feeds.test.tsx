@@ -198,8 +198,8 @@ describe('Feeds logic', () => {
     expect(blockText(undefined)).toBe('');
   });
 
-  it('sits in the drawer last of the personal tools, before Settings', () => {
-    expect(DRAWER_ITEMS.map((i) => i.label)).toEqual(['Profile', 'Shelf', 'Rolodex', 'Todos', 'Feeds', 'Settings and privacy']);
+  it('sits in the drawer last of the personal tools, before Import and Settings', () => {
+    expect(DRAWER_ITEMS.map((i) => i.label)).toEqual(['Profile', 'Shelf', 'Rolodex', 'Todos', 'Feeds', 'Import', 'Settings and privacy']);
   });
 });
 

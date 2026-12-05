@@ -26,10 +26,11 @@ export const KIND_LABELS: Record<ImportKind, string> = {
   archived: 'Archived posts',
   album: 'Albums',
   other: 'Other photos and videos',
+  memory: 'Memories',
 };
 
 /** Stories were meant to vanish, so they start off (owner 2026-12-04); archived posts are in, as Only me (owner 2026-12-05). */
-const KINDS_ON: Record<ImportKind, boolean> = { post: true, reel: true, story: false, archived: true, album: true, other: true };
+const KINDS_ON: Record<ImportKind, boolean> = { post: true, reel: true, story: false, archived: true, album: true, other: true, memory: true };
 
 export const yearOf = (item: ImportItem) => new Date(item.at).getUTCFullYear();
 export const bytesOf = (item: ImportItem) => item.media.reduce((n, m) => n + m.bytes, 0);
