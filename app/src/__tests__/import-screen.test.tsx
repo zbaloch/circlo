@@ -9,8 +9,11 @@ import type { Archive } from '@/lib/zip-reader';
 // Settings → Import from Instagram (owner 2026-12-04, v1.4): pick the download, choose who sees the posts while
 // importing (owner: a default for the whole import first, then Only me, Family, Friends… for parts), import.
 const mockPush = jest.fn();
+const mockBack = jest.fn();
+const mockReplace = jest.fn();
+let mockCanGoBack = true;
 jest.mock('expo-router', () => ({
-  router: { push: (p: unknown) => mockPush(p), back: jest.fn() },
+  router: { push: (p: unknown) => mockPush(p), back: () => mockBack(), replace: (p: unknown) => mockReplace(p), canGoBack: () => mockCanGoBack },
   useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
 }));
 jest.mock('@/api/client', () => ({}));
@@ -66,6 +69,9 @@ jest.mock('@/lib/import-web', () => ({
 
 beforeEach(() => {
   mockSent.length = 0;
+  mockBack.mockClear();
+  mockReplace.mockClear();
+  mockCanGoBack = true;
   mockPicked = mockArchive;
   jest.replaceProperty(Platform, 'OS', 'web');
 });
@@ -113,6 +119,14 @@ describe('importing from Instagram', () => {
     expect(screen.getByText('@ana.k')).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Get my invite link' })));
     expect(mockPush).toHaveBeenCalledWith('/invite');
+
+    // Done goes back, or to Settings when the page was opened (or reloaded) here and there's nothing to go back to.
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    mockCanGoBack = false;
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith('/settings');
   });
 
   it('a year can have its own audience, and one can be left out', async () => {

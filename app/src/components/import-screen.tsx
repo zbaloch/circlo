@@ -256,7 +256,8 @@ export function ImportScreen({ info }: { info: ImportSourceInfo }) {
               <Button label="Get my invite link" variant="outline" onPress={() => router.push('/invite')} />
             </View>
           ) : null}
-          <Button label="Done" onPress={() => router.back()} />
+          {/* Opened (or reloaded) straight on this page, there's nothing to go back to: Settings then. */}
+          <Button label="Done" onPress={() => (router.canGoBack() ? router.back() : router.replace('/settings'))} />
         </View>
       ) : null}
 
