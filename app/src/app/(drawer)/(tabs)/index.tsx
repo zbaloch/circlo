@@ -14,7 +14,7 @@ import { PeopleYouMayKnow } from '@/components/people-you-may-know';
 import { usePostActions } from '@/components/post-actions';
 import { Screen } from '@/components/screen';
 import { loadAddressBook, type AddressBook } from '@/lib/addressbook';
-import { checkForNewPosts, loadMoreFeed, refreshFeed, showPendingPosts, useFeed } from '@/lib/feed-store';
+import { checkForNewPosts, feedLoaded, loadMoreFeed, refreshFeed, showPendingPosts, useFeed } from '@/lib/feed-store';
 import { onLiveChange } from '@/lib/live';
 import { pushRoute } from '@/lib/push-route';
 import { dismissPost, retryPost, useOutbox } from '@/lib/outbox';
@@ -78,16 +78,31 @@ export default function HomeScreen() {
     setPulling(false);
   }, [refresh]);
 
-  // Load on focus; while focused, look for new posts every minute (they wait behind the pill).
+  // How far down the timeline is now (from its scroll events), and where it was when I left Home (for a post, a
+  // profile, another tab), to come back to.
+  const lastY = useRef(0);
+  const savedY = useRef(0);
+  // On focus: the timeline loads the first time; after that, coming back only looks for new posts, which wait behind
+  // the pill (owner 2026-12-06: reloading on the way back from a post moved the timeline). My place is put back
+  // (browsers lose a hidden list's scroll position). While focused, look for new posts every minute.
   useFocusEffect(
     useCallback(() => {
       if (!account) return;
-      refresh();
+      if (feedLoaded()) {
+        refreshMe().catch(() => null);
+        loadAddressBook(account).then(setBook, () => {});
+        checkForNewPosts(account);
+      } else refresh();
+      if (savedY.current > 0) {
+        const y = savedY.current;
+        requestAnimationFrame(() => list.current?.scrollToOffset({ offset: y, animated: false }));
+      }
       checkSignIns(account);
       const timer = setInterval(() => checkForNewPosts(account), NEW_POSTS_INTERVAL);
       // A friend's new post shows the "New posts" pill right away.
       const off = onLiveChange(() => checkForNewPosts(account));
       return () => {
+        savedY.current = lastY.current;
         clearInterval(timer);
         off();
       };
@@ -105,7 +120,6 @@ export default function HomeScreen() {
   // Header hides on scroll down and comes back on scroll up.
   const [headerHeight, setHeaderHeight] = useState(0);
   const offset = useSharedValue(0);
-  const lastY = useRef(0);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
     const dy = y - lastY.current;

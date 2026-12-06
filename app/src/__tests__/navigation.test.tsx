@@ -11,6 +11,7 @@ const mockSession = { status: 'signedIn', account: { userId: 'u', handle: 'me' }
 jest.mock('@/lib/session', () => ({ useSession: () => mockSession }));
 const mockListeners: Record<string, () => void> = {};
 let mockFocused = true;
+const mockFocus: { cb?: () => void | (() => void) } = {};
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
   useNavigation: () => ({
@@ -21,7 +22,11 @@ jest.mock('expo-router', () => ({
       return () => delete mockListeners[event];
     },
   }),
-  useFocusEffect: (cb: () => void) => mockUseEffect(cb, [cb]),
+  // The latest focus callback, so a test can leave Home (its cleanup) and come back (the callback again).
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    mockFocus.cb = cb;
+    mockUseEffect(cb, [cb]);
+  },
 }));
 jest.mock('@/lib/addressbook', () => ({ loadAddressBook: async () => ({ v: 1, myEpochs: [], contacts: {} }) }));
 jest.mock('@/lib/circles', () => ({ resumePendingRotation: async () => false, labelOf: () => '' }));
@@ -54,15 +59,18 @@ jest.mock('@shopify/flash-list', () => {
   };
 });
 jest.mock('@/components/post-actions', () => ({ usePostActions: () => ({ cardProps: () => ({}), sheet: null }) }));
+let mockLoaded = true;
 jest.mock('@/lib/feed-store', () => ({
-  useFeed: () => ({ posts: [], ids: [], pending: [], refreshing: false, loading: false, hasMore: false, loaded: true }),
+  useFeed: () => ({ posts: [], ids: [], pending: [], refreshing: false, loading: false, hasMore: false, loaded: mockLoaded }),
+  feedLoaded: () => mockLoaded,
   refreshFeed: async () => mockRefresh(),
   loadMoreFeed: async () => {},
-  checkForNewPosts: async () => {},
+  checkForNewPosts: async () => mockCheckNew(),
   showPendingPosts: () => mockShowPending(),
 }));
 const mockShowPending = jest.fn();
 const mockRefresh = jest.fn();
+const mockCheckNew = jest.fn();
 
 // The full drawer + tabs navigator needs Reanimated's native runtime, which doesn't load under jest-expo;
 // it is checked on the emulator (docs/PROGRESS.md "Needs manual check").
@@ -87,6 +95,55 @@ describe('app shell', () => {
     expect(await screen.findByText('Get started')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Invite' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Compose post' })).toBeTruthy();
+  });
+
+  // Owner 2026-12-06: back from a post far down the timeline, Home jumped back towards the top.
+  describe('coming back to Home', () => {
+    beforeEach(() => {
+      mockFocused = true;
+      mockLoaded = true;
+      mockRefresh.mockClear();
+      mockCheckNew.mockClear();
+      mockScrollTo.mockClear();
+    });
+
+    it('loads the timeline the first time, and afterwards only looks for new posts (they wait behind the pill)', async () => {
+      mockLoaded = false;
+      await render(<HomeScreen />);
+      await act(async () => undefined);
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
+
+      mockLoaded = true;
+      mockRefresh.mockClear();
+      await render(<HomeScreen />);
+      await act(async () => undefined);
+      expect(mockRefresh).not.toHaveBeenCalled();
+      expect(mockCheckNew).toHaveBeenCalled();
+    });
+
+    it('puts me back where I was in the timeline', async () => {
+      jest.useFakeTimers();
+      try {
+        await render(<HomeScreen />);
+        await act(async () => undefined);
+        await fireEvent.scroll(screen.getByTestId('home-feed'), { nativeEvent: { contentOffset: { y: 1200 } } });
+        // Open a post (Home loses focus), the hidden list's place is lost (as browsers do), then come back.
+        await act(async () => {
+          const leave = mockFocus.cb?.();
+          if (typeof leave === 'function') leave();
+        });
+        await fireEvent.scroll(screen.getByTestId('home-feed'), { nativeEvent: { contentOffset: { y: 0 } } });
+        mockScrollTo.mockClear();
+        await act(async () => {
+          mockFocus.cb?.();
+          jest.runOnlyPendingTimers();
+        });
+        expect(mockScrollTo).toHaveBeenCalledWith({ offset: 1200, animated: false });
+        expect(mockRefresh).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   describe('tapping Home, like X', () => {

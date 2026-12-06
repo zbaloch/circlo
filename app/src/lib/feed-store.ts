@@ -103,6 +103,11 @@ export function showPendingPosts() {
   set({ ids: mergeIds(state.pending, state.ids, time), pending: [] });
 }
 
+/** Whether the timeline has loaded once (read at the moment, not as state: Home asks when it's focused). */
+export function feedLoaded(): boolean {
+  return state.loaded;
+}
+
 export function getPost(id: string): FeedPost | undefined {
   return posts.get(id);
 }
