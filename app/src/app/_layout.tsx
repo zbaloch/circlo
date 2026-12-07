@@ -22,6 +22,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppBanner } from '@/components/app-banner';
 import { AppFrame } from '@/components/app-frame';
+import { isSidebarPage } from '@/components/web-sidebar';
+import { useSidebar } from '@/lib/web-layout';
 import { CallLayer } from '@/components/call-layer';
 import { NowPlayingBar, useNowPlayingBar } from '@/components/now-playing-bar';
 import { DialogHost } from '@/components/ui/dialog-host';
@@ -50,6 +52,8 @@ function Navigator() {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   const nowPlaying = useNowPlayingBar();
+  // Beside the web app's sidebar, its own pages are top-level: no back arrow (lib/web-layout).
+  const sidebar = useSidebar() !== 'none';
   if (session.status === 'loading') {
     return (
       <View className="flex-1 items-center justify-center bg-surface dark:bg-surface-dark">
@@ -73,12 +77,12 @@ function Navigator() {
       screenOptions={{
         contentStyle: { backgroundColor: palette.surface },
         // Same header everywhere (components/ui/header.tsx) instead of the platform's native one.
-        header: ({ options }) => (
+        header: ({ options, route }) => (
           <HeaderBar
             title={options.title}
             // A screen's own title, such as a chat's photo and name (it was being dropped, so chats showed only a name).
             titleNode={typeof options.headerTitle === 'function' ? options.headerTitle({ children: options.title ?? '', tintColor: palette.ink }) : undefined}
-            left={<BackButton />}
+            left={sidebar && isSidebarPage(route.name) ? undefined : <BackButton />}
             right={options.headerRight?.({ tintColor: palette.ink, canGoBack: true })}
           />
         ),

@@ -20,6 +20,15 @@ export function sidebarHref(tab: string): string {
   return tab === 'index' ? '/' : `/${tab}`;
 }
 
+/**
+ * Whether a root stack screen (its route name, such as "todos/index") is one of the drawer's pages, which the sidebar
+ * links to. Beside the sidebar they're top-level pages, with no back arrow (owner 2026-12-07).
+ */
+export function isSidebarPage(routeName: string): boolean {
+  const path = `/${routeName.replace(/\/?index$/, '')}`;
+  return DRAWER_ITEMS.some((i) => String(i.href) === path);
+}
+
 type Link = { label: string; icon: IconName; iconActive: IconName; href: string; tab: boolean; dot: boolean };
 
 /** Goes to a page from the sidebar: closes the screens above the tabs first, so Back leads home, as on X. */

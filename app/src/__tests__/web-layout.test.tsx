@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 
 import { AppFrame } from '@/components/app-frame';
 import { DRAWER_ITEMS } from '@/components/app-drawer';
-import { WebSidebar, sidebarHref } from '@/components/web-sidebar';
+import { WebSidebar, isSidebarPage, sidebarHref } from '@/components/web-sidebar';
 import { TABS } from '@/lib/tabs';
 import { SIDEBAR_FROM, SIDEBAR_LABELS_FROM, sidebarFor } from '@/lib/web-layout';
 
@@ -94,6 +94,16 @@ describe('web layout (owner 2026-12-07: a left sidebar on tablets and computers)
     expect(title).toBe('Log out of Circlo?');
     buttons.find((b) => b.text === 'Log out')?.onPress?.();
     expect(mockSession.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  // Owner 2026-12-07: the sidebar's own pages need no back arrow beside it; the pages under them keep theirs.
+  it('knows which screens are the sidebar’s own pages', () => {
+    for (const name of ['profile', 'shelf/index', 'rolodex/index', 'todos/index', 'feeds/index', 'import/index', 'settings/index']) {
+      expect(isSidebarPage(name)).toBe(true);
+    }
+    for (const name of ['settings/display', 'todos/[id]', 'rolodex/[id]', 'feeds/add', 'import/instagram', 'post/[id]', 'friend/[id]', 'compose']) {
+      expect(isSidebarPage(name)).toBe(false);
+    }
   });
 
   it('knows each tab’s address', () => {
