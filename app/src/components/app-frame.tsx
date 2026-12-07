@@ -4,6 +4,8 @@ import { View } from 'react-native';
 import { WebSidebar } from '@/components/web-sidebar';
 import { useSession } from '@/lib/session';
 import { useSidebar, type SidebarMode } from '@/lib/web-layout';
+import { COLUMN_ID, FRAME_ID } from '@/lib/wheel';
+import { useWideScroll } from '@/lib/wide-scroll';
 
 /**
  * The web app's width: the column, about as wide as X's timeline, and on wide screens the sidebar beside it
@@ -22,12 +24,16 @@ export const COLUMN_CLASS = 'flex-1 bg-surface dark:bg-surface-dark web:overflow
 export function AppFrame({ children }: { children: ReactNode }) {
   const wide = useSidebar();
   const sidebar = useSession().status === 'signedIn' ? wide : 'none';
+  // Beside the sidebar: no scrollbar in the middle of the screen, and the wheel scrolls the column from anywhere.
+  useWideScroll(sidebar !== 'none');
   // One tree whatever the width, so resizing the window never restarts the app's navigation.
   return (
-    <View className="flex-1 bg-surface dark:bg-surface-dark">
+    <View nativeID={FRAME_ID} className="flex-1 bg-surface dark:bg-surface-dark">
       <View className={ROW_CLASS[sidebar]}>
         {sidebar === 'none' ? null : <WebSidebar mode={sidebar} />}
-        <View className={COLUMN_CLASS}>{children}</View>
+        <View nativeID={COLUMN_ID} className={COLUMN_CLASS}>
+          {children}
+        </View>
       </View>
     </View>
   );
