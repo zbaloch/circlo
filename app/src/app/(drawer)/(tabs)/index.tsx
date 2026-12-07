@@ -28,6 +28,7 @@ import type { FeedPost } from '@/lib/posts';
 import { refreshMe } from '@/lib/me';
 import { useSession } from '@/lib/session';
 import { useConnections } from '@/lib/use-connections';
+import { useSidebar } from '@/lib/web-layout';
 import { Text } from '@/components/ui/text';
 import { Spinner } from '@/components/ui/spinner';
 
@@ -41,6 +42,7 @@ function checkSignIns(account: StoredAccount) {
 /** Home timeline (PLAN.md 2A): FlashList, pull-to-refresh, infinite scroll, "New posts" pill, header hides on scroll. */
 export default function HomeScreen() {
   const session = useSession();
+  const sidebar = useSidebar() !== 'none';
   const account = session.status === 'signedIn' ? session.account : null;
   const { connections } = useConnections();
   const outbox = useOutbox();
@@ -209,7 +211,8 @@ export default function HomeScreen() {
         </Animated.View>
       </View>
 
-      <Fab accessibilityLabel="Compose post" icon="add" onPress={() => router.push('/compose')} />
+      {/* Wide screens on the web have Post in the sidebar instead (lib/web-layout). */}
+      {sidebar ? null : <Fab accessibilityLabel="Compose post" icon="add" onPress={() => router.push('/compose')} />}
       {actions.sheet}
     </Screen>
   );

@@ -9,9 +9,11 @@ import { Screen } from '@/components/screen';
 import { loadAddressBook } from '@/lib/addressbook';
 import { refreshMe, useMe } from '@/lib/me';
 import { useSession } from '@/lib/session';
+import { useSidebar } from '@/lib/web-layout';
 
 export default function ProfileScreen() {
   const session = useSession();
+  const sidebar = useSidebar() !== 'none';
   const account = session.status === 'signedIn' ? session.account : null;
   const me = useMe();
   const [friends, setFriends] = useState<number>();
@@ -41,7 +43,8 @@ export default function ProfileScreen() {
           </View>
         }
       />
-      <Fab accessibilityLabel="Compose post" icon="add" onPress={() => router.push('/compose')} />
+      {/* Wide screens on the web have Post in the sidebar instead (lib/web-layout). */}
+      {sidebar ? null : <Fab accessibilityLabel="Compose post" icon="add" onPress={() => router.push('/compose')} />}
     </Screen>
   );
 }

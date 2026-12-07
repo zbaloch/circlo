@@ -1,0 +1,118 @@
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Text } from 'react-native';
+
+import { AppFrame } from '@/components/app-frame';
+import { DRAWER_ITEMS } from '@/components/app-drawer';
+import { WebSidebar, sidebarHref } from '@/components/web-sidebar';
+import { TABS } from '@/lib/tabs';
+import { SIDEBAR_FROM, SIDEBAR_LABELS_FROM, sidebarFor } from '@/lib/web-layout';
+
+const mockSession: { status: string; account?: { userId: string; handle: string }; signOut: jest.Mock } = {
+  status: 'signedIn',
+  account: { userId: 'u', handle: 'me' },
+  signOut: jest.fn(),
+};
+jest.mock('@/lib/session', () => ({ useSession: () => mockSession }));
+let mockSidebar: 'none' | 'icons' | 'full' = 'full';
+jest.mock('@/lib/web-layout', () => ({ ...jest.requireActual('@/lib/web-layout'), useSidebar: () => mockSidebar }));
+let mockPath = '/';
+const mockRouter = { navigate: jest.fn(), push: jest.fn(), dismissAll: jest.fn(), canDismiss: jest.fn(() => false) };
+jest.mock('expo-router', () => ({
+  get router() {
+    return mockRouter;
+  },
+  usePathname: () => mockPath,
+}));
+jest.mock('@/lib/me', () => ({ useMe: () => ({ name: 'Me', avatarUrl: undefined }) }));
+jest.mock('@/lib/background-check', () => ({}));
+jest.mock('@/lib/reading', () => ({ readingHasNew: async () => false }));
+jest.mock('@/lib/tabs', () => ({ ...jest.requireActual('@/lib/tabs'), useTabDots: () => ({ notifications: true }) }));
+
+beforeEach(() => {
+  mockSidebar = 'full';
+  mockPath = '/';
+  mockSession.status = 'signedIn';
+  jest.clearAllMocks();
+  mockRouter.canDismiss.mockReturnValue(false);
+});
+
+describe('web layout (owner 2026-12-07: a left sidebar on tablets and computers)', () => {
+  it('the phone apps and narrow browsers keep the bottom tabs; wider browsers get the sidebar, with labels from lg', () => {
+    expect(sidebarFor(1920, false)).toBe('none'); // phones and iPads in the app never get it
+    expect(sidebarFor(390, true)).toBe('none');
+    expect(sidebarFor(SIDEBAR_FROM - 1, true)).toBe('none');
+    expect(sidebarFor(SIDEBAR_FROM, true)).toBe('icons');
+    expect(sidebarFor(SIDEBAR_LABELS_FROM - 1, true)).toBe('icons');
+    expect(sidebarFor(SIDEBAR_LABELS_FROM, true)).toBe('full');
+    expect(sidebarFor(3840, true)).toBe('full');
+  });
+
+  it('the sidebar holds the tabs, then everything in the drawer, then Post and Log out', async () => {
+    await render(<WebSidebar mode="full" />);
+    for (const label of [...TABS.map((t) => t.label), ...DRAWER_ITEMS.map((i) => i.label)]) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+    expect(screen.getByRole('button', { name: 'Post' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
+  });
+
+  it('marks the current page and new things, and has labels for screen readers when it shows icons only', async () => {
+    mockPath = '/search';
+    await render(<WebSidebar mode="icons" />);
+    expect(screen.queryByText('People')).toBeNull();
+    expect(screen.getByRole('link', { name: 'People' }).props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByRole('link', { name: 'Home' }).props.accessibilityState).toEqual({ selected: false });
+    expect(screen.getByRole('link', { name: 'Notifications, new' })).toBeTruthy();
+  });
+
+  it('goes to a tab from any screen, closing the screens above the tabs', async () => {
+    mockPath = '/settings';
+    mockRouter.canDismiss.mockReturnValue(true);
+    await render(<WebSidebar mode="full" />);
+    await fireEvent.press(screen.getByRole('link', { name: 'People' }));
+    expect(mockRouter.dismissAll).toHaveBeenCalled();
+    expect(mockRouter.navigate).toHaveBeenCalledWith('/search');
+    await fireEvent.press(screen.getByRole('link', { name: 'Shelf' }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/shelf');
+  });
+
+  it('does nothing for the page already open', async () => {
+    mockPath = '/shelf';
+    await render(<WebSidebar mode="full" />);
+    await fireEvent.press(screen.getByRole('link', { name: 'Shelf' }));
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
+  });
+
+  it('knows each tab’s address', () => {
+    expect(TABS.map((t) => sidebarHref(t.name))).toEqual(['/', '/search', '/notifications', '/messages']);
+  });
+
+  it('puts the sidebar beside the app when signed in on a wide screen, and not otherwise', async () => {
+    const view = await render(
+      <AppFrame>
+        <Text>inside</Text>
+      </AppFrame>,
+    );
+    expect(screen.getByText('inside')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Post' })).toBeTruthy();
+
+    mockSidebar = 'none';
+    await view.rerender(
+      <AppFrame>
+        <Text>inside</Text>
+      </AppFrame>,
+    );
+    expect(screen.queryByRole('button', { name: 'Post' })).toBeNull();
+
+    mockSidebar = 'full';
+    mockSession.status = 'signedOut';
+    await view.rerender(
+      <AppFrame>
+        <Text>inside</Text>
+      </AppFrame>,
+    );
+    expect(screen.queryByRole('button', { name: 'Post' })).toBeNull();
+    expect(screen.getByText('inside')).toBeTruthy();
+  });
+});

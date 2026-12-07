@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useEffect as mockUseEffect } from 'react';
 
-import { TABS, visibleTabs } from '@/app/(drawer)/(tabs)/_layout';
+import { TABS, visibleTabs } from '@/lib/tabs';
 import HomeScreen from '@/app/(drawer)/(tabs)/index';
 import { MessagesScreen } from '@/app/(drawer)/(tabs)/messages';
 import { DRAWER_ITEMS } from '@/components/app-drawer';
