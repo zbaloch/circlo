@@ -163,6 +163,14 @@ jobs:
         run: |
           mkdir -p ~/.appstoreconnect/private_keys
           printf '%s' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+      # Xcode's automatic signing makes a new Apple Development certificate on every fresh runner, and Apple allows only
+      # a few: note the ones there now, so the one this build makes can be revoked at the end (owner 2026-12-08).
+      - name: Note the development certificates
+        continue-on-error: true
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: node .github/scripts/apple-dev-certs.mjs snapshot "$RUNNER_TEMP/dev-certs.json"
       # Automatic signing with the API key: Xcode fetches or creates the distribution certificate and profile, so no
       # certificate or profile is stored anywhere (the key needs the Admin role in App Store Connect).
       - name: Archive and export a signed .ipa
@@ -215,6 +223,14 @@ jobs:
           printf '%s' "$ARTIFACT_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
             --symmetric --cipher-algo AES256 -o "out/circlo-${CIRCLO_BUILD_NUMBER}.ipa.gpg" "out/circlo-${CIRCLO_BUILD_NUMBER}.ipa"
           rm "out/circlo-${CIRCLO_BUILD_NUMBER}.ipa"
+      # Only certificates that weren't there before the build; never a distribution certificate. Doesn't fail the build.
+      - name: Revoke the development certificate this build made
+        if: always()
+        continue-on-error: true
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: node .github/scripts/apple-dev-certs.mjs revoke-new "$RUNNER_TEMP/dev-certs.json"
       - name: Remove the API key
         if: always()
         run: rm -rf ~/.appstoreconnect
