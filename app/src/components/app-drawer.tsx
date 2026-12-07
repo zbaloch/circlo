@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { confirmLogOut } from '@/lib/log-out';
 import { refreshMe, useMe } from '@/lib/me';
 import { ROLODEX } from '@/lib/people';
 import { readingHasNew } from '@/lib/reading';
@@ -78,7 +79,7 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
       accessibilityRole="button"
       onPress={() => {
         navigation.closeDrawer();
-        void session.signOut();
+        confirmLogOut(session.signOut);
       }}
       className="mx-5 flex-row items-center gap-4 border-t border-border py-4 active:opacity-60 dark:border-border-dark">
       <Icon name="log-out-outline" size={24} color={palette.danger} />

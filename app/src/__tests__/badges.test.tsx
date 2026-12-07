@@ -1,10 +1,11 @@
-import { render, renderHook, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 
 import { activityHref } from '@/app/(drawer)/(tabs)/notifications';
 import { AppDrawer } from '@/components/app-drawer';
 import type { ActivityItem } from '@/lib/activity';
 import { hasUnreadChats } from '@/lib/blocks';
+import type { DialogButton } from '@/lib/dialog';
 import type { Conversation } from '@/lib/messaging';
 import { useConnectionsSync } from '@/lib/use-connections';
 
@@ -23,6 +24,8 @@ jest.mock('@/lib/posts', () => ({}));
 jest.mock('@/components/post-actions', () => ({}));
 const mockSyncMessaging = jest.fn(async (_account: unknown) => {});
 jest.mock('@/lib/messaging', () => ({ syncMessaging: (account: unknown) => mockSyncMessaging(account) }));
+const mockShowAlert = jest.fn();
+jest.mock('@/lib/dialog', () => ({ showAlert: (...a: unknown[]) => mockShowAlert(...a) }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() }, useFocusEffect: jest.fn() }));
 
 const conv = (groupId: string, members: string[], unread: number, active = true): Conversation =>
@@ -69,5 +72,20 @@ describe('drawer', () => {
     expect(within(menu).getByText('Settings and privacy')).toBeTruthy();
     expect(within(menu).queryByText('Log out')).toBeNull();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
+  });
+
+  // Owner 2026-12-07: Log out asks first.
+  it('asks before logging out, and Cancel keeps me signed in', async () => {
+    const props = { navigation: { closeDrawer: jest.fn() }, state: { history: [] } } as unknown as Parameters<typeof AppDrawer>[0];
+    await render(<AppDrawer {...props} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Log out' }));
+    expect(mockSession.signOut).not.toHaveBeenCalled();
+    const [title, , buttons] = mockShowAlert.mock.calls[0] as [string, string, DialogButton[]];
+    expect(title).toBe('Log out of Circlo?');
+    expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Log out']);
+    buttons[0].onPress?.();
+    expect(mockSession.signOut).not.toHaveBeenCalled();
+    buttons[1].onPress?.();
+    expect(mockSession.signOut).toHaveBeenCalledTimes(1);
   });
 });

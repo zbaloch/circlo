@@ -25,6 +25,8 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@/lib/me', () => ({ useMe: () => ({ name: 'Me', avatarUrl: undefined }) }));
 jest.mock('@/lib/background-check', () => ({}));
+const mockShowAlert = jest.fn();
+jest.mock('@/lib/dialog', () => ({ showAlert: (...a: unknown[]) => mockShowAlert(...a) }));
 jest.mock('@/lib/reading', () => ({ readingHasNew: async () => false }));
 jest.mock('@/lib/tabs', () => ({ ...jest.requireActual('@/lib/tabs'), useTabDots: () => ({ notifications: true }) }));
 
@@ -82,6 +84,16 @@ describe('web layout (owner 2026-12-07: a left sidebar on tablets and computers)
     await fireEvent.press(screen.getByRole('link', { name: 'Shelf' }));
     expect(mockRouter.push).not.toHaveBeenCalled();
     expect(mockRouter.navigate).not.toHaveBeenCalled();
+  });
+
+  it('asks before logging out (owner 2026-12-07)', async () => {
+    await render(<WebSidebar mode="full" />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Log out' }));
+    expect(mockSession.signOut).not.toHaveBeenCalled();
+    const [title, , buttons] = mockShowAlert.mock.calls[0] as [string, string, { text: string; onPress?: () => void }[]];
+    expect(title).toBe('Log out of Circlo?');
+    buttons.find((b) => b.text === 'Log out')?.onPress?.();
+    expect(mockSession.signOut).toHaveBeenCalledTimes(1);
   });
 
   it('knows each tab’s address', () => {

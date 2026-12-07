@@ -7,6 +7,7 @@ import { DRAWER_ITEMS } from '@/components/app-drawer';
 import { CircloSymbol, CircloWordmark } from '@/components/circlo-mark';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { confirmLogOut } from '@/lib/log-out';
 import { useMe } from '@/lib/me';
 import { readingHasNew } from '@/lib/reading';
 import { useSession } from '@/lib/session';
@@ -110,7 +111,7 @@ export function WebSidebar({ mode }: { mode: Exclude<SidebarMode, 'none'> }) {
           accessibilityRole="button"
           accessibilityLabel="Log out"
           hitSlop={8}
-          onPress={() => void session.signOut()}
+          onPress={() => confirmLogOut(session.signOut)}
           className="h-9 w-9 items-center justify-center rounded-full hover:bg-surface-raised active:opacity-60 dark:hover:bg-surface-raised-dark">
           <Icon name="log-out-outline" size={20} color={palette.muted} />
         </Pressable>
