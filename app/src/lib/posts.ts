@@ -142,12 +142,41 @@ export type PostFilter = 'onlyMe' | 'everyone' | number;
 export async function fetchAuthorPosts(
   account: StoredAccount,
   authorId: string,
-  opts: { before?: string; limit?: number; audience?: PostFilter } = {},
+  opts: { before?: string; limit?: number; audience?: PostFilter; order?: PostOrder; year?: number } = {},
 ): Promise<Page> {
   const limit = opts.limit ?? 30;
   const audience = opts.audience === undefined ? undefined : String(opts.audience);
-  const rows = ok(await api.GET('/v1/users/{userId}/posts', { params: { path: { userId: authorId }, query: { before: opts.before, limit, audience } } }));
+  const oldest = opts.order === 'oldest';
+  const range = opts.year === undefined ? {} : yearRange(opts.year);
+  const rows = ok(
+    await api.GET('/v1/users/{userId}/posts', {
+      params: {
+        path: { userId: authorId },
+        // `before` is the page's cursor either way: oldest first, the next page comes after it.
+        query: { ...(oldest ? { after: opts.before, order: 'oldest' as const } : { before: opts.before }), ...range, limit, audience },
+      },
+    }),
+  );
   return page(rows, account.userId, limit);
+}
+
+/** Newest first (the default) or oldest first (owner 2026-12-08: "so people can see people's older posts"). */
+export type PostOrder = 'newest' | 'oldest';
+export type YearCount = { year: number; count: number };
+
+/** A year in this device's own time, as the server's `since` and `until`. Pure. */
+export function yearRange(year: number): { since: string; until: string } {
+  return { since: new Date(year, 0, 1).toISOString(), until: new Date(year + 1, 0, 1).toISOString() };
+}
+
+/** The years someone has posts in that I may see, newest first, counted in this device's time. */
+export async function fetchPostYears(authorId: string, audience?: PostFilter): Promise<YearCount[]> {
+  const offset = -new Date().getTimezoneOffset();
+  return ok(
+    await api.GET('/v1/users/{userId}/posts/years', {
+      params: { path: { userId: authorId }, query: { offset, audience: audience === undefined ? undefined : String(audience) } },
+    }),
+  );
 }
 
 export async function fetchPost(account: StoredAccount, postId: string): Promise<FeedPost> {
