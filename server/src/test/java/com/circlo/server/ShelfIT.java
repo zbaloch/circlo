@@ -730,4 +730,40 @@ class ShelfIT extends IntegrationTest {
         ids.add((String) add(me, body("kind", "book", "state", "now", "title", "Ok", "year", 2020)).get("itemId"));
         assertThat(ids).doesNotContainNull();
     }
+
+    // ---------- editing what I typed (owner 2026-12-08) ----------
+
+    @Test
+    void iEditTheDetailsOfSomethingITypedButNotACatalogueEntry() {
+        TestUser me = user("sh_edit");
+        TestUser friend = user("sh_edit_friend");
+        me.befriend(friend);
+        String typed = (String) add(me, body("kind", "book", "state", "now", "title", "Dun", "byline", "Frank Herbrt")).get("itemId");
+        String postId = postAbout(me, "finally", body("itemId", typed, "state", "now"), "everyone", List.of());
+
+        ResponseEntity<Map<String, Object>> r = me.call("PUT", "/v1/shelf/" + typed + "/details",
+                body("title", "  Dune ", "byline", "Frank Herbert", "year", 1965));
+        assertThat(r.getStatusCode().value()).as(String.valueOf(r.getBody())).isEqualTo(200);
+        assertThat(r.getBody()).containsEntry("title", "Dune").containsEntry("byline", "Frank Herbert").containsEntry("year", 1965)
+                .containsEntry("state", "now");
+        assertThat(shelf(friend, me)).extracting(i -> i.get("title")).containsExactly("Dune");
+        // A post about it keeps what it said when it was posted.
+        assertThat(((Map<?, ?>) newApp(friend, "GET", "/v1/posts/" + postId, null).getBody().get("shelf")).get("title")).isEqualTo("Dun");
+        // The byline and year can be cleared; the title can't.
+        assertThat(me.call("PUT", "/v1/shelf/" + typed + "/details", body("title", "Dune")).getBody())
+                .containsEntry("byline", null).containsEntry("year", null);
+        assertThat(me.call("PUT", "/v1/shelf/" + typed + "/details", body("title", " ")).getBody()).containsEntry("error", "invalid_title");
+
+        // Another typed book of mine already has that title: say so rather than have two.
+        String other = (String) add(me, body("kind", "book", "state", "want", "title", "Children of Dune")).get("itemId");
+        assertThat(me.call("PUT", "/v1/shelf/" + other + "/details", body("title", "dune")).getBody()).containsEntry("error", "already_on_shelf");
+
+        // A catalogue entry's details are the catalogue's.
+        String fromCatalogue = (String) add(me, new java.util.HashMap<>(Map.of("kind", "book", "state", "want", "source", "openlibrary",
+                "sourceId", "OL21745884W", "title", "Project Hail Mary"))).get("itemId");
+        assertThat(me.call("PUT", "/v1/shelf/" + fromCatalogue + "/details", body("title", "Mine now")).getBody())
+                .containsEntry("error", "from_catalogue");
+        // Only mine.
+        assertThat(friend.status("PUT", "/v1/shelf/" + typed + "/details", body("title", "Hacked"))).isEqualTo(404);
+    }
 }

@@ -4886,6 +4886,60 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/shelf/{itemId}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the title, byline and year of something I added by name; posts about it keep what they said
+         * @description A catalogue entry's details are the catalogue's (400 from_catalogue). Another of my typed items of that kind with this title is 409 already_on_shelf.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    itemId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title: string;
+                        /** @description Empty or left out clears it. */
+                        byline?: string | null;
+                        /** @description Left out clears it. */
+                        year?: number | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description The item */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyShelfItem"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/users/{userId}/shelf": {
         parameters: {
             query?: never;

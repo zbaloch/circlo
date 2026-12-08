@@ -15,6 +15,8 @@
   403 `not_owner`), who is also the only one who removes people. `POST .../clear` clears a chat for me and keeps it.
   Group chats (owner 2026-12-03): a group's people must all be in one of my circles together when I start it or add
   someone (`ChatController.requireOneCircle`, 400 `not_one_circle`); the answer says nothing about anyone's circles.
+  Shelf items added by name (no `source`) can have their title, byline and year changed (`PUT /v1/shelf/{id}/details`,
+  owner 2026-12-08); catalogue entries can't.
   Shelf (`shelf.*`, owner 2026-12-01): my connections (current friends) see my items except those marked
   `only_me`, and an item with a `circle_id` only the people in that circle of mine now (`ShelfItems.IN_CIRCLE`);
   strangers see none; `onlyMe` and `audience` (with the circle id) only go to me. Connections get an item's id and catalogue entry so they

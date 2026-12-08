@@ -340,6 +340,28 @@ public class ShelfItems {
         }
     }
 
+    /** The title, byline and year of something I added by name (see ShelfController.details). */
+    public void details(byte[] me, UUID itemId, String title, String byline, Integer year) {
+        byte[] id = Ids.bytes(itemId);
+        record Item(String kind, boolean typed) {}
+        Item item = jdbc.query("SELECT kind, source IS NULL FROM shelf_items WHERE id = ? AND user_id = ? FOR UPDATE",
+                (rs, i) -> new Item(rs.getString(1), rs.getBoolean(2)), id, me).stream().findFirst().orElseThrow(ApiException::notFound);
+        if (!item.typed()) {
+            throw ApiException.badRequest("from_catalogue");
+        }
+        String t = clean(title);
+        if (t == null) {
+            throw ApiException.badRequest("invalid_title");
+        }
+        // Adding by name finds the item by kind and title, so two with the same title would be one I can't reach.
+        Integer same = jdbc.queryForObject("SELECT COUNT(*) FROM shelf_items WHERE user_id = ? AND source IS NULL AND kind = ? AND LOWER(title) = LOWER(?) AND id <> ?",
+                Integer.class, me, item.kind(), t, id);
+        if (same != null && same > 0) {
+            throw ApiException.conflict("already_on_shelf");
+        }
+        jdbc.update("UPDATE shelf_items SET title = ?, byline = ?, year_num = ? WHERE id = ?", t, clean(byline), year, id);
+    }
+
     /**
      * My own photo for an item without a catalogue cover (something added by name, owner 2026-12-01): an image I
      * uploaded in the last day that nothing else uses yet. Replacing it lets the old one go (the sweeper keeps it while

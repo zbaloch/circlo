@@ -2037,6 +2037,28 @@ paths:
       responses:
         "200": { description: Removed, content: { application/json: { schema: { type: object } } } }
         "404": { $ref: "#/components/responses/Error" }
+  /v1/shelf/{itemId}/details:
+    put:
+      summary: Change the title, byline and year of something I added by name; posts about it keep what they said
+      description: A catalogue entry's details are the catalogue's (400 from_catalogue). Another of my typed items of that kind with this title is 409 already_on_shelf.
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, maxLength: 1200 }
+                byline: { type: string, nullable: true, maxLength: 1200, description: Empty or left out clears it. }
+                year: { type: integer, nullable: true, minimum: 1, maximum: 2100, description: Left out clears it. }
+      responses:
+        "200": { description: The item, content: { application/json: { schema: { $ref: "#/components/schemas/MyShelfItem" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /v1/users/{userId}/shelf:
     get:
       summary: >-
