@@ -29,6 +29,65 @@ export function isSidebarPage(routeName: string): boolean {
   return DRAWER_ITEMS.some((i) => String(i.href) === path);
 }
 
+const ACCOUNT_MENU_ID = 'circlo-account-menu';
+
+/**
+ * Me at the bottom of the sidebar; clicking opens a small menu above with Log out, as on X (owner 2026-12-08).
+ * A click anywhere else or Escape closes it.
+ */
+function AccountMenu({ mode, name, handle, userId, avatarUrl, onLogOut }: { mode: SidebarMode; name: string; handle: string; userId?: string; avatarUrl?: string; onLogOut: () => void }) {
+  const palette = usePalette();
+  const [open, setOpen] = useState(false);
+  const full = mode === 'full';
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !document.getElementById(ACCOUNT_MENU_ID)?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+  return (
+    <View nativeID={ACCOUNT_MENU_ID} className="z-10 pt-2">
+      {open ? (
+        <View className="absolute bottom-full left-0 mb-1 min-w-[240px] rounded-2xl border border-border bg-surface py-2 shadow-lg dark:border-border-dark dark:bg-surface-dark">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Log out @${handle}`}
+            onPress={() => {
+              setOpen(false);
+              onLogOut();
+            }}
+            className="px-4 py-3 hover:bg-surface-raised active:opacity-60 dark:hover:bg-surface-raised-dark">
+            <Text className="text-[15px] font-bold text-ink dark:text-ink-dark">Log out @{handle}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Account menu"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((o) => !o)}
+        className={`flex-row items-center gap-3 rounded-full p-2 hover:bg-surface-raised active:opacity-70 dark:hover:bg-surface-raised-dark ${full ? '' : 'self-center'}`}>
+        <Avatar size="sm" id={userId} name={name} uri={avatarUrl} />
+        {full ? (
+          <>
+            <View className="flex-1">
+              <Text numberOfLines={1} className="text-[15px] font-bold text-ink dark:text-ink-dark">{name}</Text>
+              <Text numberOfLines={1} className="text-[15px] text-muted dark:text-muted-dark">@{handle}</Text>
+            </View>
+            <Icon name="ellipsis-horizontal" size={18} color={palette.ink} />
+          </>
+        ) : null}
+      </Pressable>
+    </View>
+  );
+}
+
 type Link = { label: string; icon: IconName; iconActive: IconName; href: string; tab: boolean; dot: boolean };
 
 /** Goes to a page from the sidebar: closes the screens above the tabs first, so Back leads home, as on X. */
@@ -65,7 +124,7 @@ function SidebarLink({ link, mode, current, path }: { link: Link; mode: SidebarM
 
 /**
  * The web app's left sidebar on wide screens (owner 2026-12-07, lib/web-layout): the logo, the tabs, the drawer's
- * links, the Post button, and me with Log out at the bottom, as on X. Names beside the icons (280px) from lg; icons alone
+ * links, the Post button, and me at the bottom, with Log out in my menu, as on X. Names beside the icons (280px) from lg; icons alone
  * (named for screen readers) between md and lg. It takes the place of the bottom tabs and the drawer.
  */
 export function WebSidebar({ mode }: { mode: Exclude<SidebarMode, 'none'> }) {
@@ -90,7 +149,7 @@ export function WebSidebar({ mode }: { mode: Exclude<SidebarMode, 'none'> }) {
   const isCurrent = (l: Link) => (l.href === '/' ? path === '/' : path === l.href || path.startsWith(`${l.href}/`));
 
   return (
-    <View testID="web-sidebar" className={`h-full shrink-0 py-2 ${full ? 'w-[280px] px-3' : 'w-[88px] items-center'}`}>
+    <View testID="web-sidebar" className={`z-10 h-full shrink-0 py-2 ${full ? 'w-[280px] px-3' : 'w-[88px] items-center'}`}>
       <ScrollView className="flex-1" contentContainerClassName={`gap-0.5 pb-4 ${full ? '' : 'items-center'}`}>
         <View className={`h-[52px] justify-center ${full ? 'px-3' : 'items-center'}`}>{full ? <CircloWordmark height={26} /> : <CircloSymbol />}</View>
         {links.map((l) => (
@@ -108,23 +167,7 @@ export function WebSidebar({ mode }: { mode: Exclude<SidebarMode, 'none'> }) {
           )}
         </Pressable>
       </ScrollView>
-      <View className={`flex-row items-center gap-3 pt-2 ${full ? 'px-1' : 'flex-col'}`}>
-        <Avatar size="sm" id={account?.userId} name={name} uri={me?.avatarUrl} />
-        {full ? (
-          <View className="flex-1">
-            <Text numberOfLines={1} className="text-[15px] font-bold text-ink dark:text-ink-dark">{name}</Text>
-            <Text numberOfLines={1} className="text-[15px] text-muted dark:text-muted-dark">@{account?.handle}</Text>
-          </View>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Log out"
-          hitSlop={8}
-          onPress={() => confirmLogOut(session.signOut)}
-          className="h-9 w-9 items-center justify-center rounded-full hover:bg-surface-raised active:opacity-60 dark:hover:bg-surface-raised-dark">
-          <Icon name="log-out-outline" size={20} color={palette.muted} />
-        </Pressable>
-      </View>
+      <AccountMenu mode={mode} name={name} handle={account?.handle ?? ''} userId={account?.userId} avatarUrl={me?.avatarUrl ?? undefined} onLogOut={() => confirmLogOut(session.signOut)} />
     </View>
   );
 }

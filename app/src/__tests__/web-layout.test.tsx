@@ -49,13 +49,15 @@ describe('web layout (owner 2026-12-07: a left sidebar on tablets and computers)
     expect(sidebarFor(3840, true)).toBe('full');
   });
 
-  it('the sidebar holds the tabs, then everything in the drawer, then Post and Log out', async () => {
+  it('the sidebar holds the tabs, then everything in the drawer, then Post and me', async () => {
     await render(<WebSidebar mode="full" />);
     for (const label of [...TABS.map((t) => t.label), ...DRAWER_ITEMS.map((i) => i.label)]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
     expect(screen.getByRole('button', { name: 'Post' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Account menu' })).toBeTruthy();
+    // Log out waits in my account's menu, as on X (owner 2026-12-08).
+    expect(screen.queryByRole('button', { name: 'Log out @me' })).toBeNull();
   });
 
   it('marks the current page and new things, and has labels for screen readers when it shows icons only', async () => {
@@ -86,9 +88,11 @@ describe('web layout (owner 2026-12-07: a left sidebar on tablets and computers)
     expect(mockRouter.navigate).not.toHaveBeenCalled();
   });
 
-  it('asks before logging out (owner 2026-12-07)', async () => {
+  it('logs out from my account’s menu, and asks first (owner 2026-12-07)', async () => {
     await render(<WebSidebar mode="full" />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Log out' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Account menu' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Log out @me' }));
+    expect(screen.queryByRole('button', { name: 'Log out @me' })).toBeNull();
     expect(mockSession.signOut).not.toHaveBeenCalled();
     const [title, , buttons] = mockShowAlert.mock.calls[0] as [string, string, { text: string; onPress?: () => void }[]];
     expect(title).toBe('Log out of Circlo?');

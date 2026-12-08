@@ -1,15 +1,27 @@
 /**
  * Scrolling beside the web app's sidebar (owner 2026-12-08: "only the middle part scrolls but has no scrollbar", as
- * on X). Each page scrolls inside the 600px column, so its scrollbar would sit in the middle of the screen: while the
- * sidebar shows, the column's scrollbars are hidden, and the wheel scrolls the page in the column wherever the pointer
- * is: over the sidebar or the empty space either side. A sidebar taller than the window still scrolls itself, and
+ * on X). Each page scrolls inside the 600px column, so its scrollbar sits in the middle of the screen: while the
+ * sidebar shows, the column's scrollbars are thin and quiet (owner: "a smaller subtle one rather the default bigger of
+ * the browser"), and the wheel scrolls the page in the column wherever the pointer is: over the sidebar or the empty
+ * space either side. A sidebar taller than the window still scrolls itself, and
  * dialogs and sheets (drawn outside the frame) are left alone.
  */
 import { useEffect } from 'react';
 
 import { COLUMN_ID, FRAME_ID, scrollerFrom, wheelPixels } from './wheel';
 
-const HIDE_SCROLLBARS = `#${COLUMN_ID} *{scrollbar-width:none}#${COLUMN_ID} *::-webkit-scrollbar{display:none}`;
+/**
+ * 6px, rounded, a see-through grey that suits light and dark, no track. Chrome, Edge and Safari take the -webkit- rules
+ * (Chrome only while scrollbar-width is unset, so bars a screen hides stay hidden); Firefox takes scrollbar-width,
+ * under :where() so it never outranks a hidden bar's `none`.
+ */
+const THUMB = 'rgba(128,128,128,0.35)';
+const THIN_SCROLLBARS =
+  `:where(#${COLUMN_ID}) *::-webkit-scrollbar{width:6px;height:6px}` +
+  `:where(#${COLUMN_ID}) *::-webkit-scrollbar-track{background:transparent}` +
+  `:where(#${COLUMN_ID}) *::-webkit-scrollbar-thumb{background:${THUMB};border-radius:3px}` +
+  `:where(#${COLUMN_ID}) *::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.6)}` +
+  `@supports not selector(::-webkit-scrollbar){:where(#${COLUMN_ID}) *{scrollbar-width:thin;scrollbar-color:${THUMB} transparent}}`;
 
 /** Whether the element scrolls up and down and has room to go further by dy. */
 function canScroll(el: Element, dy: number): boolean {
@@ -21,7 +33,7 @@ export function useWideScroll(on: boolean): void {
   useEffect(() => {
     if (!on || typeof document === 'undefined') return;
     const style = document.createElement('style');
-    style.textContent = HIDE_SCROLLBARS;
+    style.textContent = THIN_SCROLLBARS;
     document.head.appendChild(style);
 
     const onWheel = (e: WheelEvent) => {
