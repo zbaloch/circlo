@@ -24,6 +24,8 @@ export type Reply = {
   /** The reply this answers, and who wrote it; null for a reply to the post (or one I can't see). */
   parentId?: string | null;
   replyingTo?: { name: string; handle: string } | null;
+  /** When its author last changed its words (owner 2026-12-08), shown as "Edited"; null if never. */
+  editedAtMs?: number | null;
 };
 
 /** One of someone's replies with the post it answers (their profile's Replies tab). */
@@ -46,6 +48,7 @@ export function fromReplyRow(r: components['schemas']['Reply'], myId: string): R
     likedByMe: r.likedByMe,
     parentId: r.parentId ?? null,
     replyingTo: r.replyingTo ? { name: r.replyingTo.name, handle: r.replyingTo.username } : null,
+    editedAtMs: r.editedAt ? Date.parse(r.editedAt) : null,
   };
 }
 
@@ -84,6 +87,16 @@ export async function sendReply(account: StoredAccount, post: Pick<FeedPost, 'po
   if (problem) throw new Error(problem);
   const body = parentId ? { text: text.trim(), parentId } : { text: text.trim() };
   const row = ok(await api.POST('/v1/posts/{postId}/replies', { params: { path: { postId: post.postId } }, body }));
+  return fromReplyRow(row, account.userId);
+}
+
+/** Changes the words of my reply (owner 2026-12-08). Returns it as it is now. */
+export async function editReply(account: StoredAccount, post: Pick<FeedPost, 'postId'>, replyId: string, text: string): Promise<Reply> {
+  const problem = validateReply(text);
+  if (problem) throw new Error(problem);
+  const row = ok(
+    await api.PUT('/v1/posts/{postId}/replies/{replyId}/text', { params: { path: { postId: post.postId, replyId } }, body: { text: text.trim() } }),
+  );
   return fromReplyRow(row, account.userId);
 }
 

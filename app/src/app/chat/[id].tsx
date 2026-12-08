@@ -32,8 +32,10 @@ import { stopVoice } from '@/lib/voice-player';
 import { canRecordVoice } from '@/lib/voice-support';
 import { VoiceMessage } from '@/components/voice-message';
 import { VoiceRecorderBar } from '@/components/voice-recorder';
+import { canEditMessage } from '@/lib/edits';
 import {
   deleteMessage,
+  editMessage,
   loadOlder,
   markRead,
   memberName,
@@ -41,6 +43,7 @@ import {
   quoteLines,
   quoteOf,
   removePerson,
+  renameGroup,
   sendMessage,
   syncMessaging,
   useConversations,
@@ -145,6 +148,11 @@ export function ChatScreen() {
   // The message the next one replies to, and the one briefly highlighted after tapping a quote.
   const [replying, setReplying] = useState<ChatMessage | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  // My message whose words are in the composer to change (owner 2026-12-08), and what I'd written before, for after.
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [keptText, setKeptText] = useState('');
+  // The group's name while its owner changes it in People (null: not changing it).
+  const [naming, setNaming] = useState<string | null>(null);
   const input = useRef<TextInputInstance>(null);
   const me = useMe();
   const blocked = useBlocked();
@@ -255,11 +263,40 @@ export function ChatScreen() {
   const data = rows.reverse();
   // A reply to a message that has since been deleted or hidden is dropped.
   const replyingTo = replying && shown.some((m) => m.seq === replying.seq) ? replying : null;
+  // So is editing one; its newest words (another device may have changed them) are the ones on screen.
+  const editingNow = editing ? (shown.find((m) => m.messageId === editing.messageId) ?? null) : null;
   const nameOf = (userId: string) => memberName(conv, userId, account);
 
   const reply = (msg: ChatMessage) => {
+    if (editing) stopEditing();
     setReplying(msg);
     input.current?.focus();
+  };
+
+  const startEditing = (msg: ChatMessage) => {
+    if (!editing) setKeptText(text);
+    setEditing(msg);
+    setReplying(null);
+    setText(msg.text);
+    input.current?.focus();
+  };
+  function stopEditing() {
+    setEditing(null);
+    setText(keptText);
+    setKeptText('');
+  }
+  const saveEdit = async (msg: ChatMessage) => {
+    if (sending) return;
+    if (text.trim() === msg.text.trim()) return stopEditing();
+    setSending(true);
+    try {
+      await editMessage(account, conv.groupId, msg, text);
+      stopEditing();
+    } catch (e) {
+      showAlert('Couldn’t save', e instanceof Error ? e.message : 'Check your connection and try again.');
+    } finally {
+      setSending(false);
+    }
   };
 
   // Tapping a quote scrolls to the message it quotes, when it's loaded, and highlights it for a moment.
@@ -273,6 +310,7 @@ export function ChatScreen() {
 
   // Sends what's written with the photos or video waiting above the composer, as one message.
   const send = async () => {
+    if (editingNow) return saveEdit(editingNow);
     const t = text.trim();
     const picked = staged;
     if ((!t && picked.length === 0) || sending) return;
@@ -366,9 +404,11 @@ export function ChatScreen() {
 
   // A closed chat (no longer connected, owner 2026-12-03) keeps what was said but takes nothing new.
   const canSend = conv.active && !conv.closed;
-  // With nothing written or attached, send is a microphone, where this device can record.
-  const mic = canSend && !text.trim() && !staged.length && canRecordVoice();
-  const canAddMore = !staged.some((m) => m.type === 'video') && staged.length < MAX_IMAGES;
+  // With nothing written or attached, send is a microphone, where this device can record (not while editing).
+  const mic = canSend && !editingNow && !text.trim() && !staged.length && canRecordVoice();
+  const canAddMore = !editingNow && !staged.some((m) => m.type === 'video') && staged.length < MAX_IMAGES;
+  // A message's words may go when it has photos; one with only words needs some.
+  const nothingToSend = editingNow ? !text.trim() && !editingNow.media.length : !text.trim() && !staged.length;
 
   // Picked or pasted photos wait above the composer, so a message can go with them: up to 4 photos, or one video.
   const stage = (picked: PickedMedia[]) => {
@@ -402,6 +442,7 @@ export function ChatScreen() {
       ]);
     showAlert('Message', undefined, [
       ...(canSend ? [{ text: 'Reply', onPress: () => reply(msg) }] : []),
+      ...(canSend && canEditMessage(msg) ? [{ text: 'Edit', onPress: () => startEditing(msg) }] : []),
       msg.mine
         ? { text: 'Delete for everyone', style: 'destructive', onPress: () => deleteMessage(conv.groupId, msg).catch(() => showAlert('Couldn’t delete', 'Check your connection and try again.')) }
         : { text: 'Hide here', style: 'destructive', onPress: () => setHidden(new Set([...hidden, msg.seq])) },
@@ -511,8 +552,10 @@ export function ChatScreen() {
                         />
                       </View>
                     ) : null}
-                    {item.showTime ? (
-                      <Text className={`px-2 pt-0.5 text-xs text-muted dark:text-muted-dark ${item.msg.mine ? 'text-right' : ''}`}>{clockTime(item.msg.createdAtMs)}</Text>
+                    {item.showTime || item.msg.editedAtMs ? (
+                      <Text className={`px-2 pt-0.5 text-xs text-muted dark:text-muted-dark ${item.msg.mine ? 'text-right' : ''}`}>
+                        {[item.showTime ? clockTime(item.msg.createdAtMs) : '', item.msg.editedAtMs ? 'Edited' : ''].filter(Boolean).join(' · ')}
+                      </Text>
                     ) : null}
                   </Pressable>
                   {!item.msg.mine ? <MessageMenuButton onPress={() => messageMenu(item.msg)} color={palette.muted} /> : null}
@@ -521,7 +564,19 @@ export function ChatScreen() {
             )
           }
         />
-        {replyingTo ? (
+        {editingNow ? (
+          <View className="flex-row items-center gap-3 border-t border-border px-4 py-2 dark:border-border-dark">
+            <View className="flex-1 border-l-4 border-primary pl-3 dark:border-primary-dark">
+              <Text className="text-xs font-bold text-primary dark:text-primary-dark">Editing message</Text>
+              <Text numberOfLines={1} system={usesSystemFont(editingNow.text)} className="text-sm text-muted dark:text-muted-dark">
+                {editingNow.text || 'Photos'}
+              </Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Stop editing" hitSlop={10} onPress={stopEditing} className="p-1 active:opacity-60">
+              <Icon name="close" size={20} color={palette.muted} />
+            </Pressable>
+          </View>
+        ) : replyingTo ? (
           <ReplyingBar quote={quoteOf(replyingTo)} nameOf={(u) => (u === account.userId ? 'yourself' : nameOf(u))} onCancel={() => setReplying(null)} color={palette.muted} />
         ) : null}
         {staged.length ? (
@@ -581,11 +636,11 @@ export function ChatScreen() {
             ) : (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Send message"
-                disabled={!canSend || (!text.trim() && !staged.length) || sending}
+                accessibilityLabel={editingNow ? 'Save message' : 'Send message'}
+                disabled={!canSend || nothingToSend || sending}
                 onPress={() => send()}
-                className={`h-10 w-10 items-center justify-center rounded-full bg-primary dark:bg-primary-dark ${!canSend || (!text.trim() && !staged.length) || sending ? 'opacity-50' : ''}`}>
-                {sending ? <Spinner tone="onPrimary" /> : <Icon name="arrow-up" size={20} color={palette.onPrimary} />}
+                className={`h-10 w-10 items-center justify-center rounded-full bg-primary dark:bg-primary-dark ${!canSend || nothingToSend || sending ? 'opacity-50' : ''}`}>
+                {sending ? <Spinner tone="onPrimary" /> : <Icon name={editingNow ? 'checkmark' : 'arrow-up'} size={20} color={palette.onPrimary} />}
               </Pressable>
             )}
           </View>
@@ -599,6 +654,44 @@ export function ChatScreen() {
           <Pressable accessibilityLabel="Close" className="flex-1" onPress={() => setMembers(false)} />
           <View className="max-h-[70%] gap-1 rounded-t-3xl bg-surface web:w-full web:max-w-[600px] web:self-center pb-8 pt-4 dark:bg-surface-dark">
             <Text className="px-5 pb-2 text-xl font-bold text-ink dark:text-ink-dark">People</Text>
+            {/* The group's name, which its owner changes (owner 2026-12-08); empty goes back to the people's names. */}
+            {conv.active && ownsGroup(conv, account.userId) ? (
+              naming === null ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Change the group's name" onPress={() => setNaming(conv.name ?? '')} className="flex-row items-center gap-3 px-5 py-2 active:opacity-60">
+                  <Icon name="pencil-outline" size={18} color={palette.muted} />
+                  <Text numberOfLines={1} className="flex-1 text-base text-ink dark:text-ink-dark">
+                    {conv.name || 'Name this group'}
+                  </Text>
+                </Pressable>
+              ) : (
+                <View className="flex-row items-center gap-2 px-5 py-2">
+                  <TextInput
+                    accessibilityLabel="Group name"
+                    autoFocus
+                    value={naming}
+                    onChangeText={setNaming}
+                    maxLength={50}
+                    placeholder={chatTitle(names)}
+                    placeholderTextColor={palette.muted}
+                    className="flex-1 rounded-2xl bg-surface-raised px-4 py-2 text-base text-ink dark:bg-surface-raised-dark dark:text-ink-dark"
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      renameGroup(conv.groupId, naming).then(
+                        () => setNaming(null),
+                        () => showAlert('Couldn’t rename', 'Check your connection and try again.'),
+                      )
+                    }
+                    className="px-2 py-2 active:opacity-60">
+                    <Text className="font-bold text-primary dark:text-primary-dark">Save</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Cancel renaming" hitSlop={8} onPress={() => setNaming(null)} className="p-1 active:opacity-60">
+                    <Icon name="close" size={18} color={palette.muted} />
+                  </Pressable>
+                </View>
+              )
+            ) : null}
             {[account.userId, ...conv.members].map((u) => (
               <View key={u} className="flex-row items-center gap-3 px-5 py-2">
                 <Avatar size="sm" id={u} name={memberName(conv, u, account, me?.name)} uri={u === account.userId ? me?.avatarUrl : conv.people[u]?.avatarUrl} />

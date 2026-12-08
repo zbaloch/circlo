@@ -190,18 +190,22 @@ public class PostController {
     /** The audience of my own post. Never present on other people's posts. */
     public record AudienceView(String kind, List<Integer> circles) {}
 
-    /** `importedFrom`: the network an imported post came from (`instagram`), shown beside its date; null otherwise. */
+    /**
+     * `importedFrom`: the network an imported post came from (`instagram`), shown beside its date; null otherwise.
+     * `editedAt`: when its author last changed its words; null if never.
+     */
     public record PostView(UUID postId, UUID authorId, People.Person author, String text, Instant createdAt,
             List<Attachments.AttachmentView> media, int replyCount, int likeCount, boolean likedByMe, AudienceView audience,
-            ShelfItems.ShelfView shelf, String importedFrom) {}
+            ShelfItems.ShelfView shelf, String importedFrom, Instant editedAt) {}
 
-    private static final String SELECT = "SELECT p.id, p.author_id, p.body, p.audience, p.created_at, p.imported_source FROM posts p ";
+    private static final String SELECT = "SELECT p.id, p.author_id, p.body, p.audience, p.created_at, p.imported_source, p.edited_at FROM posts p ";
 
     /** Posts matching `where` (which must already limit them to what `viewer` may see), with everything a card needs. */
     List<PostView> views(byte[] viewer, String where, Object... args) {
-        record Row(UUID id, UUID author, String body, String audience, Instant createdAt, String importedFrom) {}
+        record Row(UUID id, UUID author, String body, String audience, Instant createdAt, String importedFrom, Instant editedAt) {}
         List<Row> rows = jdbc.query(SELECT + where, (rs, i) -> new Row(Ids.uuid(rs.getBytes(1)), Ids.uuid(rs.getBytes(2)), rs.getString(3),
-                rs.getString(4), rs.getTimestamp(5).toInstant(), rs.getString(6)), args);
+                rs.getString(4), rs.getTimestamp(5).toInstant(), rs.getString(6),
+                rs.getTimestamp(7) == null ? null : rs.getTimestamp(7).toInstant()), args);
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -244,7 +248,7 @@ public class PostController {
             List<Attachments.AttachmentView> items = media.getOrDefault(r.id(), List.of());
             return new PostView(r.id(), r.author(), authors.get(r.author()), text, r.createdAt(), albums ? items : Attachments.forOlderApps(items),
                     replies.getOrDefault(r.id(), 0), likes.getOrDefault(r.id(), 0), liked.contains(r.id()), audience, card ? about : null,
-                    r.importedFrom());
+                    r.importedFrom(), r.editedAt());
         }).toList();
     }
 
@@ -327,6 +331,37 @@ public class PostController {
             throw ApiException.notFound();
         }
         return v.get(0);
+    }
+
+    // ---------- edit ----------
+
+    public record NewText(@NotNull @Size(max = 4 * ImportController.MAX_CHARS) String text) {}
+
+    /**
+     * Changes the words of my post (owner 2026-12-08). The same rules as when it was made: up to 1,500 characters (an
+     * imported post 5,000), and not empty unless it has photos, a video or a Shelf item. Its date, photos and audience
+     * stay; `editedAt` says it was changed; the old words aren't kept. Anyone else, or a post that isn't mine: 404.
+     */
+    @PutMapping("/v1/posts/{postId}/text")
+    @Transactional
+    public PostView editText(@AuthenticationPrincipal Jwt jwt, @PathVariable("postId") UUID postId, @Valid @RequestBody NewText t) {
+        byte[] me = me(jwt);
+        byte[] id = Ids.bytes(postId);
+        record Mine(boolean imported, boolean hasMedia, boolean hasShelf) {}
+        Mine post = jdbc.query("""
+                SELECT p.imported_source IS NOT NULL,
+                       EXISTS (SELECT 1 FROM attachments a WHERE a.post_id = p.id),
+                       EXISTS (SELECT 1 FROM post_shelf s WHERE s.post_id = p.id)
+                FROM posts p WHERE p.id = ? AND p.author_id = ?""",
+                (rs, i) -> new Mine(rs.getBoolean(1), rs.getBoolean(2), rs.getBoolean(3)), id, me)
+                .stream().findFirst().orElseThrow(ApiException::notFound);
+        if (!limiter.tryAcquire("posts", me, 30, 60_000)) {
+            throw ApiException.rateLimited();
+        }
+        String text = cleanText(t.text(), post.imported() ? ImportController.MAX_CHARS : MAX_CHARS, post.hasMedia() || post.hasShelf());
+        jdbc.update("UPDATE posts SET body = ?, edited_at = ? WHERE id = ? AND author_id = ?", text, Timestamp.from(Instant.now()), id, me);
+        notifier.changed(readers(me, id));
+        return views(me, "WHERE p.id = ?", id).get(0);
     }
 
     /** Deletes my post with its replies and likes; its files are removed from the bucket by the sweeper. */

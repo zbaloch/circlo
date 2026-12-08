@@ -109,6 +109,7 @@ export function PostDetail({ post, name, handle, avatarUrl, audience, onReply, o
       <View className="flex-row flex-wrap items-center gap-2">
         <View className="flex-row items-center gap-1">
           <Text className="text-[15px] text-muted dark:text-muted-dark">{fullTime(post.createdAtMs)}</Text>
+          {post.editedAtMs ? <Text className="text-[15px] text-muted dark:text-muted-dark">· Edited</Text> : null}
           {post.importedFrom ? <ImportedFromMark from={post.importedFrom} /> : null}
         </View>
         {audience ? (
@@ -151,6 +152,7 @@ export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onRe
               </Text>
             ) : null}
             <Text className="shrink-0 text-[15px] text-muted dark:text-muted-dark">· {relativeTime(post.createdAtMs, now)}</Text>
+            {post.editedAtMs ? <Text className="shrink-0 text-[15px] text-muted dark:text-muted-dark">· Edited</Text> : null}
             {post.importedFrom ? <ImportedFromMark from={post.importedFrom} /> : null}
             {audience ? (
               // Who it's for, after the time (only ever on my own posts), so it doesn't take a line of its own.
