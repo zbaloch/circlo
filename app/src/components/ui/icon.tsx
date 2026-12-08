@@ -20,6 +20,7 @@ import Cancel01Icon from '@hugeicons/core-free-icons/Cancel01Icon';
 import CdIcon from '@hugeicons/core-free-icons/CdIcon';
 import CheckListIcon from '@hugeicons/core-free-icons/CheckListIcon';
 import CheckmarkCircle02Icon from '@hugeicons/core-free-icons/CheckmarkCircle02Icon';
+import Edit02Icon from '@hugeicons/core-free-icons/Edit02Icon';
 import CheckmarkSquare02Icon from '@hugeicons/core-free-icons/CheckmarkSquare02Icon';
 import CircleIcon from '@hugeicons/core-free-icons/CircleIcon';
 import ClipboardIcon from '@hugeicons/core-free-icons/ClipboardIcon';
@@ -184,6 +185,7 @@ const ICONS = {
   'arrow-undo-outline': { icon: ArrowTurnBackwardIcon },
   'scan-outline': { icon: ScanIcon },
   'pencil-outline': { icon: PencilEdit01Icon },
+  'create-outline': { icon: Edit02Icon },
   notifications: { icon: Notification01Icon, weight: 'bold' },
   'notifications-outline': { icon: Notification01Icon },
   people: { icon: UserMultipleIcon, weight: 'bold' },

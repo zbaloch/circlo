@@ -7,6 +7,7 @@ import { Button } from '@/components/form';
 import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { Sheet } from '@/components/sheet';
+import { EditShelfDetailsSheet } from '@/components/edit-shelf-details-sheet';
 import { ShelfPicker } from '@/components/shelf-picker';
 import { CoverCredit, ShelfAudienceRow, ShelfFactsRow, ShelfFilterChips, ShelfGrid, ShelfPostCard, StateChips } from '@/components/shelf-ui';
 import { loadAddressBook, type AddressBook } from '@/lib/addressbook';
@@ -18,6 +19,7 @@ import { useSession } from '@/lib/session';
 import {
   addToShelf,
   fetchShelf,
+  canEditDetails,
   moveShelfItem,
   pickCard,
   pickFromEntry,
@@ -65,6 +67,8 @@ export default function ShelfScreen() {
   const [book, setBook] = useState<AddressBook | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<ShelfEntry | null>(null);
+  // Something I added by name whose title, byline and year I'm changing (owner 2026-12-08).
+  const [editing, setEditing] = useState<ShelfEntry | null>(null);
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(() => {
@@ -247,6 +251,16 @@ export default function ShelfScreen() {
             ) : null}
             <View className="h-3" />
             <ShelfAudienceRow book={book} value={audienceOf(open)} onChange={(audience) => showTo(open, audience)} />
+            {canEditDetails(open) ? (
+              <SheetRow
+                icon="create-outline"
+                label="Edit details"
+                onPress={() => {
+                  setOpen(null);
+                  setEditing(open);
+                }}
+              />
+            ) : null}
             <SheetRow
               icon="pencil-outline"
               label="Post about it"
@@ -281,12 +295,28 @@ export default function ShelfScreen() {
           </View>
         ) : null}
       </Sheet>
+
+      {editing ? (
+        <EditShelfDetailsSheet
+          entry={editing}
+          onClose={() => {
+            setEditing(null);
+            setOpen(editing);
+          }}
+          onSaved={(updated) => {
+            replace(updated);
+            setEditing(null);
+            setOpen(updated);
+            showToast('Saved');
+          }}
+        />
+      ) : null}
     </Screen>
   );
 }
 
 function SheetRow({ icon, label, danger, onPress }: {
-  icon: 'pencil-outline' | 'chatbubble-outline' | 'trash-outline' | 'image-outline' | 'close';
+  icon: 'create-outline' | 'pencil-outline' | 'chatbubble-outline' | 'trash-outline' | 'image-outline' | 'close';
   label: string;
   danger?: boolean;
   onPress: () => void;

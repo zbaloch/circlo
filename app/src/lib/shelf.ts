@@ -368,6 +368,30 @@ export async function moveShelfItem(itemId: string, state: ShelfState): Promise<
   return entryFrom(ok(await api.PATCH('/v1/shelf/{itemId}', { params: { path: { itemId } }, body: { state } })));
 }
 
+/** Something I added by name, whose title, byline and year I may change (a catalogue entry's are the catalogue's). Pure. */
+export function canEditDetails(e: Pick<ShelfEntry, 'itemId' | 'source'>): boolean {
+  return !!e.itemId && !e.source;
+}
+
+/** What's wrong with the details typed, or null. Pure. */
+export function detailsProblem(d: { title: string; year: string }): string | null {
+  if (!d.title.trim()) return 'Give it a title.';
+  if (d.year.trim()) {
+    const y = Number(d.year);
+    if (!Number.isInteger(y) || y < 1 || y > 2100) return 'That isn’t a year.';
+  }
+  return null;
+}
+
+/** Changes the title, byline and year of something I added by name (owner 2026-12-08); empty byline or year clears it. */
+export async function editShelfItemDetails(itemId: string, d: { title: string; byline: string; year: string }): Promise<ShelfEntry> {
+  const byline = d.byline.trim();
+  const year = d.year.trim() ? Number(d.year) : undefined;
+  return entryFrom(
+    ok(await api.PUT('/v1/shelf/{itemId}/details', { params: { path: { itemId } }, body: { title: d.title.trim(), ...(byline ? { byline } : {}), ...(year ? { year } : {}) } })),
+  );
+}
+
 export async function removeShelfItem(itemId: string): Promise<void> {
   ok(await api.DELETE('/v1/shelf/{itemId}', { params: { path: { itemId } } }));
 }

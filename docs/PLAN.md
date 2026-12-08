@@ -208,6 +208,9 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   and all (`POST /v1/shelf` with `copyOf`; only what I may see, else 404). On my own, a cover opens the newest post
   about it. On a connection's profile, everything not Only me; on
   my own, my whole Shelf.
+- **Editing what I typed** (owner 2026-12-08): something added by name has "Edit details" in its sheet: its title, byline
+  and year (`PUT /v1/shelf/{id}/details`). Catalogue entries don't (their details are the catalogue's); posts about it
+  keep what they said.
 - **My own photo** (owner 2026-12-01, V47): something without a catalogue cover (added by name, or a Wikidata thing
   without an image) can have a photo of mine: "Add a photo (optional)" when adding by name, and Add a photo / Change
   photo / Remove photo in the item's sheet. Uploaded like a profile photo (1024 px JPEG, metadata removed), kept in

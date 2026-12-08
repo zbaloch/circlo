@@ -5,8 +5,11 @@ import com.circlo.server.web.ApiException;
 import com.circlo.server.web.Ids;
 import com.circlo.server.web.RateLimiter;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -19,6 +22,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -129,6 +133,24 @@ public class ShelfController {
         byte[] me = me(jwt);
         writing(me);
         items.change(me, itemId, c.state(), items.visibility(me, c.audience(), c.onlyMe()), c.photoKey(), removePhoto);
+        return items.mine(me, itemId);
+    }
+
+    /** What I typed about something I added by name: its title, and its byline and year, which may be left empty. */
+    public record ItemDetails(@NotNull @Size(max = 4 * ShelfItems.MAX_TITLE) String title, @Size(max = 4 * ShelfItems.MAX_TITLE) String byline,
+            @Min(1) @Max(2100) Integer year) {}
+
+    /**
+     * Changes the title, byline and year of something I added by name (owner 2026-12-08): a catalogue entry's are the
+     * catalogue's (400 `from_catalogue`), and another of my typed items of the same kind with that title is 409
+     * `already_on_shelf`. Posts about it keep what they said. Someone else's item is 404.
+     */
+    @PutMapping("/v1/shelf/{itemId}/details")
+    @Transactional
+    public ShelfItems.MyItem details(@AuthenticationPrincipal Jwt jwt, @PathVariable("itemId") UUID itemId, @Valid @RequestBody ItemDetails d) {
+        byte[] me = me(jwt);
+        writing(me);
+        items.details(me, itemId, d.title(), d.byline(), d.year());
         return items.mine(me, itemId);
     }
 
