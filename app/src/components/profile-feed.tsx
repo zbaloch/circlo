@@ -16,6 +16,7 @@ import { openViewer, photoAttachment, putPosts, useFeed } from "@/lib/feed-store
 import type { StoredAccount } from "@/lib/keystore";
 import { fetchAuthorPosts, type FeedPost } from "@/lib/posts";
 import { fetchShelf, type ShelfEntry, type ShelfFilter, type ShelfStateFilter } from "@/lib/shelf";
+import { keepLoaded } from "@/lib/merge-page";
 import { fetchUserReplies, type UserReply } from "@/lib/thread";
 import { useNow } from "@/lib/use-now";
 import { postsForTab, profileTabs, type ProfileTab } from "@/lib/view-logic";
@@ -76,6 +77,9 @@ export function ProfileFeed({
   const audience = own && filterOption ? filterValue(filterKey) : undefined;
   // Answers to an earlier filter that arrive late are ignored.
   const loadId = useRef(0);
+  // What's loaded, and for which person and filter: coming back from a post keeps it (lib/merge-page).
+  const authoredRef = useRef<{ key: string; posts: FeedPost[] } | null>(null);
+  const repliesRef = useRef<UserReply[] | null>(null);
   const [replies, setReplies] = useState<UserReply[] | null>(null);
   const [repliesMore, setRepliesMore] = useState(true);
   // Shelf: all of mine on my own profile; on theirs, what their posts I can see are about.
@@ -88,10 +92,13 @@ export function ProfileFeed({
   const now = useNow();
 
   const loadReplies = useCallback(() => {
+    const before = repliesRef.current;
     fetchUserReplies(account, userId).then(
       (r) => {
-        setReplies(r);
-        setRepliesMore(r.length >= 30);
+        const all = keepLoaded(before, r, { id: (x) => x.reply.replyId, at: (x) => x.reply.createdAtMs, more: r.length >= 30 });
+        repliesRef.current = all;
+        setReplies(all);
+        if (all.length === r.length) setRepliesMore(r.length >= 30);
       },
       () => setReplies([]),
     );
@@ -105,13 +112,20 @@ export function ProfileFeed({
   const load = useCallback(() => {
     loadAddressBook(account).then(setBook, () => {});
     const id = ++loadId.current;
+    const key = `${userId}|${audience ?? ''}`;
+    const before = authoredRef.current?.key === key ? authoredRef.current.posts : null;
     fetchAuthorPosts(account, userId, { audience }).then(
       (page) => {
         if (id !== loadId.current) return;
         putPosts(page.posts);
-        setAuthored(page.posts);
-        setCursor(page.cursor);
-        setHasMore(page.hasMore);
+        const all = keepLoaded(before, page.posts, { id: (x) => x.postId, at: (x) => x.createdAtMs, more: page.hasMore });
+        authoredRef.current = { key, posts: all };
+        setAuthored(all);
+        // Older posts already loaded past the first page: keep the cursor that continues after them.
+        if (all.length === page.posts.length) {
+          setCursor(page.cursor);
+          setHasMore(page.hasMore);
+        }
       },
       () => {
         if (id === loadId.current) setAuthored([]);
@@ -134,7 +148,9 @@ export function ProfileFeed({
       setLoadingMore(true);
       try {
         const page = await fetchUserReplies(account, userId, new Date(last.reply.createdAtMs).toISOString());
-        setReplies((prev) => [...(prev ?? []), ...page]);
+        const all = [...(repliesRef.current ?? []), ...page];
+        repliesRef.current = all;
+        setReplies(all);
         setRepliesMore(page.length >= 30);
       } finally {
         setLoadingMore(false);
@@ -148,7 +164,9 @@ export function ProfileFeed({
       const page = await fetchAuthorPosts(account, userId, { before: cursor, audience });
       if (id !== loadId.current) return;
       putPosts(page.posts);
-      setAuthored((prev) => [...(prev ?? []), ...page.posts]);
+      const all = [...(authoredRef.current?.posts ?? []), ...page.posts];
+      authoredRef.current = { key: `${userId}|${audience ?? ''}`, posts: all };
+      setAuthored(all);
       setCursor(page.cursor);
       setHasMore(page.hasMore);
     } finally {
