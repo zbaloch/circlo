@@ -80,16 +80,17 @@ public class ThreadController {
      * both are null, so nobody learns who else is in the conversation).
      */
     public record ReplyView(UUID replyId, UUID authorId, People.Person author, String text, Instant createdAt, int likeCount,
-            boolean likedByMe, UUID parentId, People.Person replyingTo) {}
+            boolean likedByMe, UUID parentId, People.Person replyingTo, Instant editedAt) {}
 
-    private record ReplyRow(UUID id, UUID post, UUID author, String body, Instant at, UUID parent) {}
+    private record ReplyRow(UUID id, UUID post, UUID author, String body, Instant at, UUID parent, Instant editedAt) {}
 
-    private static final String REPLY_COLUMNS = "r.id, r.post_id, r.author_id, r.body, r.created_at, r.parent_id";
+    private static final String REPLY_COLUMNS = "r.id, r.post_id, r.author_id, r.body, r.created_at, r.parent_id, r.edited_at";
 
     private static ReplyRow replyRow(java.sql.ResultSet rs) throws java.sql.SQLException {
         byte[] parent = rs.getBytes(6);
+        java.sql.Timestamp edited = rs.getTimestamp(7);
         return new ReplyRow(Ids.uuid(rs.getBytes(1)), Ids.uuid(rs.getBytes(2)), Ids.uuid(rs.getBytes(3)), rs.getString(4),
-                rs.getTimestamp(5).toInstant(), parent == null ? null : Ids.uuid(parent));
+                rs.getTimestamp(5).toInstant(), parent == null ? null : Ids.uuid(parent), edited == null ? null : edited.toInstant());
     }
 
     /** Replies (already limited to what `viewer` may see) with their authors and likes, in the given order. */
@@ -130,7 +131,7 @@ public class ThreadController {
                     UUID to = r.parent() == null ? null : parentAuthor.get(r.parent());
                     People.Person toPerson = to == null ? null : authors.get(to);
                     return new ReplyView(r.id(), r.author(), authors.get(r.author()), r.body(), r.at(), likes.getOrDefault(r.id(), 0),
-                            liked.contains(r.id()), toPerson == null ? null : r.parent(), toPerson);
+                            liked.contains(r.id()), toPerson == null ? null : r.parent(), toPerson, r.editedAt());
                 })
                 .toList();
     }
@@ -170,7 +171,7 @@ public class ThreadController {
         }
         UUID author = Ids.uuid(me);
         People.Person to = parentAuthor == null ? null : people.person(Ids.uuid(parentAuthor));
-        return new ReplyView(replyId, author, people.person(author), text, now, 0, false, to == null ? null : r.parentId(), to);
+        return new ReplyView(replyId, author, people.person(author), text, now, 0, false, to == null ? null : r.parentId(), to, null);
     }
 
     @GetMapping("/v1/posts/{postId}/replies")
@@ -220,6 +221,31 @@ public class ThreadController {
         rows.forEach(r -> postOf.put(r.id(), r.post()));
         return replyViews(me, rows).stream().filter(v -> byId.containsKey(postOf.get(v.replyId())))
                 .map(v -> new UserReply(v, byId.get(postOf.get(v.replyId())))).toList();
+    }
+
+    /**
+     * Changes the words of my reply (owner 2026-12-08), on a post I can still see: up to the reply limit, never empty.
+     * Only the reply's author (the post's author may delete it, not reword it); anyone else, 404. The old words aren't
+     * kept.
+     */
+    @PutMapping("/v1/posts/{postId}/replies/{replyId}/text")
+    @Transactional
+    public ReplyView editReply(@AuthenticationPrincipal Jwt jwt, @PathVariable("postId") UUID postId, @PathVariable("replyId") UUID replyId,
+            @Valid @RequestBody PostController.NewText t) {
+        byte[] me = me(jwt);
+        byte[] postAuthor = visibleAuthor(me, postId);
+        if (!limiter.tryAcquire("replies", me, 120, 60_000)) {
+            throw ApiException.rateLimited();
+        }
+        String text = PostController.cleanText(t.text(), MAX_REPLY_CHARS, false);
+        if (jdbc.update("UPDATE post_replies SET body = ?, edited_at = ? WHERE id = ? AND post_id = ? AND author_id = ?", text,
+                Timestamp.from(Instant.now()), Ids.bytes(replyId), Ids.bytes(postId), me) != 1) {
+            throw ApiException.notFound();
+        }
+        notifier.changed(postAuthor);
+        List<ReplyRow> rows = jdbc.query("SELECT " + REPLY_COLUMNS + " FROM post_replies r WHERE r.id = ?", (rs, i) -> replyRow(rs),
+                (Object) Ids.bytes(replyId));
+        return replyViews(me, rows).get(0);
     }
 
     /** The reply's author, or the post's author, may delete it. */

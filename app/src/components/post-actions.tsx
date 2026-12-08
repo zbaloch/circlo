@@ -2,6 +2,7 @@ import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 
 import { ChangeAudienceSheet } from '@/components/change-audience-sheet';
+import { EditPostSheet } from '@/components/edit-post-sheet';
 import { showToast } from '@/lib/toast';
 
 import { type AddressBook } from '@/lib/addressbook';
@@ -46,6 +47,8 @@ export function replyTarget(post: Pick<FeedPost, 'postId' | 'replyCount'>): Href
 export function usePostActions(account: StoredAccount | null, book: AddressBook | null, opts: { inThread?: boolean; onChange?: () => void; onReply?: () => void } = {}) {
   // My post whose audience I'm changing, if any.
   const [editing, setEditing] = useState<FeedPost | null>(null);
+  // My post whose words I'm changing, if any.
+  const [rewriting, setRewriting] = useState<FeedPost | null>(null);
   const like = async (post: FeedPost) => {
     const next = toggledLike(post);
     putPost(next);
@@ -82,13 +85,26 @@ export function usePostActions(account: StoredAccount | null, book: AddressBook 
         },
       ]);
     showAlert('Your post', undefined, [
+      { text: 'Edit post', onPress: () => setRewriting(post) },
       ...(book ? [{ text: 'Change who can see this', onPress: () => setEditing(post) }] : []),
       { text: 'Delete post', style: 'destructive' as const, onPress: confirmDelete },
       { text: 'Cancel', style: 'cancel' as const },
     ]);
   };
 
-  const sheet =
+  const sheet = rewriting && account ? (
+    <EditPostSheet
+      account={account}
+      post={getPost(rewriting.postId) ?? rewriting}
+      onClose={() => setRewriting(null)}
+      onSaved={(updated) => {
+        putPost(updated);
+        setRewriting(null);
+        opts.onChange?.();
+        showToast('Post updated');
+      }}
+    />
+  ) :
     editing && book ? (
       <ChangeAudienceSheet
         visible

@@ -1,5 +1,6 @@
 package com.circlo.server.chats;
 
+import com.circlo.server.posts.PostController;
 import com.circlo.server.auth.TokenService;
 import com.circlo.server.calls.CallController;
 import com.circlo.server.calls.CallTexts;
@@ -33,6 +34,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -160,9 +162,12 @@ public class ChatController {
      */
     public record CallView(String outcome, int seconds, boolean video) {}
 
-    /** `call`: null unless this message records a call (its text is then a fixed line such as "Voice call · 4:12"). */
+    /**
+     * `call`: null unless this message records a call (its text is then a fixed line such as "Voice call · 4:12").
+     * `editedAt`: when its sender last changed its words (null if never); `editSeq`: the chat's edit count it was given.
+     */
     public record MessageView(long seq, UUID messageId, UUID senderId, String text, List<Attachments.AttachmentView> media,
-            Quote replyTo, CallView call, Instant createdAt) {}
+            Quote replyTo, CallView call, Instant createdAt, Instant editedAt, Long editSeq) {}
 
     static final int QUOTE_CHARS = 140;
 
@@ -178,10 +183,11 @@ public class ChatController {
     /**
      * `members`: everyone else in the chat. `ownerId`: who may remove people from a group or delete it for everyone.
      * `closed`: a chat of two people who are no longer connected; nobody can write or call in it (apps from before it
-     * ignore it and are refused with 403 `not_connected`).
+     * ignore it and are refused with 403 `not_connected`). `editSeq`: how many edits its messages have had; an app that
+     * has seen fewer asks for the messages edited since (`GET .../messages?edited=`).
      */
     public record ChatView(UUID chatId, String name, List<People.Person> members, MessageView lastMessage, int unread, long readSeq,
-            Instant updatedAt, UUID ownerId, boolean closed) {}
+            Instant updatedAt, UUID ownerId, boolean closed, long editSeq) {}
 
     /**
      * What apps that don't ask for voice messages (`?voice=1`) get instead of one: they'd draw the audio as a photo, so
@@ -199,13 +205,14 @@ public class ChatController {
      * {@link #VOICE_PLACEHOLDER} with no attachments.
      */
     private List<MessageView> messages(byte[] viewer, boolean voice, String where, Object... args) {
-        record Row(long seq, UUID id, UUID sender, String body, UUID replyTo, CallView call, Instant at) {}
-        List<Row> rows = jdbc.query("SELECT seq, id, sender_id, body, reply_to, created_at, call_outcome, call_seconds, call_video FROM chat_messages "
-                        + where,
+        record Row(long seq, UUID id, UUID sender, String body, UUID replyTo, CallView call, Instant at, Instant editedAt, Long editSeq) {}
+        List<Row> rows = jdbc.query("SELECT seq, id, sender_id, body, reply_to, created_at, call_outcome, call_seconds, call_video, edited_at, edit_seq"
+                        + " FROM chat_messages " + where,
                 (rs, i) -> new Row(rs.getLong(1), Ids.uuid(rs.getBytes(2)), Ids.uuid(rs.getBytes(3)), rs.getString(4),
                         rs.getBytes(5) == null ? null : Ids.uuid(rs.getBytes(5)),
                         rs.getString(7) == null ? null : new CallView(rs.getString(7), rs.getInt(8), rs.getBoolean(9)),
-                        rs.getTimestamp(6).toInstant()), args);
+                        rs.getTimestamp(6).toInstant(), rs.getTimestamp(10) == null ? null : rs.getTimestamp(10).toInstant(),
+                        rs.getObject(11) == null ? null : rs.getLong(11)), args);
         Map<UUID, List<Attachments.AttachmentView>> media = attachments.of("message_id", rows.stream().map(Row::id).toList());
         Map<UUID, Quote> quotes = quotes(viewer, voice, rows.stream().map(Row::replyTo).filter(java.util.Objects::nonNull).distinct().toList());
         boolean groupCalls = ClientFeatures.has(CallController.GROUP_CALLS);
@@ -215,7 +222,8 @@ public class ChatController {
             // A group call's record goes to apps from before group calls as words only: their call row offers "Call back".
             CallView call = r.call() != null && !groupCalls && CallTexts.isGroup(r.body()) ? null : r.call();
             return new MessageView(r.seq(), r.id(), r.sender(), placeholder ? VOICE_PLACEHOLDER : r.body(), placeholder ? List.of() : files,
-                    r.replyTo() == null ? null : quotes.getOrDefault(r.replyTo(), new Quote(r.replyTo(), false, null, null, null)), call, r.at());
+                    r.replyTo() == null ? null : quotes.getOrDefault(r.replyTo(), new Quote(r.replyTo(), false, null, null, null)), call, r.at(),
+                    r.editedAt(), r.editSeq());
         }).toList();
     }
 
@@ -264,9 +272,11 @@ public class ChatController {
         String marks = String.join(",", Collections.nCopies(chatIds.size(), "?"));
         Map<UUID, String> names = new HashMap<>();
         Map<UUID, Instant> created = new HashMap<>();
-        jdbc.query("SELECT id, name, created_at FROM chats WHERE id IN (" + marks + ")", rs -> {
+        Map<UUID, Long> edits = new HashMap<>();
+        jdbc.query("SELECT id, name, created_at, edit_seq FROM chats WHERE id IN (" + marks + ")", rs -> {
             names.put(Ids.uuid(rs.getBytes(1)), rs.getString(2));
             created.put(Ids.uuid(rs.getBytes(1)), rs.getTimestamp(3).toInstant());
+            edits.put(Ids.uuid(rs.getBytes(1)), rs.getLong(4));
         }, chatIds.toArray());
         Map<UUID, List<UUID>> others = new HashMap<>();
         Map<UUID, Long> readSeq = new HashMap<>();
@@ -296,7 +306,8 @@ public class ChatController {
             List<People.Person> members = others.getOrDefault(id, List.of()).stream().filter(persons::containsKey).map(persons::get).toList();
             MessageView lastMessage = last.isEmpty() ? null : last.get(0);
             out.add(new ChatView(id, names.get(id), members, lastMessage, unread == null ? 0 : unread, read,
-                    lastMessage != null ? lastMessage.createdAt() : created.get(id), owner(chat), closed(me, others.getOrDefault(id, List.of()))));
+                    lastMessage != null ? lastMessage.createdAt() : created.get(id), owner(chat), closed(me, others.getOrDefault(id, List.of())),
+                    edits.getOrDefault(id, 0L)));
         }
         out.sort((a, b) -> b.updatedAt().compareTo(a.updatedAt()));
         return out;
@@ -466,12 +477,18 @@ public class ChatController {
     @GetMapping("/v1/chats/{chatId}/messages")
     public List<MessageView> messages(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId,
             @RequestParam(value = "after", required = false) Long after, @RequestParam(value = "before", required = false) Long before,
-            @RequestParam(value = "limit", defaultValue = "100") int limit, @RequestParam(value = "voice", required = false) String voice) {
+            @RequestParam(value = "limit", defaultValue = "100") int limit, @RequestParam(value = "voice", required = false) String voice,
+            @RequestParam(value = "edited", required = false) Long edited) {
         byte[] me = me(jwt);
         byte[] chat = Ids.bytes(chatId);
         requireMember(chat, me);
         long cleared = clearedSeq(chat, me);
         int n = Math.max(1, Math.min(limit, 200));
+        // The messages edited since the chat's edit count I've seen (ChatView.editSeq), oldest edit first.
+        if (edited != null) {
+            return messages(me, wantsVoice(voice), "WHERE chat_id = ? AND edit_seq > ? AND seq > ?" + NOT_BLOCKED + " ORDER BY edit_seq LIMIT ?",
+                    chat, edited, cleared, me, me, n);
+        }
         if (after != null) {
             return messages(me, wantsVoice(voice), "WHERE chat_id = ? AND seq > ?" + NOT_BLOCKED + " ORDER BY seq LIMIT ?", chat,
                     Math.max(after, cleared), me, me, n);
@@ -577,6 +594,82 @@ public class ChatController {
                 notifier.missedCall(Ids.bytes(u), from, chatId, text);
             }
         }
+    }
+
+    /**
+     * Changes the words of one of my messages for everyone in the chat (owner 2026-12-08). Not a voice message or a
+     * call's record (400 `not_editable`); not empty unless it has photos or a video; a closed chat refuses it like a new
+     * message (403 `not_connected`); anyone else's message, 404. The chat's edit count goes up, so the others' apps fetch
+     * it; nobody is pushed. The old words aren't kept.
+     */
+    @PutMapping("/v1/chats/{chatId}/messages/{messageId}/text")
+    @Transactional
+    public MessageView editMessage(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId,
+            @PathVariable("messageId") UUID messageId, @Valid @RequestBody PostController.NewText t,
+            @RequestParam(value = "voice", required = false) String voice) {
+        byte[] me = me(jwt);
+        byte[] chat = Ids.bytes(chatId);
+        byte[] id = Ids.bytes(messageId);
+        requireMember(chat, me);
+        List<UUID> others = members(chat);
+        others.remove(Ids.uuid(me));
+        if (closed(me, others)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "not_connected");
+        }
+        record Mine(boolean call, boolean voice, boolean media) {}
+        Mine m = jdbc.query("""
+                SELECT m.call_outcome IS NOT NULL,
+                       EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id AND a.type = 'audio'),
+                       EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id)
+                FROM chat_messages m WHERE m.id = ? AND m.chat_id = ? AND m.sender_id = ? AND m.seq > ?""",
+                (rs, i) -> new Mine(rs.getBoolean(1), rs.getBoolean(2), rs.getBoolean(3)), id, chat, me, clearedSeq(chat, me))
+                .stream().findFirst().orElseThrow(ApiException::notFound);
+        if (m.call() || m.voice()) {
+            throw ApiException.badRequest("not_editable");
+        }
+        if (!limiter.tryAcquire("messages", me, 300, 60_000)) {
+            throw ApiException.rateLimited();
+        }
+        String text = t.text() == null ? "" : t.text().strip();
+        int chars = text.codePointCount(0, text.length());
+        if (chars > MAX_CHARS || (chars == 0 && !m.media())) {
+            throw ApiException.badRequest("invalid_text");
+        }
+        jdbc.update("UPDATE chats SET edit_seq = edit_seq + 1 WHERE id = ?", (Object) chat);
+        Long editSeq = jdbc.queryForObject("SELECT edit_seq FROM chats WHERE id = ?", Long.class, (Object) chat);
+        jdbc.update("UPDATE chat_messages SET body = ?, edited_at = ?, edit_seq = ? WHERE id = ?", text, now(), editSeq, id);
+        notifier.changed(members(chat));
+        return messages(me, wantsVoice(voice), "WHERE id = ?", (Object) id).get(0);
+    }
+
+    public record NewName(@NotNull @Size(max = 50) String name) {}
+
+    /**
+     * Renames a group (its owner only: 403 `not_owner`; owner 2026-12-08). An empty name goes back to the people's names.
+     * A 1:1 chat has no name (400 `not_a_group`), and a group of two keeps one (400 `invalid_name`), so it never turns into
+     * one.
+     */
+    @PutMapping("/v1/chats/{chatId}/name")
+    @Transactional
+    public Map<String, String> rename(@AuthenticationPrincipal Jwt jwt, @PathVariable("chatId") UUID chatId, @Valid @RequestBody NewName r) {
+        byte[] me = me(jwt);
+        byte[] chat = Ids.bytes(chatId);
+        requireMember(chat, me);
+        int people = members(chat).size();
+        String current = jdbc.queryForObject("SELECT name FROM chats WHERE id = ?", String.class, (Object) chat);
+        if (current == null && people <= 2) {
+            throw ApiException.badRequest("not_a_group");
+        }
+        if (!Ids.uuid(me).equals(owner(chat))) {
+            throw notOwner();
+        }
+        String name = r.name().isBlank() ? null : r.name().strip();
+        if (name == null && people <= 2) {
+            throw ApiException.badRequest("invalid_name");
+        }
+        jdbc.update("UPDATE chats SET name = ? WHERE id = ?", name, chat);
+        notifier.changed(members(chat));
+        return Map.of("status", "renamed");
     }
 
     /** Deletes one of my messages for everyone in the chat. */

@@ -1125,6 +1125,32 @@ paths:
               schema: { $ref: "#/components/schemas/Post" }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /v1/posts/{postId}/text:
+    put:
+      summary: Change the words of my post (owner 2026-12-08)
+      description: >-
+        The same rules as a new post: up to 1,500 characters (an imported post 5,000), and not empty unless it has
+        photos, a video or a Shelf item (`invalid_text`). Its date, photos and audience stay; `editedAt` is set; the old
+        words aren't kept. 404 for anyone but the author.
+      parameters:
+        - { $ref: "#/components/parameters/PostId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties: { text: { type: string } }
+      responses:
+        "200":
+          description: The post, with its new words
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Post" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /v1/posts/{postId}/replies:
     get:
       summary: Replies, oldest first
@@ -1170,6 +1196,32 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Status" }
         "404": { $ref: "#/components/responses/Error" }
+  /v1/posts/{postId}/replies/{replyId}/text:
+    put:
+      summary: Change the words of my reply (owner 2026-12-08)
+      description: >-
+        Only the reply's author, on a post they can still see (the post's author may delete it, not reword it); anyone
+        else 404. Never empty (`invalid_text`). `editedAt` is set; the old words aren't kept.
+      parameters:
+        - { $ref: "#/components/parameters/PostId" }
+        - { name: replyId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties: { text: { type: string } }
+      responses:
+        "200":
+          description: The reply, with its new words
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reply" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /v1/posts/{postId}/replies/{replyId}/like:
     put:
       summary: Like a reply
@@ -1378,11 +1430,15 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
   /v1/chats/{chatId}/messages:
     get:
-      summary: Messages after `after`, or the latest page before `before` (both oldest first)
+      summary: Messages after `after`, or the latest page before `before` (both oldest first), or those edited since `edited`
       parameters:
         - { $ref: "#/components/parameters/ChatId" }
         - { name: after, in: query, schema: { type: integer, format: int64 } }
         - { name: before, in: query, schema: { type: integer, format: int64 } }
+        - name: edited
+          in: query
+          description: The chat's edit count I've seen (`Chat.editSeq`); answers the messages edited since, oldest edit first
+          schema: { type: integer, format: int64 }
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Voice" }
       responses:
@@ -1432,6 +1488,56 @@ paths:
         - { name: messageId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
       responses:
         "200": { $ref: "#/components/responses/Status" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/chats/{chatId}/messages/{messageId}/text:
+    put:
+      summary: Change the words of one of my messages, for everyone in the chat (owner 2026-12-08)
+      description: >-
+        Not a voice message or a call's record (400 `not_editable`); not empty unless it has photos or a video
+        (`invalid_text`); a closed chat refuses it (403 `not_connected`); anyone else's message 404. The chat's
+        `editSeq` goes up so the others' apps fetch it (`?edited=`); nobody is pushed. The old words aren't kept.
+      parameters:
+        - { $ref: "#/components/parameters/ChatId" }
+        - { name: messageId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Voice" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties: { text: { type: string } }
+      responses:
+        "200":
+          description: The message, with its new words
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /v1/chats/{chatId}/name:
+    put:
+      summary: Rename a group (its owner only, 403 `not_owner`; owner 2026-12-08)
+      description: >-
+        Up to 50 characters; empty goes back to the people's names. A 1:1 chat has no name (400 `not_a_group`), and a
+        group of two keeps one (400 `invalid_name`).
+      parameters:
+        - { $ref: "#/components/parameters/ChatId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties: { name: { type: string, maxLength: 50 } }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/chats/{chatId}/read:
     post:
@@ -2535,6 +2641,10 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/ImportSource" }
             - { type: "null" }
+        editedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When its author last changed its words (owner 2026-12-08); null if never
     ImportSource: { type: string, enum: [instagram, facebook, snapchat] }
     ShelfKind: { type: string, enum: [book, film, series, album, song, game, thing] }
     ShelfState: { type: string, enum: [want, now, finished, dropped] }
@@ -2639,6 +2749,10 @@ components:
         replyingTo:
           description: Who wrote the reply this answers (null in the same cases as parentId)
           oneOf: [{ $ref: "#/components/schemas/Person" }, { type: "null" }]
+        editedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When its author last changed its words (owner 2026-12-08); null if never
     Message:
       type: object
       required: [seq, messageId, senderId, text, media, createdAt]
@@ -2661,6 +2775,14 @@ components:
             - { $ref: "#/components/schemas/CallRecord" }
             - { type: "null" }
         createdAt: { type: string, format: date-time }
+        editedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When its sender last changed its words (owner 2026-12-08); null if never
+        editSeq:
+          type: [integer, "null"]
+          format: int64
+          description: The chat's edit count this message's last edit was given; null if never edited
     CallRecord:
       type: object
       description: >-
@@ -2770,3 +2892,9 @@ components:
           description: >-
             A chat of two people who are no longer connected (unfriended, or blocked either way; owner 2026-12-03). It
             keeps what was said, but nobody can write (403 `not_connected`) or call in it until they connect again.
+        editSeq:
+          type: integer
+          format: int64
+          description: >-
+            How many edits the chat's messages have had (owner 2026-12-08). An app that has seen fewer fetches the
+            edited messages with `GET .../messages?edited=` (an edit doesn't change `seq`).

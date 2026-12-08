@@ -36,6 +36,8 @@ export type FeedPost = {
   shelf?: ShelfCard | null;
   /** The network an imported post came from (v1.4), shown beside its date. */
   importedFrom?: ImportedFrom | null;
+  /** When its author last changed its words (owner 2026-12-08), shown as "Edited"; null if never. */
+  editedAtMs?: number | null;
 };
 
 
@@ -60,7 +62,14 @@ export function fromRow(row: PostRow, myId: string): FeedPost {
     likedByMe: row.likedByMe,
     shelf: row.shelf ? cardFrom(row.shelf) : null,
     importedFrom: row.importedFrom ?? null,
+    editedAtMs: row.editedAt ? Date.parse(row.editedAt) : null,
   };
+}
+
+/** Changes the words of my post (owner 2026-12-08); its photos, date and audience stay. Returns it as it is now. */
+export async function editPost(account: StoredAccount, post: Pick<FeedPost, 'postId'>, text: string): Promise<FeedPost> {
+  const row = ok(await api.PUT('/v1/posts/{postId}/text', { params: { path: { postId: post.postId } }, body: { text: text.trim() } }));
+  return fromRow(row, account.userId);
 }
 
 /** Pure validation shared by the composer and publish. Returns an error message or null. */

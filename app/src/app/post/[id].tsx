@@ -15,7 +15,7 @@ import { loadAddressBook, type AddressBook } from '@/lib/addressbook';
 import { putPost, usePost } from '@/lib/feed-store';
 import { fetchPost } from '@/lib/posts';
 import { useSession } from '@/lib/session';
-import { deleteReply, fetchLikers, fetchReplies, sendReply, setReplyLiked, toggledReplyLike, type Liker, type Reply } from '@/lib/thread';
+import { deleteReply, editReply, fetchLikers, fetchReplies, sendReply, setReplyLiked, toggledReplyLike, type Liker, type Reply } from '@/lib/thread';
 import { useMe } from '@/lib/me';
 import { relativeTime } from '@/lib/time';
 import { useNow } from '@/lib/use-now';
@@ -61,6 +61,9 @@ export default function ThreadScreen() {
   const input = useRef<TextInputInstance>(null);
   const [draft, setDraft] = useState('');
   const [answering, setAnswering] = useState<Reply | null>(null);
+  // My reply whose words are in the box to change (owner 2026-12-08), and what I was writing before, kept for after.
+  const [editing, setEditing] = useState<Reply | null>(null);
+  const [keptDraft, setKeptDraft] = useState('');
   const [sending, setSending] = useState(false);
   const focusBox = () => input.current?.focus();
   const actions = usePostActions(account, book, { inThread: true, onReply: () => {
@@ -139,9 +142,34 @@ export default function ThreadScreen() {
       },
     ]);
 
+  const replace = (r: Reply) => setReplies((prev) => (prev ?? []).map((x) => (x.replyId === r.replyId ? r : x)));
+  const startEditing = (r: Reply) => {
+    if (!editing) setKeptDraft(draft);
+    setEditing(r);
+    setAnswering(null);
+    setDraft(r.text);
+    focusBox();
+  };
+  const stopEditing = () => {
+    setEditing(null);
+    setDraft(keptDraft);
+    setKeptDraft('');
+  };
+
   const send = async () => {
     if (sending) return;
     setSending(true);
+    if (editing) {
+      try {
+        if (draft.trim() !== editing.text.trim()) replace(await editReply(account, post, editing.replyId, draft));
+        stopEditing();
+      } catch {
+        showAlert('Couldn’t save reply', 'Check your connection and try again.');
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     try {
       const sent = await sendReply(account, post, draft, answering?.replyId);
       // Shown at once (the next reload confirms it), brought into view and highlighted.
@@ -157,17 +185,18 @@ export default function ThreadScreen() {
     }
   };
 
-  const replace = (r: Reply) => setReplies((prev) => (prev ?? []).map((x) => (x.replyId === r.replyId ? r : x)));
   const likeReply = (r: Reply) => {
     const next = toggledReplyLike(r);
     replace(next);
     setReplyLiked(post, r.replyId, next.likedByMe).catch(() => replace(r));
   };
 
-  // What I may do with a reply: delete my own or any on my post; report someone else's. Blocking lives on their profile.
+  // What I may do with a reply: edit my own; delete my own or any on my post; report someone else's. Blocking lives
+  // on their profile.
   const replyMenu = (r: Reply) => {
     const name = r.authorName;
     const options = [
+      ...(r.mine ? [{ text: 'Edit reply', onPress: () => startEditing(r) }] : []),
       ...(r.mine || post.mine ? [{ text: 'Delete reply', style: 'destructive' as const, onPress: () => removeReply(r) }] : []),
       ...(!r.mine
         ? [{ text: 'Report reply', style: 'destructive' as const, onPress: () => router.push({ pathname: '/report/[id]', params: { id: r.replyId, kind: 'reply', author: r.authorId, name } }) }]
@@ -229,6 +258,7 @@ export default function ThreadScreen() {
                     <Text numberOfLines={1} className="flex-1 text-sm text-muted dark:text-muted-dark">
                       <Text className="font-bold text-ink dark:text-ink-dark">{name}</Text>
                       {item.mine ? <Text accessibilityLabel="Your reply"> (you)</Text> : ` @${item.authorHandle}`} · {relativeTime(item.createdAtMs, now)}
+                      {item.editedAtMs ? ' · Edited' : ''}
                     </Text>
                     <Pressable accessibilityRole="button" accessibilityLabel="Reply options" hitSlop={10} onPress={() => replyMenu(item)} className="-mt-0.5 active:opacity-60">
                       <Icon name="ellipsis-horizontal" size={18} color={palette.muted} />
@@ -247,6 +277,7 @@ export default function ThreadScreen() {
                       accessibilityLabel={`Reply to ${name}`}
                       hitSlop={8}
                       onPress={() => {
+                        if (editing) stopEditing();
                         setAnswering(item);
                         focusBox();
                       }}
@@ -280,6 +311,8 @@ export default function ThreadScreen() {
         onChangeText={setDraft}
         answering={answering?.authorName ?? null}
         onStopAnswering={() => setAnswering(null)}
+        editing={!!editing}
+        onStopEditing={stopEditing}
         sending={sending}
         onSend={() => void send()}
         autoFocus={write === '1'}

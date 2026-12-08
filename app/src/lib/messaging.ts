@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { api, ApiError, ok } from '@/api/client';
+import { applyEdits } from './edits';
 import type { components } from '@/api/schema';
 
 import { clearDelivered } from './delivered';
@@ -30,6 +31,10 @@ export type ChatMessage = {
   call?: ChatCall | null;
   createdAtMs: number;
   mine: boolean;
+  /** When its sender last changed its words (owner 2026-12-08), shown as "Edited"; null if never. */
+  editedAtMs?: number | null;
+  /** The chat's edit count its last edit was given. */
+  editSeq?: number | null;
 };
 
 /** The message a reply answers, as the server quotes it; `available` is false once it's deleted or from someone I blocked. */
@@ -74,6 +79,9 @@ export type Conversation = {
   updatedAtMs: number;
   /** A group's owner: the only one who removes people or deletes it for everyone. */
   ownerId?: string | null;
+  /** How many edits the chat's messages have had (server), and how many this device has caught up with. */
+  editSeq?: number;
+  editsSeen?: number;
 };
 
 type ChatRow = components['schemas']['Chat'];
@@ -101,6 +109,8 @@ export function fromMessageRow(m: MessageRow, myId: string): ChatMessage {
     createdAtMs: Date.parse(m.createdAt),
     mine: m.senderId === myId,
     call: m.call ?? null,
+    editedAtMs: m.editedAt ? Date.parse(m.editedAt) : null,
+    editSeq: m.editSeq ?? null,
   };
 }
 
@@ -140,8 +150,13 @@ function fromChatRow(row: ChatRow, myId: string, previous?: Conversation): Conve
     closed: row.closed ?? false,
     updatedAtMs: Date.parse(row.updatedAt),
     ownerId: row.ownerId ?? null,
+    editSeq: row.editSeq ?? 0,
+    editsSeen: previous?.editsSeen,
   };
 }
+
+/** For tests. */
+export const fromChatRowForTest = fromChatRow;
 
 function put(c: Conversation) {
   conversations = { ...conversations, [c.groupId]: c };
@@ -200,6 +215,14 @@ export async function syncMessaging(account: StoredAccount, openChat?: string): 
     if (!conv.loaded || last === undefined) {
       next = refreshed(conv, { latest: await latestPage(openChat, account.userId) });
     } else {
+      // Messages edited since I last looked (an edit keeps its place, so "what's new" wouldn't bring it).
+      const seen = conv.editsSeen ?? 0;
+      if ((conv.editSeq ?? 0) > seen) {
+        const edited = ok(
+          await api.GET('/v1/chats/{chatId}/messages', { params: { path: { chatId: openChat }, query: { edited: seen, limit: CATCH_UP, ...VOICE } } }),
+        ).map((m) => fromMessageRow(m, account.userId));
+        put({ ...conversations[openChat], messages: applyEdits(conversations[openChat].messages, edited) });
+      }
       const after = ok(
         await api.GET('/v1/chats/{chatId}/messages', { params: { path: { chatId: openChat }, query: { after: last, limit: CATCH_UP, ...VOICE } } }),
       ).map((m) => fromMessageRow(m, account.userId));
@@ -208,7 +231,8 @@ export async function syncMessaging(account: StoredAccount, openChat?: string): 
           ? refreshed({ messages: [], loaded: false, hasOlder: false }, { latest: await latestPage(openChat, account.userId) })
           : refreshed(conv, { after });
     }
-    put({ ...conversations[openChat], ...next });
+    // Freshly loaded or caught up: every edit so far is in what's shown.
+    put({ ...conversations[openChat], ...next, editsSeen: conversations[openChat].editSeq ?? 0 });
   }
   notify();
 }
@@ -316,6 +340,47 @@ function forget(groupId: string) {
   const rest = { ...conversations };
   delete rest[groupId];
   conversations = rest;
+}
+
+/** Changes the words of one of my messages for everyone in the chat (owner 2026-12-08). */
+export async function editMessage(account: StoredAccount, groupId: string, message: ChatMessage, text: string): Promise<void> {
+  const conv = conversations[groupId];
+  if (conv?.closed) throw new Error(NOT_CONNECTED);
+  let row;
+  try {
+    row = ok(
+      await api.PUT('/v1/chats/{chatId}/messages/{messageId}/text', {
+        params: { path: { chatId: groupId, messageId: message.messageId }, query: VOICE },
+        body: { text: text.trim() },
+      }),
+    );
+  } catch (e) {
+    if (!(e instanceof ApiError && e.code === 'not_connected')) throw e;
+    const current = conversations[groupId];
+    if (current) put({ ...current, closed: true });
+    notify();
+    throw new Error(NOT_CONNECTED);
+  }
+  const msg = fromMessageRow(row, account.userId);
+  const current = conversations[groupId];
+  if (current) {
+    put({
+      ...current,
+      messages: applyEdits(current.messages, [msg]),
+      lastMessage: current.lastMessage?.messageId === msg.messageId ? msg : current.lastMessage,
+      // My own edit is the next one: no need to fetch it back.
+      editsSeen: msg.editSeq && (current.editsSeen ?? 0) === msg.editSeq - 1 ? msg.editSeq : current.editsSeen,
+    });
+  }
+  notify();
+}
+
+/** Renames a group I own (owner 2026-12-08); an empty name goes back to the people's names. */
+export async function renameGroup(groupId: string, name: string): Promise<void> {
+  ok(await api.PUT('/v1/chats/{chatId}/name', { params: { path: { chatId: groupId } }, body: { name: name.trim() } }));
+  const conv = conversations[groupId];
+  if (conv) put({ ...conv, name: name.trim() || null });
+  notify();
 }
 
 /** Deletes one of my messages for everyone in the chat. */

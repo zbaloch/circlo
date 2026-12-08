@@ -86,6 +86,10 @@
   author: a repeat answers 200 with the existing post). Apps without `albums` in X-Circlo-Features get any post's items
   through `Attachments.forOlderApps` (at most 4 photos, never a mix). Upload slots with `forImport` must fit in the 5 GB
   free storage (413 `storage_full`). `DELETE /v1/imports/{source}` removes all of one network's imported posts.
+- Editing (owner 2026-12-08, V58): `PUT /v1/posts/{id}/text`, `.../replies/{id}/text` and `/v1/chats/{id}/messages/{id}/text`
+  change only the author's own words (anyone else 404), set `edited_at` and keep no old words. A message edit bumps
+  `chats.edit_seq` and stamps the message with it; apps catch up with `GET .../messages?edited=n`. `PUT /v1/chats/{id}/name`
+  is the group owner's only.
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.

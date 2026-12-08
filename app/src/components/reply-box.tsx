@@ -16,6 +16,9 @@ type Props = {
   /** The reply being answered, by its author's name; null when answering the post. */
   answering: string | null;
   onStopAnswering: () => void;
+  /** Changing the words of one of my replies (owner 2026-12-08): the box holds them and the button saves. */
+  editing?: boolean;
+  onStopEditing?: () => void;
   sending: boolean;
   onSend: () => void;
   autoFocus?: boolean;
@@ -26,12 +29,21 @@ type Props = {
  * The reply box under a post (owner 2026-12-05: Facebook style, replacing X's reply screen): my photo, a field, and
  * the Reply button. Answering a reply says whom, with a way to go back to answering the post.
  */
-export function ReplyBox({ me, text, onChangeText, answering, onStopAnswering, sending, onSend, autoFocus, inputRef }: Props) {
+export function ReplyBox({ me, text, onChangeText, answering, onStopAnswering, editing, onStopEditing, sending, onSend, autoFocus, inputRef }: Props) {
   const palette = usePalette();
   const blocked = !!validateReply(text) || sending;
   return (
     <View className="gap-1 border-t border-border px-3 py-2 dark:border-border-dark">
-      {answering ? (
+      {editing ? (
+        <View className="flex-row items-center gap-2 pl-11">
+          <Text numberOfLines={1} className="shrink text-sm text-muted dark:text-muted-dark">
+            Editing your reply
+          </Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Stop editing" hitSlop={8} onPress={onStopEditing} className="active:opacity-60">
+            <Icon name="close" size={16} color={palette.muted} />
+          </Pressable>
+        </View>
+      ) : answering ? (
         <View className="flex-row items-center gap-2 pl-11">
           <Text numberOfLines={1} className="shrink text-sm text-muted dark:text-muted-dark">
             Replying to <Text className="font-semibold text-ink dark:text-ink-dark">{answering}</Text>
@@ -61,12 +73,12 @@ export function ReplyBox({ me, text, onChangeText, answering, onStopAnswering, s
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Reply"
+          accessibilityLabel={editing ? 'Save reply' : 'Reply'}
           accessibilityState={{ disabled: blocked }}
           disabled={blocked}
           onPress={onSend}
           className={`h-10 justify-center rounded-full bg-primary px-4 active:bg-primary-pressed dark:bg-primary-dark dark:active:bg-primary-pressed-dark ${blocked ? 'opacity-50' : ''}`}>
-          {sending ? <Spinner tone="onPrimary" /> : <Text className="text-[15px] font-bold text-on-primary dark:text-on-primary-dark">Reply</Text>}
+          {sending ? <Spinner tone="onPrimary" /> : <Text className="text-[15px] font-bold text-on-primary dark:text-on-primary-dark">{editing ? 'Save' : 'Reply'}</Text>}
         </Pressable>
       </View>
     </View>

@@ -2750,6 +2750,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/posts/{postId}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the words of my post (owner 2026-12-08)
+         * @description The same rules as a new post: up to 1,500 characters (an imported post 5,000), and not empty unless it has photos, a video or a Shelf item (`invalid_text`). Its date, photos and audience stay; `editedAt` is set; the old words aren't kept. 404 for anyone but the author.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    postId: components["parameters"]["PostId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        text: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The post, with its new words */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Post"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/posts/{postId}/replies": {
         parameters: {
             query?: never;
@@ -2850,6 +2900,57 @@ export interface paths {
                 404: components["responses"]["Error"];
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/posts/{postId}/replies/{replyId}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the words of my reply (owner 2026-12-08)
+         * @description Only the reply's author, on a post they can still see (the post's author may delete it, not reword it); anyone else 404. Never empty (`invalid_text`). `editedAt` is set; the old words aren't kept.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    postId: components["parameters"]["PostId"];
+                    replyId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        text: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The reply, with its new words */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Reply"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3350,12 +3451,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Messages after `after`, or the latest page before `before` (both oldest first) */
+        /** Messages after `after`, or the latest page before `before` (both oldest first), or those edited since `edited` */
         get: {
             parameters: {
                 query?: {
                     after?: number;
                     before?: number;
+                    /** @description The chat's edit count I've seen (`Chat.editSeq`); answers the messages edited since, oldest edit first */
+                    edited?: number;
                     limit?: components["parameters"]["Limit"];
                     /** @description 1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps would draw the audio as a photo. */
                     voice?: components["parameters"]["Voice"];
@@ -3455,6 +3558,103 @@ export interface paths {
                 404: components["responses"]["Error"];
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chats/{chatId}/messages/{messageId}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the words of one of my messages, for everyone in the chat (owner 2026-12-08)
+         * @description Not a voice message or a call's record (400 `not_editable`); not empty unless it has photos or a video (`invalid_text`); a closed chat refuses it (403 `not_connected`); anyone else's message 404. The chat's `editSeq` goes up so the others' apps fetch it (`?edited=`); nobody is pushed. The old words aren't kept.
+         */
+        put: {
+            parameters: {
+                query?: {
+                    /** @description 1: this app plays voice messages. Without it, a voice message comes with no attachments and the text "Voice message. Update Circlo to play it." (and a reply quotes it with that text and no mediaType), because older apps would draw the audio as a photo. */
+                    voice?: components["parameters"]["Voice"];
+                };
+                header?: never;
+                path: {
+                    chatId: components["parameters"]["ChatId"];
+                    messageId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        text: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The message, with its new words */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Message"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chats/{chatId}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename a group (its owner only, 403 `not_owner`; owner 2026-12-08)
+         * @description Up to 50 characters; empty goes back to the people's names. A 1:1 chat has no name (400 `not_a_group`), and a group of two keeps one (400 `invalid_name`).
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    chatId: components["parameters"]["ChatId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                200: components["responses"]["Status"];
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5844,6 +6044,11 @@ export interface components {
             shelf?: components["schemas"]["ShelfCard"] | null;
             /** @description The network an imported post came from (v1.4), shown beside its date; null for posts made in Circlo */
             importedFrom?: components["schemas"]["ImportSource"] | null;
+            /**
+             * Format: date-time
+             * @description When its author last changed its words (owner 2026-12-08); null if never
+             */
+            editedAt?: string | null;
         };
         /** @enum {string} */
         ImportSource: "instagram" | "facebook" | "snapchat";
@@ -5951,6 +6156,11 @@ export interface components {
             parentId?: string | null;
             /** @description Who wrote the reply this answers (null in the same cases as parentId) */
             replyingTo?: components["schemas"]["Person"] | null;
+            /**
+             * Format: date-time
+             * @description When its author last changed its words (owner 2026-12-08); null if never
+             */
+            editedAt?: string | null;
         };
         Message: {
             /** Format: int64 */
@@ -5965,6 +6175,16 @@ export interface components {
             call?: components["schemas"]["CallRecord"] | null;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description When its sender last changed its words (owner 2026-12-08); null if never
+             */
+            editedAt?: string | null;
+            /**
+             * Format: int64
+             * @description The chat's edit count this message's last edit was given; null if never edited
+             */
+            editSeq?: number | null;
         };
         /** @description How a call ended. Missed and declined calls are unread for the callee (and pushed like any message); answered ones are read for both and never counted as unread. */
         CallRecord: {
@@ -6052,6 +6272,11 @@ export interface components {
             ownerId?: string | null;
             /** @description A chat of two people who are no longer connected (unfriended, or blocked either way; owner 2026-12-03). It keeps what was said, but nobody can write (403 `not_connected`) or call in it until they connect again. */
             closed?: boolean;
+            /**
+             * Format: int64
+             * @description How many edits the chat's messages have had (owner 2026-12-08). An app that has seen fewer fetches the edited messages with `GET .../messages?edited=` (an edit doesn't change `seq`).
+             */
+            editSeq?: number;
         };
     };
     responses: {
