@@ -6,6 +6,7 @@ import { Avatar } from "@/components/avatar";
 import { usePostActions } from "@/components/post-actions";
 import { PostCard } from "@/components/post-card";
 import { emptyFilterText, filterValue, PostFilterBar, postFilterOptions } from "@/components/post-filter-bar";
+import { emptyYearText, PostOrderBar } from "@/components/post-order-bar";
 import { ReplyCard } from "@/components/reply-card";
 import { ShelfFilterChips, ShelfGrid } from "@/components/shelf-ui";
 import { TheirShelfSheet } from "@/components/their-shelf-sheet";
@@ -14,7 +15,7 @@ import { Text } from "@/components/ui/text";
 import { loadAddressBook, type AddressBook } from "@/lib/addressbook";
 import { openViewer, photoAttachment, putPosts, useFeed } from "@/lib/feed-store";
 import type { StoredAccount } from "@/lib/keystore";
-import { fetchAuthorPosts, type FeedPost } from "@/lib/posts";
+import { fetchAuthorPosts, fetchPostYears, type FeedPost, type PostOrder, type YearCount } from "@/lib/posts";
 import { fetchShelf, type ShelfEntry, type ShelfFilter, type ShelfStateFilter } from "@/lib/shelf";
 import { keepLoaded } from "@/lib/merge-page";
 import { fetchUserReplies, type UserReply } from "@/lib/thread";
@@ -75,6 +76,10 @@ export function ProfileFeed({
   const filterOptions = own ? postFilterOptions(book) : [];
   const filterOption = filterOptions.find((o) => o.key === filterKey);
   const audience = own && filterOption ? filterValue(filterKey) : undefined;
+  // Newest or oldest first, and one year or all (owner 2026-12-08), offering only the years with posts I may see.
+  const [order, setOrder] = useState<PostOrder>("newest");
+  const [year, setYear] = useState<number>();
+  const [years, setYears] = useState<YearCount[]>([]);
   // Answers to an earlier filter that arrive late are ignored.
   const loadId = useRef(0);
   // What's loaded, and for which person and filter: coming back from a post keeps it (lib/merge-page).
@@ -112,13 +117,19 @@ export function ProfileFeed({
   const load = useCallback(() => {
     loadAddressBook(account).then(setBook, () => {});
     const id = ++loadId.current;
-    const key = `${userId}|${audience ?? ''}`;
+    const key = `${userId}|${audience ?? ''}|${order}|${year ?? ''}`;
     const before = authoredRef.current?.key === key ? authoredRef.current.posts : null;
-    fetchAuthorPosts(account, userId, { audience }).then(
+    fetchPostYears(userId, audience).then(
+      (y) => {
+        if (id === loadId.current) setYears(y);
+      },
+      () => {},
+    );
+    fetchAuthorPosts(account, userId, { audience, order, year }).then(
       (page) => {
         if (id !== loadId.current) return;
         putPosts(page.posts);
-        const all = keepLoaded(before, page.posts, { id: (x) => x.postId, at: (x) => x.createdAtMs, more: page.hasMore });
+        const all = keepLoaded(before, page.posts, { id: (x) => x.postId, at: (x) => x.createdAtMs, more: page.hasMore, oldestFirst: order === "oldest" });
         authoredRef.current = { key, posts: all };
         setAuthored(all);
         // Older posts already loaded past the first page: keep the cursor that continues after them.
@@ -131,7 +142,7 @@ export function ProfileFeed({
         if (id === loadId.current) setAuthored([]);
       },
     );
-  }, [account, userId, audience]);
+  }, [account, userId, audience, order, year]);
   useFocusEffect(load);
   useFocusEffect(
     useCallback(() => {
@@ -161,11 +172,11 @@ export function ProfileFeed({
     setLoadingMore(true);
     const id = loadId.current;
     try {
-      const page = await fetchAuthorPosts(account, userId, { before: cursor, audience });
+      const page = await fetchAuthorPosts(account, userId, { before: cursor, audience, order, year });
       if (id !== loadId.current) return;
       putPosts(page.posts);
       const all = [...(authoredRef.current?.posts ?? []), ...page.posts];
-      authoredRef.current = { key: `${userId}|${audience ?? ''}`, posts: all };
+      authoredRef.current = { key: `${userId}|${audience ?? ''}|${order}|${year ?? ''}`, posts: all };
       setAuthored(all);
       setCursor(page.cursor);
       setHasMore(page.hasMore);
@@ -279,6 +290,26 @@ export function ProfileFeed({
                 onSelect={(o) => {
                   if (o.key === filterKey) return;
                   setFilterKey(o.key);
+                  // The years follow the filter; a year it hasn't got would show nothing.
+                  setYear(undefined);
+                  setAuthored(null);
+                  setHasMore(false);
+                }}
+              />
+            ) : null}
+            {(tab === "posts" || tab === "media") && (years.length > 0 || year !== undefined) ? (
+              <PostOrderBar
+                order={order}
+                onOrder={(o) => {
+                  setOrder(o);
+                  setAuthored(null);
+                  setHasMore(false);
+                }}
+                years={years}
+                year={year}
+                onYear={(y) => {
+                  if (y === year) return;
+                  setYear(y);
                   setAuthored(null);
                   setHasMore(false);
                 }}
@@ -293,6 +324,8 @@ export function ProfileFeed({
             <Text className="px-6 py-10 text-center text-muted dark:text-muted-dark">
               {emptyFilterText(filterOption, tab === "media") && (tab === "posts" || tab === "media")
                 ? emptyFilterText(filterOption, tab === "media")
+                : emptyYearText(year, tab === "media") && (tab === "posts" || tab === "media")
+                ? emptyYearText(year, tab === "media")
                 : tab === "shelf"
                 ? own
                   ? "Add what you’re reading, watching, listening to and playing from Shelf in the menu."

@@ -564,10 +564,30 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
   /v1/users/{userId}/posts:
     get:
-      summary: Someone's posts that I may see, newest first
+      summary: Someone's posts that I may see, newest first (or oldest first)
       parameters:
         - { name: userId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
         - { $ref: "#/components/parameters/Before" }
+        - name: after
+          in: query
+          required: false
+          description: With order=oldest, the next page starts after this time (the last post shown).
+          schema: { type: string, format: date-time }
+        - name: order
+          in: query
+          required: false
+          description: newest (the default) or oldest first (400 invalid_order otherwise).
+          schema: { type: string, enum: [newest, oldest] }
+        - name: since
+          in: query
+          required: false
+          description: Only posts from this time on (a year's start in the viewer's time).
+          schema: { type: string, format: date-time }
+        - name: until
+          in: query
+          required: false
+          description: Only posts before this time.
+          schema: { type: string, format: date-time }
         - { $ref: "#/components/parameters/Limit" }
         - name: audience
           in: query
@@ -576,6 +596,35 @@ paths:
           schema: { type: string, pattern: '^(onlyMe|everyone|[0-9]{1,9})$' }
       responses:
         "200": { $ref: "#/components/responses/Posts" }
+        "400": { $ref: "#/components/responses/Error" }
+  /v1/users/{userId}/posts/years:
+    get:
+      summary: The years someone has posts in that I may see, newest first, with how many
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - name: offset
+          in: query
+          required: false
+          description: The viewer's distance from UTC in minutes (-840 to 840; 400 invalid_offset otherwise), so a year is theirs. Not kept.
+          schema: { type: integer, default: 0 }
+        - name: audience
+          in: query
+          required: false
+          description: As for the posts.
+          schema: { type: string, pattern: '^(onlyMe|everyone|[0-9]{1,9})$' }
+      responses:
+        "200":
+          description: Years with posts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [year, count]
+                  properties:
+                    year: { type: integer }
+                    count: { type: integer }
         "400": { $ref: "#/components/responses/Error" }
   /v1/users/{userId}/replies:
     get:

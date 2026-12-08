@@ -1429,11 +1429,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Someone's posts that I may see, newest first */
+        /** Someone's posts that I may see, newest first (or oldest first) */
         get: {
             parameters: {
                 query?: {
                     before?: components["parameters"]["Before"];
+                    /** @description With order=oldest, the next page starts after this time (the last post shown). */
+                    after?: string;
+                    /** @description newest (the default) or oldest first (400 invalid_order otherwise). */
+                    order?: "newest" | "oldest";
+                    /** @description Only posts from this time on (a year's start in the viewer's time). */
+                    since?: string;
+                    /** @description Only posts before this time. */
+                    until?: string;
                     limit?: components["parameters"]["Limit"];
                     /** @description My own posts only (refused with 400 invalid_audience on anyone else's), just those shared with Only me (onlyMe), Everyone (everyone) or one of my circles (its id). */
                     audience?: string;
@@ -1447,6 +1455,53 @@ export interface paths {
             requestBody?: never;
             responses: {
                 200: components["responses"]["Posts"];
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/{userId}/posts/years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The years someone has posts in that I may see, newest first, with how many */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The viewer's distance from UTC in minutes (-840 to 840; 400 invalid_offset otherwise), so a year is theirs. Not kept. */
+                    offset?: number;
+                    /** @description As for the posts. */
+                    audience?: string;
+                };
+                header?: never;
+                path: {
+                    userId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Years with posts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            year: number;
+                            count: number;
+                        }[];
+                    };
+                };
                 400: components["responses"]["Error"];
             };
         };

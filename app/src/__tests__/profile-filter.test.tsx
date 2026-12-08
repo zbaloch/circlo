@@ -58,12 +58,12 @@ describe('filtering my profile by circle', () => {
     await fireEvent.press(screen.getByLabelText('Shared with Only me'));
     await waitFor(() => expect(screen.queryByText('hello all')).toBeNull());
     expect(screen.getByText('a thought')).toBeTruthy();
-    expect(mockFetch).toHaveBeenLastCalledWith(account, 'me', { audience: 'onlyMe' });
+    expect(mockFetch).toHaveBeenLastCalledWith(account, 'me', { audience: 'onlyMe', order: 'newest' });
     expect(screen.getByLabelText('Shared with Only me').props.accessibilityState).toEqual({ selected: true });
 
     await fireEvent.press(screen.getByLabelText('Shared with Close Friends'));
     expect(await screen.findByText('No posts shared with Close Friends yet.')).toBeTruthy();
-    expect(mockFetch).toHaveBeenLastCalledWith(account, 'me', { audience: 2 });
+    expect(mockFetch).toHaveBeenLastCalledWith(account, 'me', { audience: 2, order: 'newest' });
 
     await fireEvent.press(screen.getByLabelText('All posts'));
     expect(await screen.findByText('hello all')).toBeTruthy();
@@ -73,7 +73,7 @@ describe('filtering my profile by circle', () => {
     await render(<ProfileFeed account={account} userId="imran" name="Imran" />);
     expect(await screen.findByText('hello all')).toBeTruthy();
     expect(screen.queryByLabelText('All posts')).toBeNull();
-    expect(mockFetch).toHaveBeenCalledWith(account, 'imran', { audience: undefined });
+    expect(mockFetch).toHaveBeenCalledWith(account, 'imran', { audience: undefined, order: 'newest' });
   });
 
   it('lists the choices and says when one is empty', () => {

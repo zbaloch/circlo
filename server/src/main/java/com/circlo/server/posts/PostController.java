@@ -17,13 +17,16 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -278,16 +281,78 @@ public class PostController {
     }
 
     /**
-     * One person's posts that I may see (mine, or a friend's), newest first. On my own profile, `audience` shows only
-     * the posts I shared with Only me (`onlyMe`), Everyone (`everyone`) or one of my circles (its id). It's refused on
-     * anyone else's posts, since it would reveal their circles.
+     * One person's posts that I may see (mine, or a friend's), newest first, or oldest first with `order=oldest`
+     * (owner 2026-12-08: so people can see someone's older posts), paged with `before` or `after` the last one shown.
+     * `since` and `until` keep them to a time range (the app sends a year in the viewer's own time). On my own profile,
+     * `audience` shows only the posts I shared with Only me (`onlyMe`), Everyone (`everyone`) or one of my circles (its
+     * id). It's refused on anyone else's posts, since it would reveal their circles.
      */
     @GetMapping("/v1/users/{userId}/posts")
     public List<PostView> posts(@AuthenticationPrincipal Jwt jwt, @PathVariable("userId") UUID userId,
             @RequestParam(value = "before", required = false) Instant before,
+            @RequestParam(value = "after", required = false) Instant after,
+            @RequestParam(value = "order", defaultValue = "newest") String order,
+            @RequestParam(value = "since", required = false) Instant since,
+            @RequestParam(value = "until", required = false) Instant until,
             @RequestParam(value = "limit", defaultValue = "30") int limit,
             @RequestParam(value = "audience", required = false) String audience) {
         byte[] me = me(jwt);
+        boolean oldest = switch (order) {
+            case "newest" -> false;
+            case "oldest" -> true;
+            default -> throw ApiException.badRequest("invalid_order");
+        };
+        Filter f = authorFilter(jwt, me, userId, audience);
+        String range = (since == null ? "" : " AND p.created_at >= ?") + (until == null ? "" : " AND p.created_at < ?");
+        List<Object> args = new ArrayList<>(List.of(f.args()));
+        if (since != null) {
+            args.add(Timestamp.from(since));
+        }
+        if (until != null) {
+            args.add(Timestamp.from(until));
+        }
+        String page;
+        if (oldest) {
+            page = " AND p.created_at > ? ORDER BY p.created_at ASC LIMIT ?";
+            args.add(Timestamp.from(after == null ? Instant.EPOCH : after));
+        } else {
+            page = " AND p.created_at < ? ORDER BY p.created_at DESC LIMIT ?";
+            args.add(cursor(before));
+        }
+        args.add(clamp(limit, 100));
+        return views(me, "WHERE " + f.sql() + range + page, args.toArray());
+    }
+
+    /** One year someone has posts in that I may see, and how many. */
+    public record YearCount(int year, int count) {}
+
+    /**
+     * The years a person has posts in that I may see, newest first, for the profile's year filter (owner 2026-12-08:
+     * "filter should show the years that the user has posts"). `offset` is the viewer's distance from UTC in minutes,
+     * so a post late on 31 December counts in the year it was where they are; it isn't kept. `audience` as for posts.
+     */
+    @GetMapping("/v1/users/{userId}/posts/years")
+    public List<YearCount> years(@AuthenticationPrincipal Jwt jwt, @PathVariable("userId") UUID userId,
+            @RequestParam(value = "offset", defaultValue = "0") int offset,
+            @RequestParam(value = "audience", required = false) String audience) {
+        byte[] me = me(jwt);
+        if (Math.abs(offset) > 14 * 60) {
+            throw ApiException.badRequest("invalid_offset");
+        }
+        Filter f = authorFilter(jwt, me, userId, audience);
+        // Counted here, not with YEAR() in SQL: DATETIME holds the server's local time, Timestamp gives the true instant.
+        ZoneOffset zone = ZoneOffset.ofTotalSeconds(offset * 60);
+        Map<Integer, Integer> counts = new TreeMap<>(Comparator.reverseOrder());
+        jdbc.query("SELECT p.created_at FROM posts p WHERE " + f.sql(), rs -> {
+            counts.merge(rs.getTimestamp(1).toInstant().atOffset(zone).getYear(), 1, Integer::sum);
+        }, f.args());
+        return counts.entrySet().stream().map(e -> new YearCount(e.getKey(), e.getValue())).toList();
+    }
+
+    private record Filter(String sql, Object[] args) {}
+
+    /** One author's posts that I may see, and on my own profile only those with the given audience. */
+    private static Filter authorFilter(Jwt jwt, byte[] me, UUID userId, String audience) {
         String filter = "";
         Object[] filterArgs = {};
         if (audience != null) {
@@ -304,9 +369,8 @@ public class PostController {
                 throw ApiException.badRequest("invalid_audience");
             }
         }
-        return views(me, "WHERE p.author_id = ? AND " + PostAccess.VISIBLE + filter + " AND p.created_at < ? ORDER BY p.created_at DESC LIMIT ?",
-                concat(concat(concat(new Object[] {Ids.bytes(userId)}, PostAccess.visibleArgs(me)), filterArgs),
-                        new Object[] {cursor(before), clamp(limit, 100)}));
+        return new Filter("p.author_id = ? AND " + PostAccess.VISIBLE + filter,
+                concat(concat(new Object[] {Ids.bytes(userId)}, PostAccess.visibleArgs(me)), filterArgs));
     }
 
     /** "See what they can see": my posts exactly as this friend sees them (without my audience badges). */
