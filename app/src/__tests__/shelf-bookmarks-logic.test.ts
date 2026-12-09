@@ -6,8 +6,10 @@ import {
   hasTag,
   MAX_TAGS,
   parseComposeShelf,
+  pinnedFirst,
   POSTABLE_KINDS,
   SHELF_FILTERS,
+  shelfRows,
   shelfSections,
   shelfTags,
   stateChoices,
@@ -86,5 +88,24 @@ describe('bookmarks', () => {
     expect(sections.map((s) => s.title)).toEqual(['Saved']);
     expect(sections[0].entries.map((e) => e.title)).toEqual(['Fonts']);
     expect(shelfSections(mine, 'bookmark', 'all', null)[0].entries).toHaveLength(2);
+  });
+});
+
+// Owner 2026-12-09: my pinned bookmarks stay at the top, the newest pin first; the rest keep their order.
+describe('pinned bookmarks', () => {
+  const a = bookmark('A', 'https://a.example/', ['UI/UX']);
+  const b = { ...bookmark('B', 'https://b.example/', ['UI/UX']), pinnedAtMs: 100 };
+  const c = bookmark('C', 'https://c.example/');
+  const d = { ...bookmark('D', 'https://d.example/'), pinnedAtMs: 200 };
+
+  it('go first, the newest pin first', () => {
+    expect(pinnedFirst([a, b, c, d]).map((e) => e.title)).toEqual(['D', 'B', 'A', 'C']);
+    expect(pinnedFirst([a, c])).toEqual([a, c]);
+  });
+
+  it('go first under Bookmarks, in a tag and in the row under All', () => {
+    expect(shelfSections([a, b, c, d], 'bookmark')[0].entries.map((e) => e.title)).toEqual(['D', 'B', 'A', 'C']);
+    expect(shelfSections([a, b, c, d], 'bookmark', 'all', 'ui/ux')[0].entries.map((e) => e.title)).toEqual(['B', 'A']);
+    expect(shelfRows([a, b, c, d])[0].entries.map((e) => e.title)).toEqual(['D', 'B', 'A', 'C']);
   });
 });

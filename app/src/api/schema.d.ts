@@ -4915,6 +4915,8 @@ export interface paths {
                         removePhoto?: boolean;
                         /** @description All of my tags for it (a bookmark's), replacing the ones it had */
                         tags?: string[];
+                        /** @description Pin a bookmark to the top of my bookmarks, or unpin it. Only bookmarks: else not_pinnable (400). Pinning one already pinned keeps when it was */
+                        pinned?: boolean;
                     };
                 };
             };
@@ -6268,6 +6270,11 @@ export interface components {
             description?: string | null;
             /** @description Mine only: a bookmark's tags, in my order */
             tags?: string[];
+            /**
+             * Format: date-time
+             * @description Mine only: when I pinned this bookmark to the top of my bookmarks (null: not pinned); newest pin first
+             */
+            pinnedAt?: string | null;
         };
         /** @description Who sees an item on my Shelf (owner 2026-12-01): everyone (my connections), circle (the people in one of my circles, as it is now; `circle` its id, else invalid_audience) or onlyMe. Returned only to me. Deleting the circle makes its items onlyMe. A new item from a post gets the post's audience (several circles: onlyMe). */
         ShelfAudience: {

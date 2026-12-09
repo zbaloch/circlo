@@ -127,11 +127,12 @@ public class ShelfItems {
     /**
      * An item on my own Shelf; `postId` is my newest post about it, if any; `onlyMe`: kept from my connections;
      * `source`/`sourceId`: the catalogue entry it came from (null when typed), so the app can tell what's already there.
-     * A bookmark's `url` and `description` (the page's line about itself); `tags`, mine only, in my order.
+     * A bookmark's `url` and `description` (the page's line about itself); `tags`, mine only, in my order; `pinnedAt`,
+     * mine only, when I pinned it to the top of my bookmarks (null: not pinned).
      */
     public record MyItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
             Instant updatedAt, boolean onlyMe, String source, String sourceId, String coverCredit, boolean ownPhoto, ItemAudience audience,
-            String url, String description, List<String> tags) {}
+            String url, String description, List<String> tags, Instant pinnedAt) {}
 
     /**
      * An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. Its id and
@@ -444,14 +445,19 @@ public class ShelfItems {
     }
 
     /**
-     * Moves my item to another state and/or keeps it from my connections (or shows it again). Only a new state counts
-     * as a change for the Shelf's order. Someone else's item is 404.
+     * Moves my item to another state and/or keeps it from my connections (or shows it again), and pins a bookmark or
+     * not (only a bookmark: else 400 not_pinnable; pinning one already pinned keeps when it was). Only a new state
+     * counts as a change for the Shelf's order. Someone else's item is 404.
      */
-    public void change(byte[] me, UUID itemId, String state, Visibility seen, String photoKey, boolean removePhoto, List<String> tags) {
+    public void change(byte[] me, UUID itemId, String state, Visibility seen, String photoKey, boolean removePhoto, List<String> tags,
+            Boolean pinned) {
         byte[] id = Ids.bytes(itemId);
         List<String> kind = jdbc.query("SELECT kind FROM shelf_items WHERE id = ? AND user_id = ? FOR UPDATE", (rs, i) -> rs.getString(1), id, me);
         if (kind.isEmpty()) {
             throw ApiException.notFound();
+        }
+        if (pinned != null && !"bookmark".equals(kind.get(0))) {
+            throw ApiException.badRequest("not_pinnable");
         }
         if (photoKey != null) {
             setPhoto(me, id, photoKey);
@@ -467,6 +473,10 @@ public class ShelfItems {
         }
         if (tags != null) {
             setTags(id, tags(tags));
+        }
+        if (pinned != null) {
+            jdbc.update("UPDATE shelf_items SET pinned_at = " + (pinned ? "COALESCE(pinned_at, ?)" : "NULL") + " WHERE id = ?",
+                    pinned ? new Object[] {Timestamp.from(Instant.now()), id} : new Object[] {id});
         }
     }
 
@@ -535,7 +545,7 @@ public class ShelfItems {
                 SELECT i.id, i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id
                          ORDER BY p.created_at DESC LIMIT 1), i.only_me, i.source, i.source_id, i.cover_credit, i.photo_key, i.circle_id,
-                       i.url, i.description
+                       i.url, i.description, i.pinned_at
                   FROM shelf_items i WHERE i.user_id = ? """ + filter + " ORDER BY i.updated_at DESC",
                 (rs, n) -> {
                     UUID id = Ids.uuid(rs.getBytes(1));
@@ -544,7 +554,7 @@ public class ShelfItems {
                             rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)), rs.getTimestamp(8).toInstant(), rs.getBoolean(10),
                             rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14) != null,
                             new Visibility(rs.getBoolean(10), rs.getObject(15, Integer.class)).view(), rs.getString(16), rs.getString(17),
-                            tags.getOrDefault(id, List.of()));
+                            tags.getOrDefault(id, List.of()), rs.getTimestamp(18) == null ? null : rs.getTimestamp(18).toInstant());
                 }, all);
     }
 
@@ -652,7 +662,7 @@ public class ShelfItems {
         Map<UUID, List<String>> tags = tagsOf(me);
         jdbc.query("""
                 SELECT i.kind, i.state, i.title, i.byline, i.year_num, i.source, i.source_id, i.created_at, i.updated_at, i.only_me, i.photo_key,
-                       c.name, i.id, i.url, i.description FROM shelf_items i LEFT JOIN circles c ON c.owner_id = i.user_id AND c.id = i.circle_id
+                       c.name, i.id, i.url, i.description, i.pinned_at FROM shelf_items i LEFT JOIN circles c ON c.owner_id = i.user_id AND c.id = i.circle_id
                  WHERE i.user_id = ? ORDER BY i.created_at""", rs -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("kind", rs.getString(1));
@@ -670,6 +680,7 @@ public class ShelfItems {
             if (rs.getString(14) != null) {
                 m.put("url", rs.getString(14));
                 m.put("description", rs.getString(15));
+                m.put("pinnedAt", rs.getTimestamp(16) == null ? null : rs.getTimestamp(16).toInstant());
             }
             m.put("tags", tags.getOrDefault(Ids.uuid(rs.getBytes(13)), List.of()));
             out.add(m);

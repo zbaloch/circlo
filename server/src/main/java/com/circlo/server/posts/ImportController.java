@@ -91,7 +91,7 @@ public class ImportController {
         byte[] key = HexFormat.of().parseHex(p.key());
         List<byte[]> existing = jdbc.query("SELECT id FROM posts WHERE author_id = ? AND imported_key = ?", (rs, i) -> rs.getBytes(1), me, key);
         if (!existing.isEmpty()) {
-            return ResponseEntity.ok(posts.views(me, "WHERE p.id = ?", existing.get(0)).get(0));
+            return ResponseEntity.ok(posts.views(me, "WHERE p.id = ?", (Object) existing.get(0)).get(0));
         }
         if (p.at().isBefore(EARLIEST) || p.at().isAfter(Instant.now().plusSeconds(300))) {
             throw ApiException.badRequest("invalid_date");

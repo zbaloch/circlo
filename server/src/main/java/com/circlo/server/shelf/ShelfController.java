@@ -147,22 +147,26 @@ public class ShelfController {
         return ResponseEntity.status(HttpStatus.CREATED).body(item);
     }
 
-    /** A new state, whether it's kept from my connections, a new photo of my own, or none, my tags (all of them); at least one. */
+    /**
+     * A new state, whether it's kept from my connections, a new photo of my own, or none, my tags (all of them), or a
+     * bookmark pinned to the top of my bookmarks or not; at least one.
+     */
     public record ItemChange(@Pattern(regexp = ShelfItems.STATES) String state, Boolean onlyMe,
             @jakarta.validation.constraints.Pattern(regexp = "[0-9a-f]{64}") String photoKey, Boolean removePhoto,
-            @Valid ShelfItems.ItemAudience audience, @Size(max = 100) List<@Size(max = 400) String> tags) {}
+            @Valid ShelfItems.ItemAudience audience, @Size(max = 100) List<@Size(max = 400) String> tags, Boolean pinned) {}
 
     /** Moves my item to Want to, Now or Finished, or keeps it from my connections (Only me) or shows it again. */
     @PatchMapping("/v1/shelf/{itemId}")
     @Transactional
     public ShelfItems.MyItem change(@AuthenticationPrincipal Jwt jwt, @PathVariable("itemId") UUID itemId, @Valid @RequestBody ItemChange c) {
         boolean removePhoto = Boolean.TRUE.equals(c.removePhoto());
-        if (c.state() == null && c.onlyMe() == null && c.audience() == null && c.photoKey() == null && !removePhoto && c.tags() == null) {
+        if (c.state() == null && c.onlyMe() == null && c.audience() == null && c.photoKey() == null && !removePhoto && c.tags() == null
+                && c.pinned() == null) {
             throw ApiException.badRequest("nothing_to_change");
         }
         byte[] me = me(jwt);
         writing(me);
-        items.change(me, itemId, c.state(), items.visibility(me, c.audience(), c.onlyMe()), c.photoKey(), removePhoto, c.tags());
+        items.change(me, itemId, c.state(), items.visibility(me, c.audience(), c.onlyMe()), c.photoKey(), removePhoto, c.tags(), c.pinned());
         return items.mine(me, itemId);
     }
 

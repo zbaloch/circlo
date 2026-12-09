@@ -2038,7 +2038,7 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
   /v1/shelf/{itemId}:
     patch:
-      summary: Move my item to another state, and/or change who sees it (audience; older apps onlyMe), or its photo. At least one. Error nothing_to_change (400)
+      summary: Move my item to another state, and/or change who sees it (audience; older apps onlyMe), its photo, its tags or whether it is pinned. At least one. Error nothing_to_change (400)
       parameters:
         - { name: itemId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
       requestBody:
@@ -2054,6 +2054,7 @@ paths:
                 photoKey: { type: string, pattern: "^[0-9a-f]{64}$", description: "My own photo (an upload of mine from the last day); only for an item without a catalogue cover, else has_cover (400)" }
                 removePhoto: { type: boolean, description: "Take my own photo off (posts about it keep theirs)" }
                 tags: { type: array, maxItems: 100, items: { type: string }, description: "All of my tags for it (a bookmark's), replacing the ones it had" }
+                pinned: { type: boolean, description: "Pin a bookmark to the top of my bookmarks, or unpin it. Only bookmarks: else not_pinnable (400). Pinning one already pinned keeps when it was" }
       responses:
         "200": { description: The item, content: { application/json: { schema: { $ref: "#/components/schemas/MyShelfItem" } } } }
         "404": { $ref: "#/components/responses/Error" }
@@ -2794,6 +2795,7 @@ components:
         url: { type: [string, "null"], description: "A bookmark's link (open it; the app doesn't show it)" }
         description: { type: [string, "null"], description: "A bookmark's page's line about itself" }
         tags: { type: array, items: { type: string }, description: "Mine only: a bookmark's tags, in my order" }
+        pinnedAt: { type: [string, "null"], format: date-time, description: "Mine only: when I pinned this bookmark to the top of my bookmarks (null: not pinned); newest pin first" }
     ShelfAudience:
       type: object
       description: >-

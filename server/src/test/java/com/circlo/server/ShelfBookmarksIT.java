@@ -225,4 +225,36 @@ class ShelfBookmarksIT extends IntegrationTest {
         assertThat(app(friend, "POST", "/v1/shelf", body("kind", "bookmark", "state", "finished", "copyOf", saved.get("itemId")))
                 .getStatusCode().value()).isEqualTo(404);
     }
+
+    @Test
+    void iPinBookmarksToTheTopAndOnlyISeeIt() {
+        TestUser me = user("bm_pin");
+        TestUser friend = user("bm_pin_friend");
+        me.befriend(friend);
+        String first = (String) save(me, body("url", site("/tweak"))).get("itemId");
+        String second = (String) save(me, body("url", site("/plain"))).get("itemId");
+        assertThat(app(me, "GET", "/v1/users/" + me.userId + "/shelf", null).getBody().toString()).contains("pinnedAt=null");
+
+        // Pinning says when, so the newest pin goes first; it isn't a change for the Shelf's order.
+        Map<String, Object> pinned = app(me, "PATCH", "/v1/shelf/" + first, body("pinned", true)).getBody();
+        assertThat(pinned.get("pinnedAt")).isNotNull();
+        assertThat(pinned.get("updatedAt")).isEqualTo(shelf(me, me).stream().filter(i -> first.equals(i.get("itemId"))).findFirst().orElseThrow().get("updatedAt"));
+        assertThat(shelf(me, me)).extracting(i -> i.get("itemId")).containsExactly(second, first);
+        // Pinning it again keeps when it was pinned; other changes keep the pin.
+        assertThat(app(me, "PATCH", "/v1/shelf/" + first, body("pinned", true)).getBody()).containsEntry("pinnedAt", pinned.get("pinnedAt"));
+        assertThat(app(me, "PATCH", "/v1/shelf/" + first, body("tags", List.of("UI/UX"))).getBody()).containsEntry("pinnedAt", pinned.get("pinnedAt"));
+        assertThat(save(me, body("url", site("/tweak")))).containsEntry("pinnedAt", pinned.get("pinnedAt"));
+
+        // My connections never learn what I pinned.
+        assertThat(shelf(friend, me)).hasSize(2).allSatisfy(i -> assertThat(i).doesNotContainKey("pinnedAt"));
+        assertThat(app(friend, "PATCH", "/v1/shelf/" + first, body("pinned", false)).getStatusCode().value()).isEqualTo(404);
+
+        // It goes in my export; unpinning empties it.
+        assertThat(app(me, "GET", "/v1/me/export", null).getBody().toString()).contains("pinnedAt=" + pinned.get("pinnedAt"));
+        assertThat(app(me, "PATCH", "/v1/shelf/" + first, body("pinned", false)).getBody()).containsEntry("pinnedAt", null);
+
+        // Only bookmarks are pinned.
+        String book = (String) app(me, "POST", "/v1/shelf", body("kind", "book", "state", "want", "title", "A typed book")).getBody().get("itemId");
+        assertThat(app(me, "PATCH", "/v1/shelf/" + book, body("pinned", true)).getBody()).containsEntry("error", "not_pinnable");
+    }
 }
