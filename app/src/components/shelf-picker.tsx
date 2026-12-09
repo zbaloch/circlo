@@ -8,12 +8,16 @@ import { CoverTile } from '@/components/shelf-ui';
 import { Icon } from '@/components/ui/icon';
 import { Text, TextInput } from '@/components/ui/text';
 import {
+  bookmarkAddress,
   bylineLine,
+  fetchBookmarkPreview,
   findOnShelf,
   kindInfo,
   pickFromEntry,
+  POSTABLE_KINDS,
   searchShelf,
   SHELF_KINDS,
+  type BookmarkPreview,
   stateWords,
   type ShelfEntry,
   type ShelfKind,
@@ -39,7 +43,7 @@ type Found = { kind: ShelfKind; query: string; searchable: boolean; results: She
  * height with the kinds and the search field pinned at its top, only the results scroll, and the last results stay
  * (faded) until the next ones arrive, with a small spinner inside the field instead of a block that changes height.
  */
-export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], onExisting }: {
+export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], onExisting, bookmarks = false }: {
   visible: boolean;
   onClose: () => void;
   /** Something to add, or (from my Shelf, with its `itemId`) something already there, in its current state. */
@@ -50,14 +54,17 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
   mine?: ShelfEntry[];
   /** What tapping something already on my Shelf does (the Shelf page opens it); otherwise it's picked as it is. */
   onExisting?: (entry: ShelfEntry) => void;
+  /** Bookmarks too (the Shelf page); a post is never about one. */
+  bookmarks?: boolean;
 }) {
   const palette = usePalette();
+  const kinds = bookmarks ? SHELF_KINDS : POSTABLE_KINDS;
   const [kind, setKind] = useState<ShelfKind>(initialKind ?? 'book');
   // Each time it opens, start on `initialKind` (set as it renders open, so the first frame is already right).
   const [wasVisible, setWasVisible] = useState(visible);
   if (visible !== wasVisible) {
     setWasVisible(visible);
-    if (visible && initialKind) setKind(initialKind);
+    if (visible && initialKind) setKind(kinds.some((k) => k.kind === initialKind) ? initialKind : 'book');
   }
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Found | null>(null);
@@ -84,7 +91,7 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
   };
 
   const q = query.trim();
-  const searching = [...q].length >= 2;
+  const searching = kind !== 'bookmark' && [...q].length >= 2;
   useEffect(() => {
     if (!searching) return;
     const id = ++latest.current;
@@ -200,8 +207,9 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
         <>
           {/* Pinned: the kinds and the search field never move. */}
           <View className="gap-3 px-5 pb-3">
-            <ChoiceChips label="Kind" options={SHELF_KINDS.map((k) => ({ value: k.kind, label: k.label }))} selected={kind} onSelect={setKind} />
-            <View className="flex-row items-center gap-2 rounded-xl border border-border px-3 dark:border-border-dark">
+            <ChoiceChips label="Kind" options={kinds.map((k) => ({ value: k.kind, label: k.label }))} selected={kind} onSelect={setKind} />
+            {kind === 'bookmark' ? null : (
+              <View className="flex-row items-center gap-2 rounded-xl border border-border px-3 dark:border-border-dark">
               <Icon name="search" size={18} color={palette.muted} />
               <TextInput
                 accessibilityLabel={`Search for ${info.a}`}
@@ -214,9 +222,13 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
                 className="flex-1 py-2.5 text-base text-ink dark:text-ink-dark"
               />
               {loading ? <ActivityIndicator testID="shelf-searching" size="small" color={palette.muted} /> : null}
-            </View>
+              </View>
+            )}
           </View>
-          {/* Only this part scrolls, and it's what shrinks when the keyboard opens. */}
+          {kind === 'bookmark' ? (
+            <BookmarkFinder mine={mine} onPick={choose} />
+          ) : (
+          /* Only this part scrolls, and it's what shrinks when the keyboard opens. */
           <ScrollView
             className="flex-1 border-t border-border dark:border-border-dark"
             keyboardShouldPersistTaps="handled"
@@ -250,6 +262,7 @@ export function ShelfPicker({ visible, onClose, onPick, initialKind, mine = [], 
               </Pressable>
             ) : null}
           </ScrollView>
+          )}
         </>
       )}
     </Sheet>
@@ -267,5 +280,75 @@ function ResultTile({ result, kind, have, onPress }: { result: ShelfResult; kind
       badge={on}
       onPress={onPress}
     />
+  );
+}
+
+/**
+ * A bookmark to save (owner 2026-12-09): a link typed or pasted, and its page's preview (title, picture, its line
+ * about itself) as the server reads it. Tapping the preview picks it; one already on my Shelf says so.
+ */
+function BookmarkFinder({ mine, onPick }: { mine: ShelfEntry[]; onPick: (pick: ShelfPick) => void }) {
+  const palette = usePalette();
+  const [text, setText] = useState('');
+  const [got, setGot] = useState<{ url: string; preview: BookmarkPreview | null } | null>(null);
+  const url = bookmarkAddress(text);
+  const latest = useRef(0);
+  useEffect(() => {
+    if (!url) return;
+    const id = ++latest.current;
+    const timer = setTimeout(() => {
+      fetchBookmarkPreview(url).then(
+        (preview) => {
+          if (id === latest.current) setGot({ url, preview });
+        },
+        () => {
+          if (id === latest.current) setGot({ url, preview: null });
+        },
+      );
+    }, SEARCH_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [url]);
+  const shown = url && got?.url === url ? got : null;
+  const preview = shown?.preview ?? null;
+  const have = url ? findOnShelf(mine, 'bookmark', { title: '', url }) : undefined;
+  const pick = () => {
+    if (url && preview) onPick({ kind: 'bookmark', title: preview.title, url, description: preview.description, cover: preview.image });
+  };
+  return (
+    <ScrollView className="flex-1" keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 px-5 pb-4">
+      <View className="flex-row items-center gap-2 rounded-xl border border-border px-3 dark:border-border-dark">
+        <Icon name="link-outline" size={18} color={palette.muted} />
+        <TextInput
+          accessibilityLabel="Link"
+          autoFocus
+          placeholder="Paste or type a link"
+          placeholderTextColor={palette.muted}
+          value={text}
+          onChangeText={setText}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          returnKeyType="done"
+          className="flex-1 py-2.5 text-base text-ink dark:text-ink-dark"
+        />
+        {url && !shown ? <ActivityIndicator testID="bookmark-loading" size="small" color={palette.muted} /> : null}
+      </View>
+      {text.trim() && !url ? <Text className="text-sm text-muted dark:text-muted-dark">That doesn’t look like a link.</Text> : null}
+      {shown && !preview ? <Text className="text-sm text-muted dark:text-muted-dark">Couldn’t look at that link right now. Try again.</Text> : null}
+      {preview ? (
+        <>
+          <View className="-mx-1.5 flex-row">
+            <CoverTile
+              card={{ kind: 'bookmark', cover: preview.image, title: preview.title, byline: null, year: null }}
+              line={preview.description ?? ''}
+              label={`${preview.title}${have ? ', already on your Shelf' : ''}`}
+              badge={have ? 'On your Shelf' : undefined}
+              onPress={pick}
+            />
+          </View>
+          <Button label={have ? 'Open it' : 'Use this'} onPress={pick} />
+        </>
+      ) : null}
+    </ScrollView>
   );
 }

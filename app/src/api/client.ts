@@ -83,7 +83,7 @@ const auth: Middleware = {
  * What this app understands, on every call (a fixed list, the same for every copy of this version): the server keeps
  * older apps working by, for example, putting a Shelf post's line into its text for apps that don't say "shelf".
  */
-export const CLIENT_FEATURES = THINGS_ENABLED ? 'shelf,things,dropped,groupcalls,albums' : 'shelf,dropped,groupcalls,albums';
+export const CLIENT_FEATURES = THINGS_ENABLED ? 'shelf,things,dropped,groupcalls,albums,bookmarks' : 'shelf,dropped,groupcalls,albums,bookmarks';
 
 const features: Middleware = {
   onRequest({ request }) {

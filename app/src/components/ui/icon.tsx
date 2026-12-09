@@ -11,6 +11,7 @@ import ArrowUpDownIcon from '@hugeicons/core-free-icons/ArrowUpDownIcon';
 import BirthdayCakeIcon from '@hugeicons/core-free-icons/BirthdayCakeIcon';
 import Calendar03Icon from '@hugeicons/core-free-icons/Calendar03Icon';
 import BookOpen01Icon from '@hugeicons/core-free-icons/BookOpen01Icon';
+import Bookmark02Icon from '@hugeicons/core-free-icons/Bookmark02Icon';
 import BubbleChatIcon from '@hugeicons/core-free-icons/BubbleChatIcon';
 import Call02Icon from '@hugeicons/core-free-icons/Call02Icon';
 import CallEnd01Icon from '@hugeicons/core-free-icons/CallEnd01Icon';
@@ -119,6 +120,7 @@ const ICONS = {
   'cake-outline': { icon: BirthdayCakeIcon },
   'calendar-outline': { icon: Calendar03Icon },
   'book-outline': { icon: BookOpen01Icon },
+  'bookmark-outline': { icon: Bookmark02Icon },
   'book-user': { icon: ContactBookIcon },
   library: { icon: LibraryIcon },
   'film-outline': { icon: Film01Icon },

@@ -17,12 +17,16 @@
   someone (`ChatController.requireOneCircle`, 400 `not_one_circle`); the answer says nothing about anyone's circles.
   Shelf items added by name (no `source`) can have their title, byline and year changed (`PUT /v1/shelf/{id}/details`,
   owner 2026-12-08); catalogue entries can't.
+  Bookmarks (owner 2026-12-09, V59): Shelf items of kind `bookmark` with a `url`, seen like other items; their preview
+  is read by `shelf.LinkPreviews` from public addresses only, and their picture (an `og:image`) is signed like an
+  article image. Tags (`shelf_tags`) are returned only to their owner; bookmarks can't be posted about or copied, and
+  only apps that send `bookmarks` in X-Circlo-Features see them.
   Shelf (`shelf.*`, owner 2026-12-01): my connections (current friends) see my items except those marked
   `only_me`, and an item with a `circle_id` only the people in that circle of mine now (`ShelfItems.IN_CIRCLE`);
   strangers see none; `onlyMe` and `audience` (with the circle id) only go to me. Connections get an item's id and catalogue entry so they
   can add it to their own Shelf (`copyOf`, owner 2026-12-01), which copies only what they may see. Links to posts about an item go through
   `PostAccess.VISIBLE`. Catalogues are asked only by the server; only cover addresses that came from a catalogue
-  answer are ever signed. Facts (`ShelfCatalogs.facts`, owner 2026-12-02: age rating, score, explicit) are public
+  answer (or a bookmark's page, through the article image proxy) are ever signed. Facts (`ShelfCatalogs.facts`, owner 2026-12-02: age rating, score, explicit) are public
   catalogue data cached a day; the asker's country is never sent to a catalogue.
   Responses about other people use `People.Person` (name, username, photo), never their email. The only signed-out
   read of a person is `GET /v1/invites/{token}/card` (name and photo of a current link's owner, for link previews).

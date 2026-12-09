@@ -17,6 +17,8 @@ const FIELD = 'rounded-xl border border-border px-3 py-2.5 text-base text-ink da
 export function EditShelfDetailsSheet({ entry, onClose, onSaved }: { entry: ShelfEntry; onClose: () => void; onSaved: (e: ShelfEntry) => void }) {
   const palette = usePalette();
   const info = kindInfo(entry.kind);
+  // A bookmark has only its title (its page's, or mine).
+  const bookmark = entry.kind === 'bookmark';
   // Mounted fresh each time it opens, so it starts from the item's details.
   const [d, setD] = useState({ title: entry.title, byline: entry.byline ?? '', year: entry.year ? String(entry.year) : '' });
   const [busy, setBusy] = useState(false);
@@ -45,6 +47,8 @@ export function EditShelfDetailsSheet({ entry, onClose, onSaved }: { entry: Shel
     <Sheet visible onClose={onClose} title="Edit details">
       <View className="gap-3 px-5 pb-2">
         <TextInput accessibilityLabel="Title" autoFocus placeholder="Title" placeholderTextColor={palette.muted} value={d.title} onChangeText={(title) => setD({ ...d, title })} className={FIELD} />
+        {bookmark ? null : (
+          <>
         <TextInput
           accessibilityLabel={info.byline}
           placeholder={`${info.byline} (optional)`}
@@ -63,6 +67,8 @@ export function EditShelfDetailsSheet({ entry, onClose, onSaved }: { entry: Shel
           onChangeText={(y) => setD({ ...d, year: y.replace(/\D/g, '') })}
           className={FIELD}
         />
+          </>
+        )}
         {entry.postId ? <Text className="text-sm text-muted dark:text-muted-dark">Posts about it keep what they said when you posted them.</Text> : null}
         <ErrorText>{error ?? (d.title.trim() || d.year ? (problem ?? undefined) : undefined)}</ErrorText>
         <Button label="Save" loading={busy} disabled={!!problem || unchanged} onPress={save} />

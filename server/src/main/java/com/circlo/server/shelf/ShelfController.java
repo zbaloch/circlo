@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -39,11 +41,15 @@ public class ShelfController {
     private final ShelfCatalogs catalogs;
     private final ShelfItems items;
     private final RateLimiter limiter;
+    private final LinkPreviews previews;
+    private final TransactionTemplate tx;
 
-    public ShelfController(ShelfCatalogs catalogs, ShelfItems items, RateLimiter limiter) {
+    public ShelfController(ShelfCatalogs catalogs, ShelfItems items, RateLimiter limiter, LinkPreviews previews, TransactionTemplate tx) {
         this.catalogs = catalogs;
         this.items = items;
         this.limiter = limiter;
+        this.previews = previews;
+        this.tx = tx;
     }
 
     private static byte[] me(Jwt jwt) {
@@ -95,6 +101,22 @@ public class ShelfController {
         return catalogs.facts(source, sourceId, title, byline, country == null || country.isEmpty() ? null : country);
     }
 
+    /**
+     * A bookmark's preview: the page's title, its line about itself and its picture (a signed Circlo link), or, when
+     * the page can't be read, its site's name (`found` false). Not a web address: 400 invalid_url.
+     */
+    public record BookmarkPreview(String title, String description, String image, boolean found) {}
+
+    @GetMapping("/v1/shelf/bookmarks/preview")
+    public BookmarkPreview preview(@AuthenticationPrincipal Jwt jwt, @RequestParam("url") String url) {
+        URI address = ShelfItems.bookmarkUrl(url);
+        if (!limiter.tryAcquire("shelf-preview", me(jwt), 60, 60_000)) {
+            throw ApiException.rateLimited();
+        }
+        LinkPreviews.Preview p = previews.of(address);
+        return new BookmarkPreview(p.title(), p.description(), items.signedCover(p.image()), p.found());
+    }
+
     /** A person's Shelf: all of mine; a connection's, without what they keep to themselves. A stranger's is empty. */
     @GetMapping("/v1/users/{userId}/shelf")
     public Map<String, List<?>> shelf(@AuthenticationPrincipal Jwt jwt, @PathVariable("userId") UUID userId) {
@@ -107,32 +129,40 @@ public class ShelfController {
         }
     }
 
-    /** Adds an item to my Shelf (seen by my connections unless Only me), or moves the one already there. 201 either way. */
+    /**
+     * Adds an item to my Shelf (seen by my connections unless Only me), or moves the one already there. 201 either way.
+     * A bookmark's page is read first (usually remembered from its preview), outside the transaction.
+     */
     @PostMapping("/v1/shelf")
-    @Transactional
     public ResponseEntity<ShelfItems.MyItem> add(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ShelfItems.NewItem n) {
         byte[] me = me(jwt);
         writing(me);
-        UUID id = items.add(me, n);
-        return ResponseEntity.status(HttpStatus.CREATED).body(items.mine(me, id));
+        boolean bookmark = n.copyOf() == null && "bookmark".equals(n.kind());
+        URI url = bookmark ? ShelfItems.bookmarkUrl(n.url()) : null;
+        if (bookmark && !limiter.tryAcquire("shelf-preview", me, 60, 60_000)) {
+            throw ApiException.rateLimited();
+        }
+        LinkPreviews.Preview preview = bookmark ? previews.of(url) : null;
+        ShelfItems.MyItem item = tx.execute(s -> items.mine(me, items.add(me, n, url, preview)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(item);
     }
 
-    /** A new state, whether it's kept from my connections, a new photo of my own, or none; at least one. */
+    /** A new state, whether it's kept from my connections, a new photo of my own, or none, my tags (all of them); at least one. */
     public record ItemChange(@Pattern(regexp = ShelfItems.STATES) String state, Boolean onlyMe,
             @jakarta.validation.constraints.Pattern(regexp = "[0-9a-f]{64}") String photoKey, Boolean removePhoto,
-            @Valid ShelfItems.ItemAudience audience) {}
+            @Valid ShelfItems.ItemAudience audience, @Size(max = 100) List<@Size(max = 400) String> tags) {}
 
     /** Moves my item to Want to, Now or Finished, or keeps it from my connections (Only me) or shows it again. */
     @PatchMapping("/v1/shelf/{itemId}")
     @Transactional
     public ShelfItems.MyItem change(@AuthenticationPrincipal Jwt jwt, @PathVariable("itemId") UUID itemId, @Valid @RequestBody ItemChange c) {
         boolean removePhoto = Boolean.TRUE.equals(c.removePhoto());
-        if (c.state() == null && c.onlyMe() == null && c.audience() == null && c.photoKey() == null && !removePhoto) {
+        if (c.state() == null && c.onlyMe() == null && c.audience() == null && c.photoKey() == null && !removePhoto && c.tags() == null) {
             throw ApiException.badRequest("nothing_to_change");
         }
         byte[] me = me(jwt);
         writing(me);
-        items.change(me, itemId, c.state(), items.visibility(me, c.audience(), c.onlyMe()), c.photoKey(), removePhoto);
+        items.change(me, itemId, c.state(), items.visibility(me, c.audience(), c.onlyMe()), c.photoKey(), removePhoto, c.tags());
         return items.mine(me, itemId);
     }
 
