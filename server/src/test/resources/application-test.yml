@@ -27,10 +27,6 @@ circlo:
   notify:
     # Tests send the weekly notifications themselves (IntegrationTest.sendWeekly).
     daily-scheduled: false
-  usage:
-    # Never send counts to the real NeatStats from tests, even if server/.env has a key (UsageCountsIT uses a fake one).
-    neatstats-key: ""
-    neatstats-site: ""
   s3:
     bucket: circlo-media-test
   reading:

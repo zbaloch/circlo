@@ -45,10 +45,8 @@
   (random port, Flyway clean+migrate per class, generated JWT key); `TestUser` signs up through the real code flow.
 - Boot 4 module names: `spring-boot-starter-webmvc`, `spring-boot-starter-flyway` (without it migrations don't run),
   `spring-boot-starter-webmvc-test`. Jackson 3. Error responses are `{"error": code}` plus fixed details only.
-- Usage counts (`usage.*`, owner request 2026-11-29): a successful call to a route in `UsageActions.ROUTES` is sent to
-  NeatStats as a path like `/ios/posts/created`, a time and a fixed per-platform user agent (`UsageCounter.USER_AGENTS`);
-  never ids, IPs, real user agents or content. Add only actions
-  people take, not reads or polling, and keep `UsageCountsIT` passing. Tests never reach the real NeatStats.
+- Usage counts: the server sends none (owner 2026-12-10: NeatStats removed). The apps and the web app count in Aptabase
+  (`app/src/lib/analytics.ts`); never add a third-party counter or analytics call to the server.
 - Voice messages (owner request 2026-11-30): one `audio` attachment (audio/mp4, no preview, 1 s to 5 min) and no
   text, chats only. Every chat endpoint returns them as audio only with `?voice=1`; without it a voice message comes
   as `ChatController.VOICE_PLACEHOLDER` with no attachments, because older apps draw any non-video as a photo.

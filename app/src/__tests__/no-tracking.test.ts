@@ -18,7 +18,13 @@ describe('no tracking', () => {
     expect(manifest.$['xmlns:tools']).toBe('http://schemas.android.com/tools');
   });
 
-  it('declares no tracking and no collected data in the iOS privacy manifest', () => {
-    expect(IOS_PRIVACY_MANIFEST).toEqual({ NSPrivacyTracking: false, NSPrivacyTrackingDomains: [], NSPrivacyCollectedDataTypes: [] });
+  it('declares no tracking, and only analytics data, in the iOS privacy manifest', () => {
+    expect(IOS_PRIVACY_MANIFEST).toMatchObject({ NSPrivacyTracking: false, NSPrivacyTrackingDomains: [] });
+    // Only the usage counts in Aptabase (owner 2026-12-10): never linked to the person, never tracking, only analytics.
+    const types = IOS_PRIVACY_MANIFEST.NSPrivacyCollectedDataTypes as Record<string, unknown>[];
+    expect(types.map((t) => t.NSPrivacyCollectedDataType)).toEqual(['NSPrivacyCollectedDataTypeProductInteraction', 'NSPrivacyCollectedDataTypeCoarseLocation']);
+    for (const t of types) {
+      expect(t).toMatchObject({ NSPrivacyCollectedDataTypeLinked: false, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAnalytics'] });
+    }
   });
 });
