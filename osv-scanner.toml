@@ -5,3 +5,8 @@
 id = "GHSA-gcqx-w48m-w2h4"
 ignoreUntil = 2027-01-31T00:00:00Z
 reason = "deepmerge 4.3.1 inside @expo/config and jest-config (build/test tools that merge our own config files); never sees untrusted input and is not in the app bundle. No fixed version exists yet."
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-01-31T00:00:00Z
+reason = "glob 7.2.3 inside babel-jest's coverage tooling (babel-plugin-istanbul > test-exclude): it lists our own repo's files when Jest collects coverage, never a path from outside and never with braces, and is not in the app bundle. The only fix is glob 14.0.6, which test-exclude 6 can't use."

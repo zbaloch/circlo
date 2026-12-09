@@ -187,6 +187,16 @@ export type ShelfStateFilter = 'all' | ShelfState;
  * The second row of chips once a kind is picked (owner 2026-12-01): All, Want to read, Reading, Read, Dropped. None
  * for All, or for a kind with one state (songs). Pure.
  */
+/** How many entries a chip stands for (owner 2026-12-10): of a kind (or all), in a state (or all), with a tag (or any). Pure. */
+export function shelfCount(entries: ShelfEntry[], filter: ShelfFilter, state: ShelfStateFilter = 'all', tag: string | null = null): number {
+  return entries.filter((e) => inFilter(e.kind, filter) && (state === 'all' || e.state === state) && (!tag || hasTag(e, tag))).length;
+}
+
+/** A chip's label with its count: "Watchlist (10)". Pure. */
+export function withCount(label: string, n: number): string {
+  return `${label} (${n})`;
+}
+
 export function stateFilters(filter: ShelfFilter): { value: ShelfStateFilter; label: string }[] {
   if (filter === 'all') return [];
   const choices = stateChoices(filter);

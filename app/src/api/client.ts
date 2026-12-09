@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { Platform } from 'react-native';
 
+import { usage } from '@/lib/analytics';
 import { THINGS_ENABLED } from '@/lib/features';
 
 import type { paths } from './schema';
@@ -93,6 +94,8 @@ const features: Middleware = {
 };
 
 export const api = createClient<paths>({ baseUrl: API_URL });
+// First, so its onResponse runs last and counts only the final answer (lib/analytics).
+api.use(usage);
 api.use(features);
 api.use(auth);
 

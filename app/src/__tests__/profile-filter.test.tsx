@@ -106,15 +106,18 @@ describe('a profile’s Shelf tab', () => {
     await fireEvent.press(await screen.findByRole('tab', { name: 'Shelf' }));
     expect(await screen.findByText('Dune')).toBeTruthy();
     expect(mockShelf).toHaveBeenCalledWith(account, 'imran');
-    for (const chip of ['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs']) {
+    // Each chip says how many of theirs I can see (owner 2026-12-10).
+    for (const chip of ['All (3)', 'Books (1)', 'Films (0)', 'TV (0)', 'Games (1)', 'Albums (1)', 'Songs (0)']) {
       expect(screen.getByRole('button', { name: chip })).toBeTruthy();
     }
-    await fireEvent.press(screen.getByRole('button', { name: 'Games' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Games (1)' }));
+    expect(screen.getByRole('button', { name: 'Backlog (1)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Playing (0)' })).toBeTruthy();
     expect(screen.queryByText('Dune')).toBeNull();
     expect(screen.getByText('Elden Ring')).toBeTruthy();
 
     // A cover opens a sheet: their post, and adding it to my own Shelf.
-    await fireEvent.press(screen.getAllByRole('button', { name: 'All' })[0]);
+    await fireEvent.press(screen.getByRole('button', { name: 'All (3)' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Dune, Reading' }));
     await fireEvent.press(screen.getByRole('button', { name: 'See Imran’s post' }));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/post/p9');

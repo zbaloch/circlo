@@ -247,6 +247,7 @@ export default function ShelfScreen() {
             tags={shelfTags(entries)}
             tag={tag}
             onTagChange={setTag}
+            entries={entries}
           />
           <ShelfGrid
             entries={entries}

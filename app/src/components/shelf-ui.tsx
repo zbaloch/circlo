@@ -17,10 +17,12 @@ import {
   kindInfo,
   myCountry,
   SHELF_FILTERS,
+  shelfCount,
   shelfRows,
   shelfSections,
   stateChoices,
   stateFilters,
+  withCount,
   stateWords,
   type FactsFor,
   type ShelfAudience,
@@ -155,9 +157,10 @@ export function ShelfHeading({ title }: { title: string }) {
 
 /**
  * All, Books, Films, TV, Games, Albums, Songs: a row of chips that scrolls sideways when narrow. Once a kind is picked,
- * a second row picks its state (All, Want to read, Reading, Read, Dropped); picking another kind starts on All.
+ * a second row picks its state (All, Want to read, Reading, Read, Dropped); picking another kind starts on All. With
+ * `entries`, each chip says how many it shows (owner 2026-12-10: "Watchlist (10)").
  */
-export function ShelfFilterChips({ value, onChange, state, onStateChange, tags = [], tag = null, onTagChange }: {
+export function ShelfFilterChips({ value, onChange, state, onStateChange, tags = [], tag = null, onTagChange, entries }: {
   value: ShelfFilter;
   onChange: (f: ShelfFilter) => void;
   state: ShelfStateFilter;
@@ -166,15 +169,22 @@ export function ShelfFilterChips({ value, onChange, state, onStateChange, tags =
   tags?: string[];
   tag?: string | null;
   onTagChange?: (t: string | null) => void;
+  /** The Shelf's entries (what this viewer sees), for the counts. */
+  entries?: ShelfEntry[];
 }) {
-  const states = stateFilters(value);
-  const lists = value === 'bookmark' && tags.length && onTagChange ? [{ value: '', label: 'All' }, ...tags.map((t) => ({ value: t, label: t }))] : [];
+  const counted = (label: string, n: () => number) => (entries ? withCount(label, n()) : label);
+  const kinds = SHELF_FILTERS.map((o) => ({ ...o, label: counted(o.label, () => shelfCount(entries ?? [], o.value)) }));
+  const states = stateFilters(value).map((o) => ({ ...o, label: counted(o.label, () => shelfCount(entries ?? [], value, o.value)) }));
+  const lists =
+    value === 'bookmark' && tags.length && onTagChange
+      ? [{ value: '', label: counted('All', () => shelfCount(entries ?? [], value)) }, ...tags.map((t) => ({ value: t, label: counted(t, () => shelfCount(entries ?? [], value, 'all', t)) }))]
+      : [];
   return (
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-4 pt-3">
         <ChoiceChips
           label="Show"
-          options={SHELF_FILTERS}
+          options={kinds}
           selected={value}
           onSelect={(f) => {
             onChange(f);

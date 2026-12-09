@@ -16,6 +16,7 @@
     "build:web": "expo export --platform web"
   },
   "dependencies": {
+    "@aptabase/react-native": "^0.6.0",
     "@config-plugins/react-native-webrtc": "^15.0.2",
     "@expo-google-fonts/inter": "0.4.2",
     "@hugeicons/core-free-icons": "^4.4.0",
@@ -89,6 +90,7 @@
     "moduleNameMapper": {
       ".css$": "<rootDir>/jest.css-stub.js",
       "^expo-audio$": "<rootDir>/jest.expo-audio-stub.js",
+      "^@aptabase/react-native$": "<rootDir>/jest.aptabase-stub.js",
       "^react-native-webrtc$": "<rootDir>/jest.webrtc-stub.js",
       "^react-native-incall-manager$": "<rootDir>/jest.incall-manager-stub.js",
       "^phosphor-react-native/src/icons/(.*)$": "<rootDir>/node_modules/phosphor-react-native/lib/commonjs/icons/$1.js"
