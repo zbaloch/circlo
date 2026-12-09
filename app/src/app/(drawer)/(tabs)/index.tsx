@@ -131,6 +131,16 @@ export default function HomeScreen() {
   };
   const headerStyle = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
 
+  // A post I just sent: Home goes to the top, where its upload card is and then the post, instead of back to my
+  // place (owner 2026-12-09: it was added out of sight, so I couldn't tell it had been).
+  const sending = outbox[0]?.status === 'uploading' ? outbox[0].id : undefined;
+  useEffect(() => {
+    if (!sending) return;
+    savedY.current = 0;
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    offset.set(withTiming(0, { duration: 180 }));
+  }, [sending, offset]);
+
   // Tapping Home, like X (owner request 2026-11-15): from another tab it just switches here; on Home scrolled down it
   // goes back to the top; on Home already at the top it shows any new posts and refreshes.
   const navigation = useNavigation<BottomTabNavigationProp<Record<string, object | undefined>>>();

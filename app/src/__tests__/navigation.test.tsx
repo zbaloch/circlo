@@ -34,7 +34,8 @@ jest.mock('@/lib/circles', () => ({ resumePendingRotation: async () => false, la
 jest.mock('@/components/post-card', () => ({ PostCard: () => null, OutboxCard: () => null }));
 jest.mock('@/components/people-you-may-know', () => ({ PeopleYouMayKnow: () => null }));
 jest.mock('@/lib/posts', () => ({}));
-jest.mock('@/lib/outbox', () => ({ useOutbox: () => [] }));
+let mockOutbox: { id: string; status: string; progress: number; draft: object }[] = [];
+jest.mock('@/lib/outbox', () => ({ useOutbox: () => mockOutbox }));
 jest.mock('@/lib/background-check', () => ({ offerBackgroundChecksNow: async () => false, onNotificationOpened: () => () => {}, markActiveNow: async () => {} }));
 jest.mock('@/lib/activity', () => ({ refreshActivity: async () => {}, useActivity: () => ({ items: null, unseen: 0 }) }));
 jest.mock('@/lib/security-events', () => ({ newSignIns: async () => [] }));
@@ -42,7 +43,10 @@ jest.mock('@/lib/messaging', () => ({ useConversations: () => [], syncMessaging:
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   default: { View: jest.requireActual('react-native').View },
-  useSharedValue: (v: number) => ({ value: v }),
+  useSharedValue: (v: number) => {
+    const shared = { value: v, set: (n: number) => void (shared.value = n) };
+    return shared;
+  },
   useAnimatedStyle: () => ({}),
   withTiming: (v: number) => v,
 }));
@@ -141,6 +145,35 @@ describe('app shell', () => {
         expect(mockScrollTo).toHaveBeenCalledWith({ offset: 1200, animated: false });
         expect(mockRefresh).not.toHaveBeenCalled();
       } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    // Owner 2026-12-09: after posting, Home went back to my place and the new post was out of sight.
+    it('after I send a post, goes to the top, where it is, instead of back to my place', async () => {
+      jest.useFakeTimers();
+      try {
+        await render(<HomeScreen />);
+        await act(async () => undefined);
+        await fireEvent.scroll(screen.getByTestId('home-feed'), { nativeEvent: { contentOffset: { y: 1200 } } });
+        // Open the composer (Home loses focus) and send the post.
+        await act(async () => {
+          const leave = mockFocus.cb?.();
+          if (typeof leave === 'function') leave();
+        });
+        mockScrollTo.mockClear();
+        mockOutbox = [{ id: 'sent', status: 'uploading', progress: 0, draft: {} }];
+        await screen.rerender(<HomeScreen />);
+        expect(mockScrollTo).toHaveBeenCalledWith({ offset: 0, animated: false });
+        // Back on Home: it stays at the top.
+        mockScrollTo.mockClear();
+        await act(async () => {
+          mockFocus.cb?.();
+          jest.runOnlyPendingTimers();
+        });
+        expect(mockScrollTo).not.toHaveBeenCalledWith(expect.objectContaining({ offset: 1200 }));
+      } finally {
+        mockOutbox = [];
         jest.useRealTimers();
       }
     });

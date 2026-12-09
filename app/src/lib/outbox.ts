@@ -2,11 +2,13 @@
  * Posts being published in the background, shown as "uploading…" cards on Home (PLAN.md section 2A) so the composer
  * closes immediately. Memory only: drafts and their media never touch disk outside the app's private cache.
  */
+import { router } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 
 import type { StoredAccount } from './keystore';
 import { putPost } from './feed-store';
 import { publishPost, type Draft } from './posts';
+import { showToast } from './toast';
 
 export type OutboxItem = {
   id: string;
@@ -36,6 +38,8 @@ function run(account: StoredAccount, id: string, onDone?: () => void) {
     (post) => {
       putPost(post);
       patch(id, { status: 'done', progress: 1, postId: post.postId });
+      // A small confirmation once it's really up (owner 2026-12-09: I couldn't tell my post had been added).
+      showToast('Posted', { text: 'View', onPress: () => router.push(`/post/${post.postId}`) });
       onDone?.();
     },
     (e: unknown) => patch(id, { status: 'failed', error: e instanceof Error ? e.message : 'Upload failed' }),
