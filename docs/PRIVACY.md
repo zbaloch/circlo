@@ -16,7 +16,7 @@ lose) and makes the web app possible.
 | Phone numbers, contacts, address book uploads | There are no such fields, and the app never asks for contacts. |
 | IP addresses | Not stored or logged anywhere. Tomcat's access log is off. The login rate limiter keeps a salted hash (random salt per server start) in memory for one minute, then forgets it. |
 | Location, device model, OS, language, time zone | The app doesn't ask for them, except the time zone's offset from UTC that a profile's year list is counted in (`GET /v1/users/{id}/posts/years?offset=`, owner 2026-12-08): used for that answer, never kept. Photo/video metadata (GPS, camera) is removed on the device before upload; animated GIFs keep their frames and lose their comments and embedded data (XMP, ICC). |
-| Crash reports, ads, install attribution, tracking | No crash-reporting or ad SDKs, no advertising ids. Android: install-referrer and advertising-ID permissions are stripped from the build. iOS: the privacy manifest declares no tracking (and only the usage counts below, not linked to anyone). The apps and the web app count a short list of actions in Aptabase (see below); the server sends no counts. |
+| Analytics, crash reports, ads, install attribution | No analytics, crash-reporting or ad SDKs. Android: install-referrer and advertising-ID permissions are stripped from the build. iOS: the privacy manifest declares no tracking. The server counts a short list of actions anonymously (see NeatStats below). |
 | "Last seen", online status | Nothing records when someone was last active. Read state in chats is a message number, not a time. |
 | Anything from the microphone except a voice message you send | The microphone is used only while you record a voice message (from tapping it until you send or bin it) or are on a call. Circlo explains this on its own page before the phone asks for permission. A binned recording is deleted on the device; nothing is transcribed. |
 | What's said or shown on a call | Calls go straight between the two phones (peer-to-peer WebRTC, encrypted in transit) or, when the networks can't reach each other, through Circlo's own relay (coturn), which passes the encrypted packets on and can't read them. Nothing is recorded. The camera is used only on a video call while it's switched on, and Circlo asks on its own page first. |
@@ -76,22 +76,16 @@ The person's download from Instagram, Facebook or Snapchat is read in the browse
   for albums and songs, IGDB for games, Wikidata and Wikimedia Commons for things) see one Circlo server searching them and fetching covers: the words searched, never who
   searched, added or looked. Searches are kept a day and shared by everyone; covers are fetched by Circlo when shown
   and kept in memory for an hour, never stored. Nothing searched is logged.
-- **Aptabase** (Technov Solutions SRL, Romania; EU region, data kept in the EU) gets usage counts from the iPhone and
-  Android apps and the web app (`app/src/lib/analytics.ts`, owner 2026-12-10; the server's NeatStats counts were
-  removed). For each successful action in `USAGE_EVENTS` (account created, signed in or deleted, app opened, post,
-  Shelf item, reply, like, chat or message, call started or answered, invite used, friend request and connection,
-  circle, profile edit or photo, Rolodex entry or note, to-do or list, feed followed, imported or article read,
-  report, block): the event's name and the platform (`ios`, `android` or `web`). The SDK adds a timestamp, a random
-  session id kept in memory (a new one after an hour without events or on each launch), the app version and build,
-  the OS and its version (not on the web), the SDK version, whether it's a debug build, and a fixed locale ("en-US",
-  not the person's). Nothing is stored on the device, no cookies, no device, advertising, account or post ids, no
-  crash reports. Aptabase's server sees the IP address and user agent: it works out the country and region from the
-  IP, and makes a daily pseudonymous visitor id from a keyed hash of IP and user agent (key rotated every 24 hours,
-  deleted within 48), and stores neither the IP nor the user agent. Events are kept up to five years and can't be
-  deleted on request (they can't be tied to an account). Sub-processors: Tinybird (Spain) and AWS EMEA, in the EU.
-- **NeatStats** (Neatnik LLC, Finland) counts page views on the website (www.hellocirclo.com, not the web app) with
-  its script: page path and referrer, user agent and a city; it uses the visitor's IP only for the city and doesn't
-  store it. Nothing from the apps or the server goes to NeatStats.
+- **NeatStats** (Neatnik LLC, Finland) gets anonymous usage counts from the server (`usage.UsageCounter`, owner
+  request 2026-11-29): for each successful action in `usage.UsageActions` (account created, signed in or deleted, app
+  opened, post, reply, like, message, invite used, friend request and connection, circle, profile edit, Rolodex
+  entry or note, to-do or list, feed followed or article read, report, block), a path like `/ios/posts/created`, the
+  time, and for signed-in actions a fixed user agent naming only the platform (iOS app, Android app or web app; the
+  same for everyone, no versions or real browser details). Nothing else: no account, device or post ids, no IP, real user agent or content, so NeatStats can't tell
+  people apart or link two counts. Counts wait in memory up to a minute and are dropped if NeatStats is down. Off
+  unless `CIRCLO_NEATSTATS_KEY` and `CIRCLO_NEATSTATS_SITE` are set. The website (www.hellocirclo.com, not the
+  web app) also counts page views with NeatStats' script: page path and referrer; NeatStats uses the visitor's IP
+  only for a city and doesn't store it.
 - **The hosting provider and the storage (S3) provider** see IP addresses of connections at the network level, and
   hold the stored data. Our code doesn't record IPs, but their logs might (see the deployment rules below).
 
@@ -103,8 +97,8 @@ These keep the rules true outside our code:
    or CDN, or at least drop the client IP and request line (e.g. nginx `access_log off;`).
 2. **No storage access logs**: don't enable S3 server-access logging, CloudTrail data events or MinIO audit logs on
    the media bucket.
-3. **No APM or analytics agents** on the server (they capture IPs and request data by default). The only analytics
-   in the apps and the web app are the Aptabase usage counts above: event names and the platform, nothing else.
+3. **No APM or analytics agents** on the server or the web app (they capture IPs and request data by default). The
+   NeatStats usage counts are sent by our own code with only a path and a time.
 4. **Encryption at rest for the database, its backups and the bucket** (the provider's disk/volume encryption and
    S3 server-side encryption), and restricted access to all three: they now hold content as written.
 5. Keep the server's secrets (JWT key, SMTP credentials, bucket keys) in a secret store, separate from backups.
