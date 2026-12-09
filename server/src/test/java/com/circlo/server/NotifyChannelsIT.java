@@ -18,9 +18,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Replies, messages, requests and new friends are told once a day, calmly, and only on days something happened
- * (owner decision 2026-11-01), on two channels that don't replace each other (owner decision 2026-11-07): a push to
- * phones with notifications on, and an email unless daily emails are off. Neither says who, what or how many.
+ * Replies, messages, requests and new friends are told once a week, calmly, on Sunday around 6pm and only in weeks
+ * something happened (owner decisions 2026-11-01 and 2026-12-09), on two channels that don't replace each other (owner
+ * decision 2026-11-07): a push to phones with notifications on, and an email unless those emails are off. Neither says
+ * who, what or how many.
  */
 class NotifyChannelsIT extends IntegrationTest {
 
@@ -32,14 +33,14 @@ class NotifyChannelsIT extends IntegrationTest {
     @Autowired
     private TokenService tokens;
 
-    /** Runs the next day's notifications; returns the daily emails this person has had so far. */
+    /** Runs the next week's notifications; returns the weekly emails this person has had so far. */
     private List<TestMail.Sent> emailsTo(TestUser u) {
-        sendDaily();
+        sendWeekly();
         return daily(u);
     }
 
     private List<TestMail.Sent> daily(TestUser u) {
-        return mail.to(u.email).stream().filter(s -> s.subject().equals("Your day on Circlo")).toList();
+        return mail.to(u.email).stream().filter(s -> s.subject().equals("Your week on Circlo")).toList();
     }
 
     private String phone(TestUser u, String kind, String pushToken, String service) {
@@ -105,10 +106,24 @@ class NotifyChannelsIT extends IntegrationTest {
         String post = a.post("morning", "everyone", List.of());
         reply(b, post, "hi");
         int before = daily(a).size();
-        sendDaily(18);
+        sendWeekly(18);
         assertThat(daily(a)).hasSize(before);
-        sendDaily(7);
+        sendWeekly(7);
         assertThat(daily(a)).hasSize(before + 1);
+    }
+
+    @Test
+    void itComesOnlyOnSundays() {
+        TestUser a = user("ch_sunday");
+        TestUser b = user("ch_sunday_friend");
+        a.befriend(b);
+        emailsTo(a);
+        String post = a.post("weekend", "everyone", List.of());
+        reply(b, post, "hi");
+        int before = daily(a).size();
+        sendOnSaturday();
+        assertThat(daily(a)).hasSize(before);
+        assertThat(emailsTo(a)).hasSize(before + 1);
     }
 
     @Test
@@ -118,14 +133,14 @@ class NotifyChannelsIT extends IntegrationTest {
         a.befriend(b);
         String phone = phone(a, "ios", "ch-tok", "apns");
         String post = a.post("hello", "everyone", List.of());
-        sendDaily();
+        sendWeekly();
         int emails = daily(a).size();
         int pushes = push.to("ch-tok", "digest").size();
 
         reply(b, post, "one");
         reply(b, post, "two");
         assertThat(push.to("ch-tok", "digest")).hasSize(pushes); // the day's note waits for the evening (the replies themselves push at once, PushIT)
-        sendDaily();
+        sendWeekly();
         List<TestPush.Sent> sent = push.to("ch-tok", "digest");
         assertThat(sent).hasSize(pushes + 1);
         assertThat(sent.get(sent.size() - 1).alert()).isEqualTo(CALM_PUSH);
@@ -160,7 +175,7 @@ class NotifyChannelsIT extends IntegrationTest {
         TestUser a = user("ch_gone");
         TestUser b = user("ch_gone_friend");
         a.befriend(b);
-        sendDaily();
+        sendWeekly();
         String phone = phone(a, "android", "bad-gone", "fcm");
         String post = a.post("hello", "everyone", List.of());
         int emails = daily(a).size();

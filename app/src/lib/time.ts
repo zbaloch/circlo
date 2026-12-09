@@ -19,7 +19,7 @@ export function fullTime(ms: number): string {
 }
 
 /**
- * Pure: the hour (UTC, 0-23) for the daily notification so it comes at `localHour` on this phone's clock.
+ * Pure: the hour (UTC, 0-23) for the weekly notification so it comes at `localHour` on this phone's clock.
  * `offsetMinutes` is Date.getTimezoneOffset() (minutes from local time to UTC); half-hour zones round to the nearer hour.
  */
 export function digestHourUtc(offsetMinutes: number, localHour = 18): number {

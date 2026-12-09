@@ -15,7 +15,8 @@ type Kind = keyof Omit<NotificationSettings, 'email'>;
 
 /**
  * Notifications, X-style (owner decision 2026-11-18): this phone's push on or off, then each kind as it happens
- * (messages, replies, friend requests and new friends), the 6pm reminder, the daily email, and the security alerts
+ * (messages, replies, friend requests and new friends), the Sunday 6pm reminder (weekly since 1.4.1, owner
+ * 2026-12-09), the weekly email, and the security alerts
  * that always go out. The kinds are account settings, so they apply to all my phones; the Rolodex's birthdays and
  * catch-ups are one of them since the server pushes them (owner 2026-12-03).
  */
@@ -86,7 +87,7 @@ export default function NotificationSettingsScreen() {
             {kindRow('pushReplies', 'Replies', 'Replies to your posts and to your replies.')}
             {kindRow('pushFriends', 'Friend requests and new friends', 'Someone asks to connect, accepts your request or joins with your link.')}
           </Section>
-          <Section title="Once a day">{kindRow('pushDaily', 'Daily reminder', DAILY_NOTE)}</Section>
+          <Section title="Once a week">{kindRow('pushDaily', 'Weekly reminder', WEEKLY_NOTE)}</Section>
           <Section title={ROLODEX}>{kindRow('pushPeople', 'Birthdays and catch-ups', PEOPLE_NOTE)}</Section>
         </>
       ) : null}
@@ -108,13 +109,13 @@ export default function NotificationSettingsScreen() {
 const PHONE_TITLE = usesPush ? 'Push notifications' : 'A daily notification';
 const PHONE_NOTE = usesPush
   ? 'Lets Circlo notify this phone. Notifications say who and what kind of thing, never what anyone wrote. Turn it off and this phone isn’t told anything; the email below is separate.'
-  : 'Your phone asks Circlo now and then, and at most once a day says there are new things waiting. Nothing goes through Apple or Google. Turn it off and your phone isn’t told; the daily email below is separate.';
+  : 'Your phone asks Circlo now and then, and at most once a day says there are new things waiting. Nothing goes through Apple or Google. Turn it off and your phone isn’t told; the weekly email below is separate.';
 const PEOPLE_NOTE = 'At 9 in the morning on someone’s birthday or other date, and when it’s time to catch up with someone.';
-const DAILY_NOTE = 'Around 6pm, on days your circles shared something or anything else is new: a calm note to come and catch up.';
+const WEEKLY_NOTE = 'Sundays around 6pm, in weeks your circles shared something or anything else is new: a calm note to come and catch up.';
 
-const EMAIL_TITLE = 'Daily email';
+const EMAIL_TITLE = 'Weekly email';
 const EMAIL_WHAT = CHAT_ENABLED ? 'new posts from your circles, replies, messages, friends or requests' : 'new posts from your circles, replies, friends or requests';
-const EMAIL_NOTE = `Around 6pm, on days with ${EMAIL_WHAT}: what kind of things are waiting, never who or what. It’s separate from notifications on your phone.`;
+const EMAIL_NOTE = `Sundays around 6pm, in weeks with ${EMAIL_WHAT}: what kind of things are waiting, never who or what. It’s separate from notifications on your phone.`;
 const SECURITY_NOTE = usesPush
   ? 'A new sign-in, a password change, or another device signed out from Devices is always emailed straight away, and your phones with notifications on are told too, whatever you choose here.'
   : 'A new sign-in, a password change, or another device signed out from Devices is always emailed straight away, whatever you choose here.';

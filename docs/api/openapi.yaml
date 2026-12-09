@@ -212,7 +212,7 @@ paths:
   /v1/me/notifications:
     put:
       summary: >-
-        The daily email on or off, the hour (UTC) the daily note comes at, and which pushes my phones get (account
+        The weekly email on or off, the hour (UTC) the Sunday note comes at, and which pushes my phones get (account
         settings, for all my phones; security alerts ignore them). Any may be left out
       requestBody:
         required: true
@@ -2606,11 +2606,11 @@ components:
         bio: { type: string }
         avatarUrl: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
-        emailNotifications: { type: boolean, description: "The daily email, around 6pm on days with something new" }
+        emailNotifications: { type: boolean, description: "The weekly email, Sundays around 6pm in weeks with something new" }
         pushMessages: { type: boolean, description: "Messages pushed to my phones as they come" }
         pushReplies: { type: boolean, description: "Replies pushed to my phones as they come" }
         pushFriends: { type: boolean, description: "Friend requests and new friends pushed to my phones as they come" }
-        pushDaily: { type: boolean, description: "The 6pm reminder pushed to my phones (new posts from my circles and anything else new)" }
+        pushDaily: { type: boolean, description: "The weekly reminder pushed to my phones, Sundays around 6pm (new posts from my circles and anything else new; named pushDaily from when it was daily)" }
         showInCircles: { type: boolean, description: "People in the same circles as me see me on that friend's profile" }
         admin: { type: boolean, description: "I can see the growth totals (my email is in CIRCLO_ADMIN_EMAILS)" }
         pushPeople: { type: boolean, description: "The Rolodex's birthdays, other dates and catch-ups pushed to my phones at 9am my time" }

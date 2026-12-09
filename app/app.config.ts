@@ -26,7 +26,7 @@ const config: ExpoConfig = {
   name: 'Circlo',
   slug: 'circlo',
   scheme: 'circlo',
-  version: '1.4.0',
+  version: '1.4.1',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   userInterfaceStyle: 'automatic',

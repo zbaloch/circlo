@@ -94,7 +94,7 @@ class InviteLinkIT extends IntegrationTest {
         assertThat(activity(b)).isEmpty(); // the joiner knows already
 
         // No app on a phone: that day's email, saying nothing about who.
-        sendDaily();
+        sendWeekly();
         List<TestMail.Sent> emails = mail.to(a.email);
         assertThat(emails).hasSize(before + 1);
         assertThat(emails.get(emails.size() - 1).body()).contains("You have a new friend waiting on Circlo.");

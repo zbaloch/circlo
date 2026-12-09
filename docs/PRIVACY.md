@@ -31,7 +31,7 @@ lose) and makes the web app possible.
 | Email codes | A hash of the latest 6-digit code, its purpose and expiry (15 minutes) | Confirm your email, reset your password |
 | Unfinished signups | As above, deleted after a day if the email is never confirmed | Finish signing up |
 | Devices | Random id, signed-in and signed-out times, which kind of app it is (iPhone app, Android app or web browser: no model, OS version or browser name); if notifications are on, the push token sealed with a server key, or a hash of the background-check token | List and sign out your devices; push messages, replies, friend requests and new friends to your phone as they happen |
-| Notifications | Your choices: the daily email, and which pushes your phones get (messages, replies, friend requests and new friends, the daily reminder); the hour (UTC) your app chose for "around 6pm" (a setting: no time zone or location), when the last reminder went out, and until the next one how many new posts from your circles, replies, messages, requests and friends are waiting (counts only, never sent) | One calm reminder a day, only on days something happened, by push and by email as you chose |
+| Notifications | Your choices: the weekly email, and which pushes your phones get (messages, replies, friend requests and new friends, the weekly reminder); the hour (UTC) your app chose for "around 6pm" on Sundays (a setting: no time zone or location), when the last reminder went out, and until the next one how many new posts from your circles, replies, messages, requests and friends are waiting (counts only, never sent) | One calm reminder a week, on Sunday evening and only in weeks something happened, by push and by email as you chose |
 | Sessions | Hashes of refresh tokens, per device, until they expire (30 days) | Stay signed in |
 | Sign-ins | The time of each login (no device, place or address), kept 30 days | Warn your other devices: "New sign-in to your account" |
 | Login lock | Per account (or per typed name, if no account matches): failed-attempt count and lock time, deleted a week after the last failure | Lock login after 3 wrong passwords (15 min, 1 h, then 24 h) |
@@ -59,14 +59,14 @@ The person's download from Instagram, Facebook or Snapchat is read in the browse
 - **Apple / Google** deliver pushes to a phone that turned notifications on, so they learn when something happened for
   you. Each push is a fixed text: "New message", "New reply", "New friend request", "Your friend request was
   accepted", "Someone joined with your invite link", a security alert ("New sign-in to your account" and the like), or
-  the daily note "You have a few new things waiting. Catch up when you're ready.". Messages and replies also carry the
+  the weekly note "You have a few new things waiting. Catch up when you're ready.". Messages and replies also carry the
   chat's, post's or reply's random id so a tap opens it. Never names, words or counts (owner decision 2026-11-18).
 - **Anyone you send your invite link to**, and the chat app that draws the link's preview (WhatsApp, iMessage and the
   like), sees your name and profile photo, nothing else (owner request 2026-11-20). The website (Vercel) builds that
   preview from `GET /v1/invites/<token>/card` and keeps nothing; resetting your link stops it within 5 minutes.
 - **Circlo's admins** (accounts listed in `CIRCLO_ADMIN_EMAILS`) see daily totals: sign-ups, invite joins,
   connections, posts and replies. Counts only, computed from what's stored anyway; never who.
-- **The email provider** sees your email address and what Circlo emails you: codes, the daily note if you don't have
+- **The email provider** sees your email address and what Circlo emails you: codes, the weekly note if you don't have
   the app (the kinds of things waiting, never who, what or how many), and security emails straight away (a new
   sign-in, a password change, another device signed out from your Devices list, naming only the kind of device: never where from).
 - **The sites you follow in Feeds** (YouTube included) see one Circlo server fetching their feed, their logo and the pictures in

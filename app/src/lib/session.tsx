@@ -142,7 +142,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // app, and by email while I only use the web. Sent on every launch, so sign-ins from before this was asked catch up.
     // It also says this app leaves the Rolodex's reminders to the server (owner 2026-12-03; older apps set their own).
     api.PUT('/v1/devices/current', { body: { kind: deviceKind(Platform.OS), peoplePush: true } }).catch(() => undefined);
-    // The daily notification comes around 6pm here and the Rolodex's reminders at 9am; sent on every launch so travel
+    // The weekly notification comes around 6pm here on Sundays and the Rolodex's reminders at 9am; sent on every launch so travel
     // and clock changes catch up.
     const offset = new Date().getTimezoneOffset();
     api

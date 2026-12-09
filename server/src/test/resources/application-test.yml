@@ -25,7 +25,7 @@ circlo:
   cors:
     origins: https://app.example.test
   notify:
-    # Tests send the daily notifications themselves (IntegrationTest.sendDaily).
+    # Tests send the weekly notifications themselves (IntegrationTest.sendWeekly).
     daily-scheduled: false
   usage:
     # Never send counts to the real NeatStats from tests, even if server/.env has a key (UsageCountsIT uses a fake one).

@@ -99,7 +99,7 @@ class EngagementFlowIT extends IntegrationTest {
                 .isEmpty() && System.currentTimeMillis() < until) {
             Thread.sleep(20);
         }
-        sendDaily(); // the friend request's day
+        sendWeekly(); // the friend request's day
         assertThat(a.status("PUT", "/v1/devices/current/push-token", Map.of("token", "tok-a", "service", "apns"))).isEqualTo(200);
         assertThat(b.status("PUT", "/v1/devices/current/push-token", Map.of("token", "tok-b", "service", "apns_sandbox"))).isEqualTo(200);
         assertThat(a.status("PUT", "/v1/devices/current/push-token", Map.of("token", "x", "service", "carrier-pigeon"))).isEqualTo(400);
@@ -112,7 +112,7 @@ class EngagementFlowIT extends IntegrationTest {
         b.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "secret words"));
         // Likes update the app live but are never told.
         b.call("PUT", "/v1/posts/" + post + "/like", null);
-        sendDaily();
+        sendWeekly();
         // tok-a also heard about the Android phone's sign-in straight away (SecurityAlertsIT); here only the day counts.
         List<TestPush.Sent> toA = push.to("tok-a").stream().filter(s -> "digest".equals(s.data().get("type"))).toList();
         assertThat(toA).hasSize(1);
@@ -131,7 +131,7 @@ class EngagementFlowIT extends IntegrationTest {
         a.call("POST", "/v1/chats/" + chat + "/messages", Map.of("text", "meet at 7"));
         // The message is pushed at once (PushIT), and counts towards B's day.
         assertThat(push.await("tok-b", "message", 1)).hasSize(1);
-        sendDaily();
+        sendWeekly();
         List<TestPush.Sent> toB = push.to("tok-b").stream().filter(s -> "digest".equals(s.data().get("type"))).toList();
         assertThat(toB).hasSize(bBefore + 1);
         toB = toB.subList(bBefore, toB.size());
@@ -147,7 +147,7 @@ class EngagementFlowIT extends IntegrationTest {
         // Someone I blocked can't make my phone buzz; signing out forgets the device's token.
         b.call("POST", "/v1/blocks/" + a.userId, null);
         a.call("POST", "/v1/chats/" + chat + "/messages", Map.of("text", "hello?"));
-        sendDaily();
+        sendWeekly();
         assertThat(push.to("tok-b")).hasSize(bBefore + 2); // the message and the day, nothing new
         assertThat(a.status("POST", "/v1/auth/logout", null)).isEqualTo(200);
         // Only the device that signed out; A's Android phone is still signed in and keeps its token.
@@ -169,12 +169,12 @@ class EngagementFlowIT extends IntegrationTest {
         List<TestPush.Sent> sent = push.await("bad-token", 1);
         assertThat(sent).hasSize(1);
         assertThat(sent.get(0).data()).isEqualTo(Map.of("type", "request"));
-        sendDaily();
+        sendWeekly();
 
         // Apple said the token is gone: it isn't used again.
         b.call("DELETE", "/v1/friends/" + a.userId, null);
         b.call("POST", "/v1/friends/requests", Map.of("toUserId", a.userId.toString(), "circles", List.of()));
-        sendDaily();
+        sendWeekly();
         assertThat(push.to("bad-token")).hasSize(1);
     }
 

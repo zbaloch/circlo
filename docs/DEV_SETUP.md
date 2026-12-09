@@ -183,7 +183,7 @@ Both platforms get the same pushes and taps open the same screens.
 ### Testing push (locally and in production)
 
 What pushes: a chat message at once ("Sara sent you a message", at most one per chat a minute; a tap opens the chat), security
-alerts at once, and the calm daily note at about 6pm. Replies and requests are only in the daily note.
+alerts at once, and the calm weekly note on Sundays at about 6pm. Replies and requests are only in the weekly note.
 
 1. **Is push on?** The server logs at startup `Push: iPhone (APNs) on|OFF, Android (FCM) on|OFF`.
 2. **Locally:** put the Firebase service account in `server/.env` (git-ignored) as `CIRCLO_FCM_SERVICE_ACCOUNT=...`

@@ -503,7 +503,7 @@ picks the file(s) in Circlo; that is all Circlo touches.
    as Compose: Only me, Everyone, or one or more circles), shown preselected as Only me. Then I can change it for a
    year, a kind (posts, stories, reels, albums) or a single post, and untick anything to leave it out. Afterwards
    each imported post is an ordinary post: its audience can be changed like any other.
-5. **No noise for friends.** Imported posts never notify anyone, never count as new in the daily email or badges,
+5. **No noise for friends.** Imported posts never notify anyone, never count as new in the weekly email or badges,
    and (rule 3) never land at the top of a timeline, whatever audience I chose.
 6. **Friends don't come across.** Exports hold names and handles, never emails, and Circlo has no search. Instagram's
    Close Friends (and Facebook's friends) are shown **on the device only** as a list to invite: "Copy my invite link"

@@ -22,9 +22,9 @@ describe('Notifications settings', () => {
     jest.mocked(setNotificationSettings).mockClear();
   });
 
-  it('treats the phone notification and the daily email as two separate channels', async () => {
+  it('treats the phone notification and the weekly email as two separate channels', async () => {
     await render(<NotificationSettings />);
-    expect(screen.getByText('Daily email')).toBeTruthy();
+    expect(screen.getByText('Weekly email')).toBeTruthy();
     expect(screen.getByText(/separate from notifications on your phone/)).toBeTruthy();
     // Nothing says one replaces the other any more.
     expect(screen.queryByText(/instead/)).toBeNull();
@@ -37,12 +37,13 @@ describe('Notifications settings', () => {
     expect(screen.getByLabelText('Messages').props.accessibilityState).toMatchObject({ checked: true });
     expect(screen.getByLabelText('Replies').props.accessibilityState).toMatchObject({ checked: false });
     expect(screen.getByText('Friend requests and new friends')).toBeTruthy();
-    expect(screen.getByText('Daily reminder')).toBeTruthy();
+    expect(screen.getByText('Weekly reminder')).toBeTruthy();
+    expect(screen.getByText(/^Sundays around 6pm, in weeks your circles shared something/)).toBeTruthy();
     expect(screen.getByText('Security alerts')).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText('Replies'));
     expect(setNotificationSettings).toHaveBeenCalledWith({ pushReplies: true });
-    await fireEvent.press(screen.getByLabelText('Daily reminder'));
+    await fireEvent.press(screen.getByLabelText('Weekly reminder'));
     expect(setNotificationSettings).toHaveBeenCalledWith({ pushDaily: false });
   });
 
@@ -65,8 +66,8 @@ describe('Notifications settings', () => {
     await render(<NotificationSettings />);
     expect(await screen.findByText('Push notifications')).toBeTruthy();
     expect(screen.queryByText('As it happens')).toBeNull();
-    expect(screen.queryByText('Daily reminder')).toBeNull();
+    expect(screen.queryByText('Weekly reminder')).toBeNull();
     expect(screen.queryByText('Birthdays and catch-ups')).toBeNull();
-    expect(screen.getByText('Daily email')).toBeTruthy();
+    expect(screen.getByText('Weekly email')).toBeTruthy();
   });
 });

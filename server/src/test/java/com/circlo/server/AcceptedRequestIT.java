@@ -21,7 +21,7 @@ class AcceptedRequestIT extends IntegrationTest {
         assertThat(ben.status("POST", "/v1/invites/redeem", Map.of("token", token))).isEqualTo(200);
         assertThat(ben.status("POST", "/v1/friends/requests", Map.of("toUserId", ana.userId.toString(), "circles", List.of(1)))).isEqualTo(201);
         assertThat(ben.status("PUT", "/v1/devices/current/push-token", Map.of("token", "acc-tok-ben", "service", "apns"))).isEqualTo(200);
-        sendDaily(); // the request's day, for Ana
+        sendWeekly(); // the request's day, for Ana
         assertThat(push.to("acc-tok-ben")).isEmpty();
 
         assertThat(ana.status("POST", "/v1/friends/" + ben.userId + "/accept", Map.of("circles", List.of(2)))).isEqualTo(200);
@@ -39,7 +39,7 @@ class AcceptedRequestIT extends IntegrationTest {
         assertThat(anas).noneSatisfy(i -> assertThat(i).containsEntry("kind", "accepted"));
 
         // Ben's daily note comes that evening.
-        sendDaily();
+        sendWeekly();
         assertThat(push.to("acc-tok-ben", "digest")).hasSize(1);
     }
 }

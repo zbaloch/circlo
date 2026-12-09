@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -26,33 +27,38 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Activity is told once a day, calmly (owner decision 2026-11-01). Replies, messages, requests and new friends are
- * counted per person and, at the hour their app chose (default 18:00 UTC), they're told only on days something
- * happened, on two channels that don't replace each other (owner decision 2026-11-07); each is off only when they
- * turned it off:
+ * Activity is told once a week, calmly: on Sunday around 6pm their time (owner decision 2026-12-09, for 1.4.1; it was
+ * every evening from 2026-11-01, hence the names `daily_digests`, `push_daily` and `pushDaily`, which stay). Replies,
+ * messages, requests and new friends are counted per person and, at the hour their app chose (6pm on the phone's clock,
+ * default 18:00 UTC), on a Sunday where they are, they're told only if something happened that week, on two channels
+ * that don't replace each other (owner decision 2026-11-07); each is off only when they turned it off:
  * <ul>
  *   <li>a push, "You have a few new things waiting", to each of their phones with notifications on (signed in, and
  *       Apple or Google haven't said its token is dead);</li>
  *   <li>an email naming the kinds of things waiting, with a link to the web app and a one-click unsubscribe link
- *       (signed, so it needs no stored token), unless they turned daily emails off.</li>
+ *       (signed, so it needs no stored token), unless they turned these emails off.</li>
  * </ul>
- * Neither says who, what or how many. New posts I can see count too (owner decision 2026-11-18): the evening note is
- * the once-a-day reminder to come back and see what my circles shared, while messages, replies, requests and new
- * friends are also pushed as they happen (Notifier). The push half follows my "daily reminder" setting.
+ * Neither says who, what or how many. New posts I can see count too (owner decision 2026-11-18): the Sunday note is
+ * the once-a-week reminder to come back and see what my circles shared, while messages, replies, requests and new
+ * friends are also pushed as they happen (Notifier). The push half follows my "weekly reminder" setting (`push_daily`).
+ * No time zone is kept: their day is worked out from `digest_hour`, as PeopleReminders does from `people_hour`.
  */
 @Component
 public class DailyDigests {
 
     static final String PUSH = "You have a few new things waiting. Catch up when you’re ready.";
-    /** The reminder on a day with only new posts. */
-    static final String POSTS_PUSH = "Your circles shared something today. Catch up when you’re ready.";
-    static final String SUBJECT = "Your day on Circlo";
+    /** The reminder in a week with only new posts. */
+    static final String POSTS_PUSH = "Your circles shared something this week. Catch up when you’re ready.";
+    static final String SUBJECT = "Your week on Circlo";
+    /** The local hour and day it comes at. */
+    static final int HOUR = 18;
+    static final DayOfWeek DAY = DayOfWeek.SUNDAY;
 
     private static final Logger log = LoggerFactory.getLogger(DailyDigests.class);
     private static final Map<String, String> COLUMNS = Map.of("reply", "replies", "message", "messages", "request", "requests", "joined", "friends",
             "post", "posts");
-    /** At most one a day, even if someone moves their hour later. */
-    private static final Duration MIN_GAP = Duration.ofHours(20);
+    /** At most one a week, even if someone moves their hour or crosses the date line. */
+    private static final Duration MIN_GAP = Duration.ofDays(6);
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -79,7 +85,7 @@ public class DailyDigests {
         }
     }
 
-    /** Counts one thing (reply, message, request, joined or post) towards this person's next daily note. */
+    /** Counts one thing (reply, message, request, joined or post) towards this person's next weekly note. */
     public void add(byte[] user, String type) {
         String column = COLUMNS.get(type);
         if (column == null) {
@@ -97,8 +103,24 @@ public class DailyDigests {
         }
     }
 
-    /** Tells everyone whose hour it is at `now` (UTC) and who has something waiting; returns how many were told. */
+    /**
+     * Whether it's Sunday where it is 6pm at `now`, for the people whose `digest_hour` is now's UTC hour. Offsets are
+     * taken as UTC-10 to UTC+13, as in PeopleReminders.localDay. Pure.
+     */
+    static boolean sundayEvening(Instant now) {
+        int hour = now.atZone(ZoneOffset.UTC).getHour();
+        int offset = Math.floorMod(HOUR - hour + 10, 24) - 10;
+        return now.plus(Duration.ofHours(offset)).atZone(ZoneOffset.UTC).getDayOfWeek() == DAY;
+    }
+
+    /**
+     * Tells everyone whose hour it is at `now` (UTC), if that's Sunday evening for them, and who has something waiting;
+     * returns how many were told.
+     */
     public int sendDue(Instant now) {
+        if (!sundayEvening(now)) {
+            return 0;
+        }
         List<byte[]> due = jdbc.query("""
                 SELECT d.user_id FROM daily_digests d JOIN users u ON u.id = d.user_id
                 WHERE d.first_at IS NOT NULL AND u.status = 'active' AND u.digest_hour = ? AND (d.sent_at IS NULL OR d.sent_at < ?)""",
@@ -111,7 +133,7 @@ public class DailyDigests {
                 }
             } catch (RuntimeException e) {
                 // No details: they could include tokens or the address.
-                log.warn("daily notification failed ({})", e.getClass().getSimpleName());
+                log.warn("weekly notification failed ({})", e.getClass().getSimpleName());
             }
         }
         return told;
@@ -120,7 +142,7 @@ public class DailyDigests {
     private record Digest(int posts, int replies, int messages, int requests, int friends, String email, boolean emailOn, boolean pushOn) {}
 
     private boolean sendOne(byte[] user, Instant now) {
-        // Taken and cleared together, so what arrives meanwhile waits for the next day instead of being lost.
+        // Taken and cleared together, so what arrives meanwhile waits for the next week instead of being lost.
         Digest d = tx.execute(s -> {
             List<Digest> r = jdbc.query("""
                     SELECT d.posts, d.replies, d.messages, d.requests, d.friends, u.email, u.email_notifications, u.push_daily
@@ -151,7 +173,7 @@ public class DailyDigests {
 
                 Catch up whenever you like: %s/notifications
 
-                This note comes at most once a day, and only on days something happens. Notifications on your phone \
+                This note comes on Sunday evenings, and only in weeks something happens. Notifications on your phone \
                 are separate: turn them on or off in the app, under Settings and privacy, Notifications.
 
                 Turn these emails off: %s
@@ -161,7 +183,7 @@ public class DailyDigests {
     }
 
     /**
-     * Pushes the day's note to my phones that have notifications on. True if at least one was sent; a phone Apple or
+     * Pushes the week's note to my phones that have notifications on. True if at least one was sent; a phone Apple or
      * Google say is gone stops getting them until the app registers again.
      */
     private boolean pushToPhones(byte[] user, String alert) {
@@ -233,7 +255,7 @@ public class DailyDigests {
         }
     }
 
-    /** Turns the daily emails off for the person this link was made for; false if the link isn't genuine. */
+    /** Turns the weekly emails off for the person this link was made for; false if the link isn't genuine. */
     public boolean unsubscribe(UUID user, String token) {
         if (!MessageDigest.isEqual(unsubscribeToken(user).getBytes(StandardCharsets.US_ASCII), token.getBytes(StandardCharsets.US_ASCII))) {
             return false;

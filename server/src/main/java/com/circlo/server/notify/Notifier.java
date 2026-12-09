@@ -20,11 +20,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * Tells people something happened for them, once the change is committed: their open apps wake up at once (live
- * signal), and replies, messages, friend requests and new friends are counted towards their calm daily note
+ * signal), and replies, messages, friend requests and new friends are counted towards their calm weekly note
  * (DailyDigests). Each is also pushed to my phones at once (owner decision 2026-11-18): who did it and what kind of thing
  * ("Sara replied to you"; owner 2026-12-02: "show the name… do the same for other push notifications", accepting that
  * Apple and Google see names), never what they wrote; and random ids so a tap opens the right screen. At most once a
- * minute per chat, post or kind, unless I turned that kind off (Settings, Notifications). New posts I can see only count towards the evening reminder. Someone I blocked is
+ * minute per chat, post or kind, unless I turned that kind off (Settings, Notifications). New posts I can see only count towards the Sunday reminder. Someone I blocked is
  * never counted or pushed for me.
  */
 @Component
@@ -135,7 +135,7 @@ public class Notifier {
                 new PushSender.Message(nameOf(joiner) + " joined with your invite link", Map.of("type", "friend"))));
     }
 
-    /** A new post: counted towards the evening reminder of everyone who may see it (`readers`, never the author). */
+    /** A new post: counted towards the Sunday reminder of everyone who may see it (`readers`, never the author). */
     public void posted(byte[] author, Collection<UUID> readers) {
         List<UUID> copy = List.copyOf(readers);
         for (UUID r : copy) {
@@ -158,7 +158,7 @@ public class Notifier {
         }
     }
 
-    /** Counts towards the daily note, then runs `then` (both skipped when either has blocked the other, owner 2026-12-03). */
+    /** Counts towards the weekly note, then runs `then` (both skipped when either has blocked the other, owner 2026-12-03). */
     private void count(byte[] recipient, byte[] actor, String type, Runnable then) {
         if (Arrays.equals(recipient, actor)) {
             return;

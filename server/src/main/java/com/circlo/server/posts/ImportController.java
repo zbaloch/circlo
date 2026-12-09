@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
  * on their device and sends each of their posts here, one at a time, with the audience they chose: the download itself
  * never reaches the server. An imported post is an ordinary post of theirs (same access checks, in their export, gone
  * with their account) except that it keeps its original date, so it sits in the past of every timeline; it never
- * notifies anyone or counts toward anyone's evening note; it may hold up to 20 photos and videos together and 5,000
+ * notifies anyone or counts toward anyone's Sunday note; it may hold up to 20 photos and videos together and 5,000
  * characters; and its key (a SHA-256 the app makes from the source and the item's id) makes it impossible to import the
  * same item twice. Nothing about an import is logged.
  */
@@ -114,7 +114,7 @@ public class ImportController {
             jdbc.update("INSERT INTO post_circles (post_id, circle_id) VALUES (?, ?)", id, c);
         }
         attachments.attach(me, id, null, media, true);
-        // No "New posts", no evening note: an old post coming back isn't news (PLAN.md rule 5).
+        // No "New posts", no Sunday note: an old post coming back isn't news (PLAN.md rule 5).
         return ResponseEntity.status(HttpStatus.CREATED).body(posts.views(me, "WHERE p.id = ?", id).get(0));
     }
 

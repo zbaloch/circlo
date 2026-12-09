@@ -65,6 +65,9 @@
   and the date's label, only to phones with `devices.people_push` (1.3 apps). No time zone is stored: `users.people_hour`
   is the UTC hour that is 9am for them (sent by the app) and `people_sent_on` keeps it to once a day. A missed call is
   pushed as "Missed voice call from Ana" ("… in Picnic" for a named group); a call I declined isn't pushed.
+- The calm note about activity (`notify.DailyDigests`) is weekly since 1.4.1 (owner 2026-12-09): Sunday around 6pm
+  their time, worked out from `users.digest_hour` (no time zone kept), only in weeks something happened, by push
+  (`push_daily`, the app's "Weekly reminder") and email. The names `daily_digests`, `push_daily` and `pushDaily` stay.
 - Pushes (`notify.Notifier`, owner 2026-12-02): who and what kind of thing ("Ana replied to you", a group's name for a
   group message), never what anyone wrote, no counts, photos or emails; a tap opens the screen from random ids.
   Every push (messages, replies, friends, calls ringing or missed, Rolodex reminders) names people by their first

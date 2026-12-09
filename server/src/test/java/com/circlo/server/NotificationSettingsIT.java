@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
  */
 class NotificationSettingsIT extends IntegrationTest {
 
-    static final String POSTS_PUSH = "Your circles shared something today. Catch up when you’re ready.";
+    static final String POSTS_PUSH = "Your circles shared something this week. Catch up when you’re ready.";
 
     private void phone(TestUser u, String pushToken) {
         String access = (String) u.loginAgain().get("accessToken");
@@ -30,7 +30,7 @@ class NotificationSettingsIT extends IntegrationTest {
     }
 
     private List<TestMail.Sent> dailyEmails(TestUser u) {
-        return mail.to(u.email).stream().filter(s -> s.subject().equals("Your day on Circlo")).toList();
+        return mail.to(u.email).stream().filter(s -> s.subject().equals("Your week on Circlo")).toList();
     }
 
     @Test
@@ -83,7 +83,7 @@ class NotificationSettingsIT extends IntegrationTest {
         assertThat(push.to("ns-tok-a1", "message")).hasSize(1);
 
         // The day still counts them: the reminder comes.
-        sendDaily();
+        sendWeekly();
         assertThat(push.to("ns-tok-a1", "digest")).hasSize(1);
     }
 
@@ -98,7 +98,7 @@ class NotificationSettingsIT extends IntegrationTest {
         b.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "hi"));
         assertThat(push.await("ns-tok-daily", "reply", 1)).hasSize(1); // as it happens: still on
         int emails = dailyEmails(a).size();
-        sendDaily();
+        sendWeekly();
         assertThat(push.to("ns-tok-daily", "digest")).isEmpty();
         assertThat(dailyEmails(a)).hasSize(emails + 1); // the email is its own setting
     }
@@ -121,7 +121,7 @@ class NotificationSettingsIT extends IntegrationTest {
         b.befriend(outsider);
         phone(a, "ns-tok-posts");
         phone(outsider, "ns-tok-outsider");
-        sendDaily(); // the friendships' day
+        sendWeekly(); // the friendships' day
         int emails = dailyEmails(a).size();
         int before = push.to("ns-tok-posts", "digest").size();
 
@@ -129,7 +129,7 @@ class NotificationSettingsIT extends IntegrationTest {
         b.post("the photos from saturday", "circles", List.of(1));
         Thread.sleep(300);
         assertThat(push.to("ns-tok-posts", "digest")).hasSize(before); // not as it happens: posts wait for the evening
-        sendDaily();
+        sendWeekly();
         List<TestPush.Sent> reminder = push.to("ns-tok-posts", "digest");
         assertThat(reminder).hasSize(before + 1);
         assertThat(reminder.get(before).alert()).isEqualTo(POSTS_PUSH);
@@ -145,7 +145,7 @@ class NotificationSettingsIT extends IntegrationTest {
         b.post("note to self", "onlyMe", List.of());
         a.post("my own news", "everyone", List.of());
         Thread.sleep(300);
-        sendDaily();
+        sendWeekly();
         assertThat(push.to("ns-tok-posts", "digest")).hasSize(before + 1);
 
         // Posts and activity on the same day: the usual note.
@@ -153,7 +153,7 @@ class NotificationSettingsIT extends IntegrationTest {
         b.post("weekend", "everyone", List.of());
         b.call("POST", "/v1/posts/" + mine + "/replies", Map.of("text", "beach"));
         Thread.sleep(300);
-        sendDaily();
+        sendWeekly();
         List<TestPush.Sent> both = push.to("ns-tok-posts", "digest");
         assertThat(both).hasSize(before + 2);
         assertThat(both.get(before + 1).alert()).isEqualTo(NotifyChannelsIT.CALM_PUSH);

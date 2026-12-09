@@ -494,7 +494,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** The daily email on or off, the hour (UTC) the daily note comes at, and which pushes my phones get (account settings, for all my phones; security alerts ignore them). Any may be left out */
+        /** The weekly email on or off, the hour (UTC) the Sunday note comes at, and which pushes my phones get (account settings, for all my phones; security alerts ignore them). Any may be left out */
         put: {
             parameters: {
                 query?: never;
@@ -6054,7 +6054,7 @@ export interface components {
             avatarUrl?: string | null;
             /** Format: date-time */
             createdAt: string;
-            /** @description The daily email, around 6pm on days with something new */
+            /** @description The weekly email, Sundays around 6pm in weeks with something new */
             emailNotifications: boolean;
             /** @description Messages pushed to my phones as they come */
             pushMessages: boolean;
@@ -6062,7 +6062,7 @@ export interface components {
             pushReplies: boolean;
             /** @description Friend requests and new friends pushed to my phones as they come */
             pushFriends: boolean;
-            /** @description The 6pm reminder pushed to my phones (new posts from my circles and anything else new) */
+            /** @description The weekly reminder pushed to my phones, Sundays around 6pm (new posts from my circles and anything else new; named pushDaily from when it was daily) */
             pushDaily: boolean;
             /** @description People in the same circles as me see me on that friend's profile */
             showInCircles: boolean;

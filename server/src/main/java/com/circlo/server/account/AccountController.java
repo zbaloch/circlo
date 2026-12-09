@@ -72,8 +72,8 @@ public class AccountController {
     // ---------- profile ----------
 
     /**
-     * `name` is null until I set one. `emailNotifications`: the daily email. `push*`: which pushes my phones get
-     * (messages, replies, friend requests and new friends as they happen; the 6pm reminder). `showInCircles`: whether
+     * `name` is null until I set one. `emailNotifications`: the weekly email. `push*`: which pushes my phones get
+     * (messages, replies, friend requests and new friends as they happen; the Sunday 6pm reminder). `showInCircles`: whether
      * people in the same circles as me see me on that friend's profile. `admin`: I can see the growth totals
      * (CIRCLO_ADMIN_EMAILS). Only ever returned to me.
      */
@@ -107,8 +107,8 @@ public class AccountController {
     }
 
     /**
-     * `email`: the daily email about activity on or off (it's only sent while I'm not signed in to the phone app).
-     * `digestHour`: when the daily note comes, as an hour in UTC (the app sends 6pm on the phone's clock).
+     * `email`: the weekly email about activity on or off (it's only sent while I'm not signed in to the phone app).
+     * `digestHour`: the hour the Sunday note comes at, in UTC (the app sends 6pm on the phone's clock).
      * `peopleHour`: when the Rolodex's reminders come, as the hour in UTC that is 9am on the phone's clock (no time zone
      * is kept; owner 2026-12-03). `push*`: which pushes my phones get (`pushPeople`: birthdays, dates and catch-ups). Any
      * may be left out (unchanged).

@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
  * Checks the feeds people follow, each about every {@code circlo.reading.check-every} (30 minutes), once for all its
  * followers, with conditional requests. A feed is claimed before it's fetched, so two server instances don't both
  * fetch it. The work runs on its own thread, a few feeds at a time, so slow sites never hold up Circlo's other
- * scheduled jobs (the daily reminder, the media sweep). Nothing about a feed or its address is logged.
+ * scheduled jobs (the weekly reminder, the media sweep). Nothing about a feed or its address is logged.
  */
 @Component
 public class ReadingRefresher {

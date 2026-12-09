@@ -52,19 +52,26 @@ public abstract class IntegrationTest {
     @Autowired
     protected DailyDigests daily;
 
-    private static final AtomicInteger DAYS = new AtomicInteger();
+    private static final AtomicInteger WEEKS = new AtomicInteger();
+    /** A Sunday, 00:30 UTC. */
+    private static final Instant SUNDAY = Instant.parse("2100-01-03T00:30:00Z");
 
     /**
-     * Sends the daily notifications as if it were `hour`:30 UTC on a day after any earlier call (each person gets at
-     * most one a day, so every call is a new day). Returns how many people were told.
+     * Sends the weekly notifications as if it were `hour`:30 UTC on a Sunday after any earlier call (each person gets
+     * at most one a week, so every call is a new week). Returns how many people were told.
      */
-    protected int sendDaily(int hour) {
-        return daily.sendDue(Instant.parse("2100-01-01T00:30:00Z").plus(Duration.ofDays(DAYS.incrementAndGet())).plus(Duration.ofHours(hour)));
+    protected int sendWeekly(int hour) {
+        return daily.sendDue(SUNDAY.plus(Duration.ofDays(7L * WEEKS.incrementAndGet())).plus(Duration.ofHours(hour)));
     }
 
-    /** The default hour: 18:00 UTC. */
-    protected int sendDaily() {
-        return sendDaily(18);
+    /** The default hour: 18:00 UTC, 6pm for someone in London in winter. */
+    protected int sendWeekly() {
+        return sendWeekly(18);
+    }
+
+    /** Sends as if it were 18:30 UTC on the Saturday before the next {@link #sendWeekly()}, a day it never comes. */
+    protected int sendOnSaturday() {
+        return daily.sendDue(SUNDAY.plus(Duration.ofDays(7L * (WEEKS.get() + 1) - 1)).plus(Duration.ofHours(18)));
     }
 
     @LocalServerPort
