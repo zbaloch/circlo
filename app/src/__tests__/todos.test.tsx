@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useSyncExternalStore, type ReactElement } from 'react';
-import { View } from 'react-native';
+import { FlatList, View } from 'react-native';
 
 import TodoScreen, { SAVE_AFTER_MS, TICK_BACK_MS } from '@/app/todos/[id]';
 import TodosScreen, { TICK_MS } from '@/app/todos/index';
@@ -38,13 +38,13 @@ jest.mock('@/lib/dialog', () => ({ ...jest.requireActual('@/lib/dialog'), showAl
 let mockReorder: ((e: { from: number; to: number }) => void) | undefined;
 jest.mock('react-native-reorderable-list', () => {
   const { FlatList } = jest.requireActual('react-native');
-  const { createElement } = jest.requireActual('react');
+  const { createElement, forwardRef } = jest.requireActual('react');
   return {
     __esModule: true,
-    default: (props: { onReorder: (e: { from: number; to: number }) => void }) => {
+    default: forwardRef((props: { onReorder: (e: { from: number; to: number }) => void }, ref: unknown) => {
       mockReorder = props.onReorder;
-      return createElement(FlatList, props);
-    },
+      return createElement(FlatList, { ...props, ref });
+    }),
     reorderItems: <T,>(data: T[], from: number, to: number) => {
       const out = [...data];
       out.splice(to, 0, ...out.splice(from, 1));
@@ -159,6 +159,20 @@ describe('Todos', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Add to-do' }));
     await waitFor(() => expect(mockAdd).toHaveBeenLastCalledWith({ title: 'Book flights', listId: 'w' }));
     expect(mockToast).not.toHaveBeenCalled();
+  });
+
+  it('a new to-do is scrolled into view, and the field stays ready for the next one', async () => {
+    const scrolled = jest.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => undefined);
+    mockTodos = [todo('t1', 'Send invoice'), todo('t2', 'Learn Sindhi'), todo('w1', 'Quarterly report', { listId: 'w' })];
+    await render(<TodosScreen />);
+    const field = await screen.findByLabelText('New to-do');
+    // Enter doesn't take the cursor out of the field (a browser's single-line field would).
+    expect(field.props.blurOnSubmit).toBe(false);
+    await fireEvent.changeText(field, 'Call mum');
+    await fireEvent(field, 'submitEditing');
+    // All: [General] Send invoice, Learn Sindhi, Call mum, [Work] Quarterly report: the new one is the 4th row.
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ index: 3 })));
+    scrolled.mockRestore();
   });
 
   it('dragging in All reorders a list, or moves a to-do to the list it’s dropped under', async () => {

@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { FlatList, LayoutAnimation, View } from 'react-native';
 import ReorderableList, { reorderItems, useReorderableDrag, type ReorderableListProps } from 'react-native-reorderable-list';
 
@@ -268,6 +268,7 @@ function Empty({ title, body }: { title: string; body: string }) {
  * that list, in the place it was dropped.
  */
 function AllView({ items, empty, row }: { items: AllItem[]; empty: boolean; row: Row }) {
+  const list = useScrollToNew(items, (i) => i.kind === 'todo' && isNew(i.todo));
   const drop = async (from: number, to: number) => {
     const where = dropInAll(items, from, to);
     const moved = items[from];
@@ -281,6 +282,7 @@ function AllView({ items, empty, row }: { items: AllItem[]; empty: boolean; row:
   };
   return (
     <SortableList
+      listRef={list}
       data={items}
       keyExtractor={(i) => (i.kind === 'list' ? `list-${i.listId}` : i.todo.todoId)}
       onReorder={({ from, to }) => void drop(from, to)}
@@ -301,8 +303,10 @@ function AllView({ items, empty, row }: { items: AllItem[]; empty: boolean; row:
 
 /** One list: my order (a long press picks a to-do up). */
 function ListView({ listId, todos, name, row }: { listId: string; todos: Todo[]; name: string; row: Row }) {
+  const list = useScrollToNew(todos, isNew);
   return (
     <SortableList
+      listRef={list}
       data={todos}
       keyExtractor={(t) => t.todoId}
       onReorder={({ from, to }) => {
@@ -321,8 +325,32 @@ function ListView({ listId, todos, name, row }: { listId: string; todos: Todo[];
  * the drag layer asks the browser not to scroll, so the list couldn't be scrolled at all. Plain there, so a finger
  * scrolls it; ticking, opening and swiping to delete work the same. Desktop browsers and the apps keep moving.
  */
-function SortableList<T>({ onReorder, ...props }: ReorderableListProps<T>) {
-  return isTouchWeb() ? <FlatList {...props} /> : <ReorderableList onReorder={onReorder} {...props} />;
+function SortableList<T>({ onReorder, listRef, ...props }: ReorderableListProps<T> & { listRef?: RefObject<FlatList<T> | null> }) {
+  // Scrolling to a row not drawn yet: to the end instead (new to-dos are at their list's end).
+  const failed = () => listRef?.current?.scrollToEnd({ animated: true });
+  return isTouchWeb() ? (
+    <FlatList ref={listRef} onScrollToIndexFailed={failed} {...props} />
+  ) : (
+    <ReorderableList ref={listRef} onReorder={onReorder} onScrollToIndexFailed={failed} {...props} />
+  );
+}
+
+/** A to-do I just added, still on its way to the server (only quick add makes these). */
+function isNew(t: Todo): boolean {
+  return t.todoId.startsWith('new-');
+}
+
+/**
+ * Scrolls a list to a to-do the moment I add it, just above the field (owner 2026-12-09: it was added out of sight,
+ * so I couldn't tell it had been).
+ */
+function useScrollToNew<T>(items: T[], added: (item: T) => boolean): RefObject<FlatList<T> | null> {
+  const list = useRef<FlatList<T>>(null);
+  const index = items.findIndex(added);
+  useEffect(() => {
+    if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 1, animated: true });
+  }, [index]);
+  return list;
 }
 
 /** A to-do in a SortableList: picked up by a long press where the list can move things. */

@@ -272,10 +272,10 @@ export default function ComposeScreen() {
           </View>
 
           {media.length ? (
-            <ScrollView horizontal contentContainerClassName="gap-2 pl-12">
+            <ScrollView horizontal className="shrink-0 grow-0" contentContainerClassName="gap-2 pl-12">
               {media.map((m, i) => (
                 <View key={m.uri} className="relative">
-                  <Image source={{ uri: m.uri }} className="h-28 w-28 rounded-2xl bg-surface-raised dark:bg-surface-raised-dark" contentFit="cover" />
+                  <Image source={{ uri: m.uri }} className="h-40 w-40 rounded-2xl bg-surface-raised dark:bg-surface-raised-dark" contentFit="cover" />
                   {m.type === 'video' ? (
                     <View className="absolute bottom-1 left-1 rounded-full bg-black/60 px-2 py-0.5">
                       <Icon name="videocam" size={14} color="#FFFFFF" />

@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { Animated, PanResponder, Pressable, ScrollView, View, type GestureResponderEvent } from 'react-native';
+import { useRef, useState, type ReactNode } from 'react';
+import { Animated, PanResponder, Pressable, ScrollView, View, type GestureResponderEvent, type TextInputInstance } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { Button } from '@/components/form';
@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/icon';
 import { Text, TextInput } from '@/components/ui/text';
 import { DELETE_WIDTH, HOLD_MS, HOLD_SLOP, opensOnRelease, rowOffset, takesSwipe } from '@/lib/hold-swipe';
 import type { Todo, TodoList } from '@/lib/todos';
+import { useMouseDrag } from '@/lib/mouse-drag';
 import { isTouchWeb } from '@/lib/touch-web';
 import { usePalette } from '@/theme/use-palette';
 
@@ -27,6 +28,7 @@ export function TodoRow({ todo, listName, checked, onToggle, onOpen, onDrag, onD
 }) {
   const palette = usePalette();
   const notes = todo.noteCount > 0;
+  const mouse = useMouseDrag(onDrag);
   const row = (
     <View className="flex-row items-start gap-3 bg-surface px-4 py-3 dark:bg-surface-dark">
       <Pressable
@@ -45,10 +47,11 @@ export function TodoRow({ todo, listName, checked, onToggle, onOpen, onDrag, onD
         accessibilityLabel={`${todo.title}${notes ? ', has notes' : ''}`}
         accessibilityHint={onOpen ? 'Opens the to-do and its notes' : undefined}
         disabled={!onOpen && !onDrag}
-        onPress={onOpen}
+        onPressIn={mouse.onPressIn}
+        onPress={() => !mouse.wasDragged() && onOpen?.()}
         onLongPress={onDrag}
         delayLongPress={250}
-        className="flex-1 gap-0.5">
+        className="flex-1 gap-0.5 web:select-none">
         <View className="flex-row items-start gap-1.5">
           <Text className={`shrink text-[16px] leading-snug ${checked ? 'text-muted line-through dark:text-muted-dark' : 'text-ink dark:text-ink-dark'}`}>
             {todo.title}
@@ -167,20 +170,25 @@ export function QuickAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (
   const palette = usePalette();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const field = useRef<TextInputInstance>(null);
   const title = text.trim();
+  // The cursor stays in the field for the next one (owner 2026-12-09: on the web, Enter or the button took it out).
   const add = async () => {
     if (!title || busy) return;
     setBusy(true);
+    field.current?.focus();
     try {
       await onAdd(title);
       setText('');
     } finally {
       setBusy(false);
+      field.current?.focus();
     }
   };
   return (
     <View className="flex-row items-end gap-2 border-t border-border bg-surface px-3 py-2 dark:border-border-dark dark:bg-surface-dark">
       <TextInput
+        ref={field}
         accessibilityLabel="New to-do"
         placeholder={placeholder}
         placeholderTextColor={palette.muted}
@@ -188,6 +196,8 @@ export function QuickAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (
         onChangeText={setText}
         onSubmitEditing={() => void add()}
         submitBehavior="submit"
+        // The web's text field knows only this (a single line blurs on Enter without it).
+        blurOnSubmit={false}
         returnKeyType="done"
         maxLength={500}
         className="max-h-28 flex-1 rounded-2xl bg-surface-raised px-4 py-2 text-base text-ink dark:bg-surface-raised-dark dark:text-ink-dark"

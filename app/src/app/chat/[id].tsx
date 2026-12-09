@@ -585,10 +585,10 @@ export function ChatScreen() {
           <ReplyingBar quote={quoteOf(replyingTo)} nameOf={(u) => (u === account.userId ? 'yourself' : nameOf(u))} onCancel={() => setReplying(null)} color={palette.muted} />
         ) : null}
         {staged.length ? (
-          <ScrollView horizontal keyboardShouldPersistTaps="handled" className="grow-0 border-t border-border dark:border-border-dark" contentContainerClassName="gap-2 px-3 pt-3">
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" className="shrink-0 grow-0 border-t border-border dark:border-border-dark" contentContainerClassName="gap-2 px-3 pt-3">
             {staged.map((m, i) => (
               <View key={m.uri} className="relative">
-                <Image source={{ uri: m.uri }} className="h-20 w-20 rounded-xl bg-surface-raised dark:bg-surface-raised-dark" contentFit="cover" />
+                <Image source={{ uri: m.uri }} className="h-32 w-32 rounded-xl bg-surface-raised dark:bg-surface-raised-dark" contentFit="cover" />
                 {m.type === 'video' ? (
                   <View className="absolute bottom-1 left-1 rounded-full bg-black/60 px-2 py-0.5">
                     <Icon name="videocam" size={12} color="#FFFFFF" />
