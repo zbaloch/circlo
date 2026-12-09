@@ -58,6 +58,8 @@ export type ShelfEntry = ShelfCard & {
   description?: string | null;
   /** Mine only: a bookmark's tags, in my order. */
   tags?: string[];
+  /** Mine only: when I pinned this bookmark to the top of my bookmarks (none: not pinned). */
+  pinnedAtMs?: number;
 };
 
 /** A catalogue search result. */
@@ -205,9 +207,15 @@ const SECTION_ORDER: { state: ShelfState; title: string }[] = [
  * empty ones left out), each keeping the server's order (newest change first); only `state` when one is picked. Pure.
  */
 export function shelfSections(entries: ShelfEntry[], filter: ShelfFilter = 'all', state: ShelfStateFilter = 'all', tag: string | null = null): ShelfSection[] {
-  const shown = entries.filter((e) => inFilter(e.kind, filter) && (state === 'all' || e.state === state) && (!tag || hasTag(e, tag)));
+  const shown = pinnedFirst(entries.filter((e) => inFilter(e.kind, filter) && (state === 'all' || e.state === state) && (!tag || hasTag(e, tag))));
   return SECTION_ORDER.map((s) => ({ ...s, title: filter === 'all' ? s.title : stateWords(filter, s.state), entries: shown.filter((e) => e.state === s.state) }))
     .filter((s) => s.entries.length > 0);
+}
+
+/** My pinned bookmarks first, the newest pin first (owner 2026-12-09), then the rest in the order given. Pure. */
+export function pinnedFirst(entries: ShelfEntry[]): ShelfEntry[] {
+  const pinned = entries.filter((e) => e.pinnedAtMs).sort((a, b) => (b.pinnedAtMs ?? 0) - (a.pinnedAtMs ?? 0));
+  return pinned.length ? [...pinned, ...entries.filter((e) => !e.pinnedAtMs)] : entries;
 }
 
 /** How many covers a row under All shows before See all. */
@@ -222,7 +230,7 @@ export type ShelfRow = { kind: ShelfKind; title: string; entries: ShelfEntry[]; 
  */
 export function shelfRows(entries: ShelfEntry[]): ShelfRow[] {
   return ALL_SHELF_KINDS.map((k) => {
-    const of = entries.filter((e) => e.kind === k.kind);
+    const of = pinnedFirst(entries.filter((e) => e.kind === k.kind));
     return { kind: k.kind, title: k.filter, entries: of.slice(0, SHELF_ROW_MAX), total: of.length };
   }).filter((r) => r.total > 0);
 }
@@ -265,6 +273,7 @@ function entryFrom(row: EntryRow): ShelfEntry {
     postId: row.postId ?? null,
     updatedAtMs: Date.parse(row.updatedAt),
     ...(row.url ? { url: row.url, description: row.description ?? null, tags: row.tags ?? [] } : {}),
+    ...(row.pinnedAt ? { pinnedAtMs: Date.parse(row.pinnedAt) } : {}),
   };
 }
 
@@ -367,6 +376,11 @@ export async function addToShelf(pick: ShelfPick, state: ShelfState, audience: S
 /** All of a bookmark's tags, replacing the ones it had. */
 export async function setShelfItemTags(itemId: string, tags: string[]): Promise<ShelfEntry> {
   return entryFrom(ok(await api.PATCH('/v1/shelf/{itemId}', { params: { path: { itemId } }, body: { tags } })));
+}
+
+/** Pins a bookmark to the top of my bookmarks, or unpins it. */
+export async function pinShelfItem(itemId: string, pinned: boolean): Promise<ShelfEntry> {
+  return entryFrom(ok(await api.PATCH('/v1/shelf/{itemId}', { params: { path: { itemId } }, body: { pinned } })));
 }
 
 /** Gives my item (one without a catalogue cover) my own photo, or takes it off (`null`). */

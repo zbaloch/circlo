@@ -29,6 +29,7 @@ import {
   audienceOf,
   setShelfItemAudience,
   setShelfItemTags,
+  pinShelfItem,
   SHELF_EVERYONE,
   shelfTags,
   type ShelfAudience,
@@ -149,6 +150,21 @@ export default function ShelfScreen() {
     setEntries((all) => (all ?? []).map((x) => (x.itemId === e.itemId ? { ...x, tags } : x)));
     setShelfItemTags(e.itemId, tags).catch(() => {
       showToast('Couldn’t change the tags. Try again.');
+      load();
+    });
+  };
+
+  // Pins a bookmark to the top of my bookmarks, or unpins it; it moves there as the sheet closes.
+  const pin = (e: ShelfEntry) => {
+    const itemId = e.itemId;
+    if (!itemId) return;
+    const pinned = !e.pinnedAtMs;
+    closeOpen();
+    const put = (x: ShelfEntry) => setEntries((all) => (all ?? []).map((y) => (y.itemId === itemId ? { ...y, pinnedAtMs: x.pinnedAtMs } : y)));
+    // At the very top until the server says when it was pinned.
+    put({ ...e, pinnedAtMs: pinned ? Number.MAX_SAFE_INTEGER : undefined });
+    pinShelfItem(itemId, pinned).then(put, () => {
+      showToast(pinned ? 'Couldn’t pin it. Try again.' : 'Couldn’t unpin it. Try again.');
       load();
     });
   };
@@ -334,6 +350,7 @@ export default function ShelfScreen() {
                 }}
               />
             ) : null}
+            <SheetRow icon={open.pinnedAtMs ? 'pin-off-outline' : 'pin-outline'} label={open.pinnedAtMs ? 'Unpin' : 'Pin to top'} onPress={() => pin(open)} />
             <BookmarkTagsField tags={open.tags ?? []} onChange={(tags) => retag(open, tags)} typed={typedTag} onTyped={setTypedTag} suggestions={shelfTags(entries)} />
             <ShelfAudienceRow book={book} value={audienceOf(open)} onChange={(audience) => showTo(open, audience)} />
             <SheetRow
@@ -422,7 +439,7 @@ export default function ShelfScreen() {
 }
 
 function SheetRow({ icon, label, danger, onPress }: {
-  icon: 'create-outline' | 'pencil-outline' | 'chatbubble-outline' | 'trash-outline' | 'image-outline' | 'close' | 'open-outline';
+  icon: 'create-outline' | 'pencil-outline' | 'chatbubble-outline' | 'trash-outline' | 'image-outline' | 'close' | 'open-outline' | 'pin-outline' | 'pin-off-outline';
   label: string;
   danger?: boolean;
   onPress: () => void;

@@ -215,13 +215,16 @@ export function ShelfTile({ entry, own, inRow, onPress, onMore }: { entry: Shelf
   const said = seen === 'onlyMe' ? ', only you' : seen === 'circle' ? ', one circle' : '';
   // A bookmark opens its link, on anyone's Shelf (owner 2026-12-09); the link itself is never shown.
   const url = entry.kind === 'bookmark' ? entry.url : undefined;
+  // Pinned to the top of my bookmarks (mine only).
+  const pinned = !!own && !!url && !!entry.pinnedAtMs;
   return (
     <CoverTile
       card={entry}
-      label={url ? `${entry.title}, bookmark${said}. Opens the link` : `${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}${said}`}
+      label={url ? `${entry.title}, ${pinned ? 'pinned ' : ''}bookmark${said}. Opens the link` : `${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}${said}`}
       line={url ? (entry.description ?? '') : undefined}
       onlyMe={seen === 'onlyMe'}
       circle={seen === 'circle'}
+      pinned={pinned}
       state={coverState(entry)}
       inRow={inRow}
       onPress={url ? () => void openArticle(url, palette) : onPress}
@@ -234,7 +237,7 @@ export function ShelfTile({ entry, own, inRow, onPress, onMore }: { entry: Shelf
  * The one cover tile, a third of the row: the cover large, then the title and byline · year in small type. Used by
  * Shelf grids and by the picker's search results (owner 2026-12-01: small covers were too hard to see).
  */
-export function CoverTile({ card, label, line: given, onlyMe, circle, badge, state, inRow, onPress, onMore }: {
+export function CoverTile({ card, label, line: given, onlyMe, circle, pinned, badge, state, inRow, onPress, onMore }: {
   card: Pick<ShelfCard, 'kind' | 'cover' | 'title' | 'byline' | 'year'>;
   label: string;
   /** The small line under the title, instead of byline · year (a bookmark's page's line about itself). */
@@ -242,6 +245,8 @@ export function CoverTile({ card, label, line: given, onlyMe, circle, badge, sta
   onlyMe?: boolean;
   /** Mine, shown to one circle. */
   circle?: boolean;
+  /** Mine, pinned to the top (a bookmark): a pin at the cover's top left. */
+  pinned?: boolean;
   /** A short line across the bottom of the cover ("On your Shelf · Reading"). */
   badge?: string;
   /** Where it is ("Watched"), as a small badge at the cover's bottom right. */
@@ -284,6 +289,11 @@ export function CoverTile({ card, label, line: given, onlyMe, circle, badge, sta
             testID={onlyMe ? 'shelf-only-me' : 'shelf-circle'}
             className="absolute right-1.5 top-1.5 h-6 w-6 items-center justify-center rounded-full bg-black/60">
             <Icon name={onlyMe ? 'lock-closed' : 'people-outline'} size={12} color="#FFFFFF" />
+          </View>
+        ) : null}
+        {pinned ? (
+          <View testID="shelf-pinned" className="absolute left-1.5 top-1.5 h-6 w-6 items-center justify-center rounded-full bg-black/60">
+            <Icon name="pin-outline" size={12} color="#FFFFFF" />
           </View>
         ) : null}
         {onMore ? (

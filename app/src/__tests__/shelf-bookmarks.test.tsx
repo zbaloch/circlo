@@ -46,6 +46,7 @@ jest.mock('@/lib/shelf', () => ({
   setShelfItemPhoto: jest.fn(),
   removeShelfItem: jest.fn(async () => {}),
   setShelfItemTags: jest.fn(async () => ({})),
+  pinShelfItem: jest.fn(),
   fetchBookmarkPreview: jest.fn(),
 }));
 
@@ -169,5 +170,33 @@ describe('bookmarks on my Shelf', () => {
     expect(screen.queryByRole('button', { name: 'Post about it' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Remove tag UI/UX' }));
     expect(shelfApi().setShelfItemTags).toHaveBeenCalledWith('b1', []);
+  });
+
+  // Owner 2026-12-09: pinned bookmarks stay at the top, the newest pin first; only I see the pin.
+  it('pins a bookmark to the top from ⋯, and unpins it', async () => {
+    shelfApi().fetchShelf.mockResolvedValue([
+      bookmark('b1', 'Newest', 'https://a.example/', []),
+      bookmark('b2', 'Older', 'https://b.example/', [], { pinnedAtMs: 1000 }),
+      bookmark('b3', 'Oldest', 'https://c.example/', []),
+    ]);
+    shelfApi().pinShelfItem.mockImplementation(async (itemId: string, pinned: boolean) =>
+      bookmark(itemId, 'Oldest', 'https://c.example/', [], pinned ? { pinnedAtMs: 2000 } : {}),
+    );
+    await render(<ShelfScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'See all bookmarks' }));
+    const order = () => screen.getAllByRole('button', { name: /Opens the link$/ }).map((b) => b.props.accessibilityLabel as string);
+    expect(order()).toEqual(['Older, pinned bookmark. Opens the link', 'Newest, bookmark. Opens the link', 'Oldest, bookmark. Opens the link']);
+    expect(screen.getAllByTestId('shelf-pinned')).toHaveLength(1);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'More for Oldest' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Pin to top' }));
+    expect(shelfApi().pinShelfItem).toHaveBeenCalledWith('b3', true);
+    await waitFor(() => expect(order()[0]).toBe('Oldest, pinned bookmark. Opens the link'));
+    expect(order()[1]).toBe('Older, pinned bookmark. Opens the link');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'More for Oldest' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Unpin' }));
+    expect(shelfApi().pinShelfItem).toHaveBeenCalledWith('b3', false);
+    await waitFor(() => expect(order()).toEqual(['Older, pinned bookmark. Opens the link', 'Newest, bookmark. Opens the link', 'Oldest, bookmark. Opens the link']));
   });
 });

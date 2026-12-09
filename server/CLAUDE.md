@@ -20,7 +20,7 @@
   Bookmarks (owner 2026-12-09, V59): Shelf items of kind `bookmark` with a `url`, seen like other items; their preview
   is read by `shelf.LinkPreviews` from public addresses only, and their picture (an `og:image`) is signed like an
   article image. Tags (`shelf_tags`) are returned only to their owner; bookmarks can't be posted about or copied, and
-  only apps that send `bookmarks` in X-Circlo-Features see them.
+  only apps that send `bookmarks` in X-Circlo-Features see them. Pins (`pinned_at`, V60) are mine only, like tags.
   Shelf (`shelf.*`, owner 2026-12-01): my connections (current friends) see my items except those marked
   `only_me`, and an item with a `circle_id` only the people in that circle of mine now (`ShelfItems.IN_CIRCLE`);
   strangers see none; `onlyMe` and `audience` (with the circle id) only go to me. Connections get an item's id and catalogue entry so they
