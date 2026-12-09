@@ -63,7 +63,7 @@ import { ChatSkeleton } from '@/components/ui/skeleton';
 import { LoadFailed } from '@/components/load-failed';
 import { EmptyState } from '@/components/empty-state';
 
-type Row = { kind: 'day'; label: string; key: string } | { kind: 'msg'; msg: ChatMessage; key: string; showName: boolean; showTime: boolean };
+type Row = { kind: 'day'; label: string; key: string } | { kind: 'msg'; msg: ChatMessage; key: string; showName: boolean; lastOfRun: boolean };
 
 /**
  * Chat (PLAN.md 2A): bubbles (mine on the right in the primary colour), date separators, replies to one message, composer.
@@ -256,7 +256,7 @@ export function ChatScreen() {
       lastDay = day;
       lastSender = '';
     }
-    rows.push({ kind: 'msg', msg: m, key: `m${m.seq}`, showName: !m.mine && conv.members.length > 1 && m.senderUser !== lastSender, showTime: endsRun(m, shown[i + 1]) });
+    rows.push({ kind: 'msg', msg: m, key: `m${m.seq}`, showName: !m.mine && conv.members.length > 1 && m.senderUser !== lastSender, lastOfRun: endsRun(m, shown[i + 1]) });
     lastSender = m.senderUser;
   }
   // Newest first: the list is inverted, so it starts at the bottom and older messages come in at the top.
@@ -504,12 +504,12 @@ export function ChatScreen() {
                   {!item.msg.mine ? (
                     // Their photo beside the last message of each run (X style), opening their profile; a gap of the
                     // same width beside the others keeps their bubbles in line.
-                    item.showTime ? (
+                    item.lastOfRun ? (
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`${nameOf(item.msg.senderUser)}’s profile`}
                         onPress={() => openProfile(account, item.msg.senderUser)}
-                        className="mb-[18px] self-end active:opacity-70">
+                        className={`self-end active:opacity-70 ${textBubble(item.msg) ? '' : 'mb-[18px]'}`}>
                         <Avatar size="sm" id={item.msg.senderUser} name={nameOf(item.msg.senderUser)} uri={conv.people[item.msg.senderUser]?.avatarUrl} />
                       </Pressable>
                     ) : (
@@ -543,20 +543,25 @@ export function ChatScreen() {
                         />
                       </View>
                     ) : null}
-                    {item.msg.text && !item.msg.call ? (
-                      <View className={`rounded-2xl px-4 py-2 ${item.msg.mine ? 'rounded-br-md bg-primary dark:bg-primary-dark' : 'rounded-bl-md bg-surface-raised dark:bg-surface-raised-dark'}`}>
+                    {textBubble(item.msg) ? (
+                      // The time sits inside the bubble, after the words (WhatsApp style, owner 2026-12-09): on the
+                      // last line when there's room, else on a line of its own at the bubble's end.
+                      <View
+                        className={`flex-row flex-wrap items-end gap-x-2 rounded-2xl px-3 py-1.5 ${item.msg.mine ? 'rounded-br-md bg-primary dark:bg-primary-dark' : 'rounded-bl-md bg-surface-raised dark:bg-surface-raised-dark'}`}>
                         <ContentText
                           text={item.msg.text}
                           className={item.msg.mine ? 'text-base text-on-primary dark:text-on-primary-dark' : 'text-base text-ink dark:text-ink-dark'}
                           linkClassName={item.msg.mine ? 'font-semibold text-on-primary dark:text-on-primary-dark' : undefined}
                         />
+                        <Text
+                          className={`ml-auto pt-1 text-[11px] ${item.msg.mine ? 'text-on-primary/80 dark:text-on-primary-dark/80' : 'text-muted dark:text-muted-dark'}`}>
+                          {sentLabel(item.msg)}
+                        </Text>
                       </View>
-                    ) : null}
-                    {item.showTime || item.msg.editedAtMs ? (
-                      <Text className={`px-2 pt-0.5 text-xs text-muted dark:text-muted-dark ${item.msg.mine ? 'text-right' : ''}`}>
-                        {[item.showTime ? clockTime(item.msg.createdAtMs) : '', item.msg.editedAtMs ? 'Edited' : ''].filter(Boolean).join(' · ')}
-                      </Text>
-                    ) : null}
+                    ) : (
+                      // Photos, voice messages and calls have it just under them.
+                      <Text className={`px-2 pt-0.5 text-[11px] text-muted dark:text-muted-dark ${item.msg.mine ? 'text-right' : ''}`}>{sentLabel(item.msg)}</Text>
+                    )}
                   </Pressable>
                   {!item.msg.mine ? <MessageMenuButton onPress={() => messageMenu(item.msg)} color={palette.muted} /> : null}
                 </View>
@@ -758,6 +763,16 @@ export function ChatScreen() {
 }
 
 /** The quoted message above a reply: who wrote it and its first lines; tapping it shows that message. */
+/** Whether a message has words to show in a bubble (a call's message is drawn as its own row). */
+function textBubble(msg: ChatMessage): boolean {
+  return !!msg.text && !msg.call;
+}
+
+/** "9:41 AM", or "Edited 9:41 AM" (the time it was sent). */
+function sentLabel(msg: ChatMessage): string {
+  return `${msg.editedAtMs ? 'Edited ' : ''}${clockTime(msg.createdAtMs)}`;
+}
+
 function Quote({ quote, nameOf, mine, onPress }: { quote: ChatQuote; nameOf: (userId: string) => string; mine: boolean; onPress: () => void }) {
   const { who, what } = quoteLines(quote, nameOf);
   return (

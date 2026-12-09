@@ -64,7 +64,7 @@ export function clockTime(ms: number): string {
 }
 
 /**
- * Pure: whether a chat message is the last of its run, so its time shows under it (as on X). A run is one person's
+ * Pure: whether a chat message is the last of its run, so their photo shows beside it. A run is one person's
  * messages sent within 5 minutes of each other on the same day.
  */
 export function endsRun(m: { senderUser: string; createdAtMs: number }, next?: { senderUser: string; createdAtMs: number }): boolean {

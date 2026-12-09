@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { ChatScreen } from '@/app/chat/[id]';
 import { fromMessageRow, quoteLines, quoteOf, type ChatMessage, type Conversation } from '@/lib/messaging';
 import { SWIPE_MAX, SWIPE_REPLY, swipeOffset, swipeReplies } from '@/lib/swipe';
+import { clockTime } from '@/lib/view-logic';
 
 type Btn = { text: string; onPress?: () => void };
 
@@ -191,6 +192,20 @@ describe('replying to a message in a chat', () => {
     expect(screen.getAllByLabelText('Bo’s profile')).toHaveLength(2);
     await fireEvent.press(screen.getAllByLabelText('Bo’s profile')[0]);
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith({ pathname: '/friend/[id]', params: { id: 'bo' } });
+  });
+
+  it('every message shows the time it was sent, as WhatsApp does, and says when it was edited', async () => {
+    mockConv = conversation([
+      message(1, 'bo', 'Dinner at 8?'),
+      message(2, 'bo', 'Or 9', { editedAtMs: 1 }),
+      message(3, 'me', '8'),
+      message(4, 'me', '', { media: [{ type: 'audio', url: 'u', durationMs: 3000 } as never] }),
+    ]);
+    await render(<ChatScreen />);
+    for (const seq of [1, 3, 4]) {
+      expect(screen.getAllByText(clockTime(mockConv.messages[seq - 1].createdAtMs))).toHaveLength(1);
+    }
+    expect(screen.getByText(`Edited ${clockTime(mockConv.messages[1].createdAtMs)}`)).toBeTruthy();
   });
 
   it('pasted photos wait above the message box, and go with what I type in one message', async () => {
