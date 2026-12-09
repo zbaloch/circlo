@@ -48,6 +48,10 @@ public class StorageController {
                 FROM media_uploads m JOIN attachments a ON a.object_key = m.object_key
                 WHERE m.owner_id = ? AND (m.post_id IS NOT NULL OR m.message_id IS NOT NULL)""",
                 (rs, i) -> new long[] {rs.getLong(1), rs.getLong(2), rs.getLong(3)}, (Object) me);
+        // My own photos on Shelf items count as photos too (they're never a post's or a message's attachment).
+        Long shelfPhotos = jdbc.queryForObject("SELECT COUNT(*) FROM media_uploads WHERE owner_id = ? AND " + MediaSweeper.SHELF_PHOTO,
+                Long.class, (Object) me);
+        counts[0] += shelfPhotos == null ? 0 : shelfPhotos;
         return new Storage(bytes[0], bytes[0] - bytes[1] - bytes[2] - bytes[3], bytes[1], bytes[2], counts[0], counts[1], bytes[3], counts[2]);
     }
 }

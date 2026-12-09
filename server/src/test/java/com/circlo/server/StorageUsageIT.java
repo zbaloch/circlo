@@ -89,6 +89,7 @@ class StorageUsageIT extends IntegrationTest {
         Map<String, Object> s = a.call("GET", "/v1/me/storage", null).getBody();
         assertThat(n(s, "usedBytes")).isEqualTo(400);
         assertThat(n(s, "photoBytes")).isEqualTo(400);
+        assertThat(n(s, "photos")).isEqualTo(1);
         // Posting about it keeps the same file: still counted once.
         var posted = a.call("POST", "/v1/posts", Map.of("text", "Found it", "audience", Map.of("kind", "everyone"),
                 "shelf", Map.of("itemId", item, "state", "now")));

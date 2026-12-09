@@ -61,4 +61,4 @@ export default function StorageScreen() {
 }
 
 const NOTE =
-  'This counts the photos and videos you’ve posted or sent in chats, with their small previews, and your profile photo. Photos and videos other people share with you don’t use your space. Deleting a post or message frees the space it used.';
+  'This counts the photos and videos you’ve posted or sent in chats, with their small previews, your profile photo and your own photos on Shelf items. Photos and videos other people share with you don’t use your space. Deleting a post or message frees the space it used.';
