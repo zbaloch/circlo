@@ -109,7 +109,17 @@ export async function prepare(media: PickedMedia): Promise<PreparedItem> {
   const frame = await getThumbnailAsync(media.uri, { time: 0, quality: 0.9 });
   const poster = await reencodeJpeg(frame.uri, frame.width, frame.height, POSTER_EDGE, 0.8);
   new File(frame.uri).delete();
-  return { type: 'video', full: { file: copy, mime, width: media.width, height: media.height }, preview: poster, durationMs: Math.round(media.durationMs ?? 0) };
+  const size = playedSize(media, frame);
+  return { type: 'video', full: { file: copy, mime, ...size }, preview: poster, durationMs: Math.round(media.durationMs ?? 0) };
+}
+
+/**
+ * A video's size as it plays: the picker can give a phone video's size before its rotation (a tall video as wide), but
+ * its first frame is the way up it plays, so that decides which side is the height (posts show it in its shape). Pure.
+ */
+export function playedSize(video: { width: number; height: number }, frame: { width: number; height: number }): { width: number; height: number } {
+  const turned = frame.width > 0 && frame.height > 0 && frame.width !== frame.height && video.width !== video.height && frame.width > frame.height !== video.width > video.height;
+  return turned ? { width: video.height, height: video.width } : { width: video.width, height: video.height };
 }
 
 /** An animated GIF as it is, minus its metadata, with a first-frame JPEG thumbnail. Null if it isn't really a GIF. */

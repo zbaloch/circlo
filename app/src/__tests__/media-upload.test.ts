@@ -1,4 +1,4 @@
-import { upload, uploadAvatar, type PreparedItem } from '@/lib/media';
+import { playedSize, upload, uploadAvatar, type PreparedItem } from '@/lib/media';
 
 // Presigned PUTs are signed for the declared Content-Type; expo-file-system ignores `mimeType` for binary uploads,
 // so the header must be sent explicitly or storage answers 403.
@@ -55,4 +55,18 @@ test('post uploads send the signed Content-Type header', async () => {
 test('avatar upload sends the signed Content-Type header', async () => {
   await uploadAvatar({ uri: 'file:///cache/p.jpg', type: 'image', width: 10, height: 10 });
   expect(mockUpload).toHaveBeenCalledWith('https://s3.example/b/k0?sig', expect.objectContaining({ headers: { 'Content-Type': 'image/jpeg' } }));
+});
+
+// Owner 2026-12-09: posts show a single video in its shape, so its size has to be the way up it plays.
+describe('a video’s size', () => {
+  it('follows its first frame when the picker gave it before its rotation', () => {
+    expect(playedSize({ width: 1920, height: 1080 }, { width: 720, height: 1280 })).toEqual({ width: 1080, height: 1920 });
+    expect(playedSize({ width: 1080, height: 1920 }, { width: 720, height: 1280 })).toEqual({ width: 1080, height: 1920 });
+    expect(playedSize({ width: 1920, height: 1080 }, { width: 1280, height: 720 })).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it('is kept as given when the frame or the video is square, or the frame has no size', () => {
+    expect(playedSize({ width: 1920, height: 1080 }, { width: 0, height: 0 })).toEqual({ width: 1920, height: 1080 });
+    expect(playedSize({ width: 1080, height: 1080 }, { width: 720, height: 1280 })).toEqual({ width: 1080, height: 1080 });
+  });
 });

@@ -42,3 +42,22 @@ describe('a post’s only photo, as on Bluesky', () => {
     expect(screen.getByRole('imagebutton', { name: 'Photo 1 of 2' }).props.className).toBe('flex-1');
   });
 });
+
+// Owner 2026-12-09: a post's only video was always cut to 16:9; it keeps its own shape now, like a photo.
+describe('a post’s only video', () => {
+  const video = (width: number, height: number): Attachment =>
+    ({ type: 'video', mime: 'video/mp4', width, height, durationMs: 40_000, objectKey: 'v', url: 'https://m.test/v', previewKey: 'vp', previewUrl: 'https://m.test/vp' }) as Attachment;
+
+  it('a tall one sits in a square-high box, its own shape; a wide one fills the width', async () => {
+    await render(<MediaGrid media={[video(1080, 1920)]} />);
+    const tall = screen.getByRole('button', { name: 'Play video' });
+    expect(tall.props.className).toContain('h-full aspect-[9/16]');
+    await render(<MediaGrid media={[video(1920, 1080)]} />);
+    expect(screen.getByRole('button', { name: 'Play video' }).props.className).toContain('w-full aspect-video');
+  });
+
+  it('one whose size isn’t known stays 16:9', async () => {
+    await render(<MediaGrid media={[video(0, 0)]} />);
+    expect(screen.getByRole('button', { name: 'Play video' }).props.className).toBe('relative ');
+  });
+});

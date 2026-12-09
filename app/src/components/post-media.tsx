@@ -40,7 +40,7 @@ export function MediaImage({ objectKey, url, className, fit = 'cover' }: { objec
  * A video in a post or chat: its poster frame, a play button and its length (owner request 2026-11-08). Tapping opens
  * it full screen (app/video.tsx), where it plays with Circlo's own controls; nothing plays inside the timeline.
  */
-export function VideoPoster({ video, className }: { video: Attachment; className: string }) {
+export function VideoPoster({ video, className, frame = '' }: { video: Attachment; className: string; frame?: string }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -49,7 +49,7 @@ export function VideoPoster({ video, className }: { video: Attachment; className
         openVideo(video);
         router.push('/video');
       }}
-      className="relative">
+      className={`relative ${frame}`}>
       <MediaImage objectKey={video.previewKey ?? video.objectKey} url={video.previewUrl ?? video.url} className={className} />
       <View className="absolute inset-0 items-center justify-center">
         <View className="h-14 w-14 items-center justify-center rounded-full bg-black/60">
@@ -165,13 +165,20 @@ function AlbumGrid({ media, onPress }: { media: Attachment[]; onPress?: (index: 
 
 /**
  * PLAN.md 2A media: one photo in its own shape (singlePhotoShape); 2 side by side, 3 as one large plus two stacked,
- * 4 as 2×2; one video as its poster. More than 4, or photos and videos together, only come on imported posts
+ * 4 as 2×2; one video as its poster, in its own shape too. More than 4, or photos and videos together, only come on imported posts
  * (AlbumGrid).
  */
 export function MediaGrid({ media, onPress }: { media: Attachment[]; onPress?: (index: number) => void }) {
   if (media.length > 4 || (media.length > 1 && media.some((m) => m.type === 'video'))) return <AlbumGrid media={media} onPress={onPress} />;
   const video = media.find((m) => m.type === 'video');
-  if (video) return <VideoPoster video={video} className="aspect-video w-full rounded-2xl" />;
+  if (video) {
+    // In its own shape, like a single photo (owner 2026-12-09: a phone's tall video was cut to 16:9); 16:9 when its
+    // size isn't known.
+    if (!(video.width > 0 && video.height > 0)) return <VideoPoster video={video} className="aspect-video w-full rounded-2xl" />;
+    const shape = singlePhotoShape(video.width, video.height);
+    const poster = <VideoPoster video={video} className="h-full w-full rounded-2xl" frame={shape.tall ? `h-full ${shape.className}` : `w-full ${shape.className}`} />;
+    return shape.tall ? <View className="aspect-square w-full flex-row">{poster}</View> : poster;
+  }
   const tiles = media.filter((m) => m.type === 'image');
   if (tiles.length === 0) return null;
   const tap = (i: number, child: React.ReactNode, extra = '') => (
