@@ -107,11 +107,11 @@ describe('Shelf sections', () => {
     ]);
   });
 
-  it('filters by kind: All, Books, Films, TV, Games, Albums, Songs', () => {
+  it('filters by kind: All, Books, Films, TV, Games, Albums, Songs, Things, Bookmarks', () => {
     // Things are back (owner 2026-12-01: THINGS_ENABLED on).
-    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs', 'Things']);
-    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song', 'Thing']);
-    expect(ALL_SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song', 'Thing']);
+    expect(SHELF_FILTERS.map((f) => f.label)).toEqual(['All', 'Books', 'Films', 'TV', 'Games', 'Albums', 'Songs', 'Things', 'Bookmarks']);
+    expect(SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song', 'Thing', 'Bookmark']);
+    expect(ALL_SHELF_KINDS.map((k) => k.label)).toEqual(['Book', 'Film', 'TV', 'Game', 'Album', 'Song', 'Thing', 'Bookmark']);
     expect(shelfSections(all, 'series').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Slow Horses']);
     expect(shelfSections(all, 'book').map((s) => s.title)).toEqual(['Want to read']);
     expect(shelfSections(all, 'song').flatMap((s) => s.entries.map((e) => e.title))).toEqual(['Something']);
@@ -147,7 +147,7 @@ describe('Shelf sections', () => {
   });
 
   it('says each kind properly inside a sentence', () => {
-    expect(ALL_SHELF_KINDS.map((k) => k.a)).toEqual(['a book', 'a film', 'a TV series', 'a game', 'an album', 'a song', 'a thing']);
+    expect(ALL_SHELF_KINDS.map((k) => k.a)).toEqual(['a book', 'a film', 'a TV series', 'a game', 'an album', 'a song', 'a thing', 'a bookmark']);
   });
 
   it('never fails on a kind this app doesn’t know (a newer server)', () => {

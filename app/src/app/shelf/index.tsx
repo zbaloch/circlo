@@ -2,6 +2,7 @@ import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
+import { BookmarkTagsField, tagsWithTyped } from '@/components/bookmark-tags';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/form';
 import { IconButton } from '@/components/icon-button';
@@ -9,12 +10,13 @@ import { Screen } from '@/components/screen';
 import { Sheet } from '@/components/sheet';
 import { EditShelfDetailsSheet } from '@/components/edit-shelf-details-sheet';
 import { ShelfPicker } from '@/components/shelf-picker';
-import { CoverCredit, ShelfAudienceRow, ShelfFactsRow, ShelfFilterChips, ShelfGrid, ShelfPostCard, StateChips } from '@/components/shelf-ui';
+import { CoverCredit, ShelfAudienceRow, ShelfCover, ShelfFactsRow, ShelfFilterChips, ShelfGrid, ShelfPostCard, StateChips } from '@/components/shelf-ui';
 import { loadAddressBook, type AddressBook } from '@/lib/addressbook';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
-import { Text } from '@/components/ui/text';
+import { Text, TextInput } from '@/components/ui/text';
 import { showAlert } from '@/lib/dialog';
+import { openArticle } from '@/lib/open-article';
 import { useSession } from '@/lib/session';
 import {
   addToShelf,
@@ -26,7 +28,9 @@ import {
   removeShelfItem,
   audienceOf,
   setShelfItemAudience,
+  setShelfItemTags,
   SHELF_EVERYONE,
+  shelfTags,
   type ShelfAudience,
   setShelfItemPhoto,
   defaultState,
@@ -61,14 +65,19 @@ export default function ShelfScreen() {
   const [entries, setEntries] = useState<ShelfEntry[] | null>(null);
   const [filter, setFilter] = useState<ShelfFilter>('all');
   const [stateFilter, setStateFilter] = useState<ShelfStateFilter>('all');
+  // Under Bookmarks, one of my tags (a list of links; owner 2026-12-09).
+  const [tag, setTag] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [adding, setAdding] = useState<{ pick: ShelfPick; state: ShelfState; audience: ShelfAudience } | null>(null);
+  // A bookmark also has its title (the page's, which I may change), its tags, and a tag being typed.
+  const [adding, setAdding] = useState<{ pick: ShelfPick; state: ShelfState; audience: ShelfAudience; title: string; tags: string[]; typed: string } | null>(null);
   // My circles, for who sees an item.
   const [book, setBook] = useState<AddressBook | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<ShelfEntry | null>(null);
   // Something I added by name whose title, byline and year I'm changing (owner 2026-12-08).
   const [editing, setEditing] = useState<ShelfEntry | null>(null);
+  // A tag typed in an open bookmark's sheet, not yet added.
+  const [typedTag, setTypedTag] = useState('');
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(() => {
@@ -100,11 +109,15 @@ export default function ShelfScreen() {
     if (!adding) return;
     setBusy(true);
     try {
-      const entry = await addToShelf(adding.pick, adding.state, adding.audience);
+      const bookmark = adding.pick.kind === 'bookmark';
+      const pick = bookmark ? { ...adding.pick, title: adding.title.trim() || adding.pick.title } : adding.pick;
+      const entry = bookmark
+        ? await addToShelf(pick, adding.state, adding.audience, tagsWithTyped(adding.tags, adding.typed))
+        : await addToShelf(pick, adding.state, adding.audience);
       replace(entry);
       setAdding(null);
-      if (thenPost) postAbout(pickFromEntry(entry), entry.state);
-      else showToast('Added to your Shelf');
+      if (thenPost && !bookmark) postAbout(pickFromEntry(entry), entry.state);
+      else showToast(bookmark ? 'Saved to your Shelf' : 'Added to your Shelf');
     } catch {
       showToast('Couldn’t add it. Try again.');
     } finally {
@@ -127,6 +140,27 @@ export default function ShelfScreen() {
       showToast('Couldn’t change it. Try again.');
       load();
     });
+  };
+
+  // A bookmark's tags, all of them, saved as they change.
+  const retag = (e: ShelfEntry, tags: string[]) => {
+    if (!e.itemId) return;
+    setOpen({ ...e, tags });
+    setEntries((all) => (all ?? []).map((x) => (x.itemId === e.itemId ? { ...x, tags } : x)));
+    setShelfItemTags(e.itemId, tags).catch(() => {
+      showToast('Couldn’t change the tags. Try again.');
+      load();
+    });
+  };
+
+  // Closing an entry's sheet keeps a tag still being typed.
+  const closeOpen = () => {
+    if (open?.kind === 'bookmark' && typedTag.trim()) {
+      const tags = tagsWithTyped(open.tags ?? [], typedTag);
+      if (tags !== open.tags) retag(open, tags);
+    }
+    setTypedTag('');
+    setOpen(null);
   };
 
   // Add, change (`pick`) or take off (not `pick`) my own photo of an item without a catalogue cover.
@@ -183,29 +217,41 @@ export default function ShelfScreen() {
         <EmptyState
           icon="library"
           title="Your Shelf"
-          body="Books, films, TV series, games, albums and songs you want to get to, are into now, or have finished. Your connections see your Shelf; mark anything Only me to keep it to yourself."
+          body="Books, films, TV series, games, albums and songs you want to get to, are into now, or have finished, and links to remember. Your connections see your Shelf; mark anything Only me to keep it to yourself."
           actionLabel="Add something"
           onAction={() => setPicking(true)}
         />
       ) : (
         <ScrollView contentContainerClassName="pb-10">
-          <ShelfFilterChips value={filter} onChange={setFilter} state={stateFilter} onStateChange={setStateFilter} />
+          <ShelfFilterChips
+            value={filter}
+            onChange={setFilter}
+            state={stateFilter}
+            onStateChange={setStateFilter}
+            tags={shelfTags(entries)}
+            tag={tag}
+            onTagChange={setTag}
+          />
           <ShelfGrid
             entries={entries}
             filter={filter}
             state={stateFilter}
+            tag={tag}
             own
             empty="Nothing here yet."
             onPress={(e) => () => setOpen(e)}
+            onMore={setOpen}
             onSeeAll={(kind) => {
               setFilter(kind);
               setStateFilter('all');
+              setTag(null);
             }}
           />
         </ScrollView>
       )}
 
       <ShelfPicker
+        bookmarks
         visible={picking}
         initialKind={addKind}
         mine={entries ?? []}
@@ -216,12 +262,43 @@ export default function ShelfScreen() {
         onClose={() => setPicking(false)}
         onPick={(pick) => {
           setPicking(false);
-          setAdding({ pick, state: defaultState(pick.kind, 'now'), audience: SHELF_EVERYONE });
+          // On one of my lists of links, a new bookmark starts with that tag.
+          const tags = pick.kind === 'bookmark' && filter === 'bookmark' && tag ? [tag] : [];
+          setAdding({ pick, state: defaultState(pick.kind, 'now'), audience: SHELF_EVERYONE, title: pick.title, tags, typed: '' });
         }}
       />
 
-      <Sheet visible={!!adding} title="Add to Shelf" onClose={() => setAdding(null)}>
-        {adding ? (
+      <Sheet visible={!!adding} title={adding?.pick.kind === 'bookmark' ? 'Save bookmark' : 'Add to Shelf'} onClose={() => setAdding(null)}>
+        {adding?.pick.kind === 'bookmark' ? (
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 px-5 pb-2">
+            <View className="w-full">
+              <ShelfCover card={{ kind: 'bookmark', cover: adding.pick.cover ?? null }} size="fill" />
+            </View>
+            {adding.pick.description ? (
+              <Text numberOfLines={3} className="text-sm text-muted dark:text-muted-dark">
+                {adding.pick.description}
+              </Text>
+            ) : null}
+            <TextInput
+              accessibilityLabel="Title"
+              placeholder="Title"
+              placeholderTextColor={palette.muted}
+              value={adding.title}
+              maxLength={300}
+              onChangeText={(title) => setAdding({ ...adding, title })}
+              className="rounded-xl border border-border px-3 py-2.5 text-base text-ink dark:border-border-dark dark:text-ink-dark"
+            />
+            <BookmarkTagsField
+              tags={adding.tags}
+              onChange={(tags) => setAdding((a) => a && { ...a, tags })}
+              typed={adding.typed}
+              onTyped={(typed) => setAdding((a) => a && { ...a, typed })}
+              suggestions={shelfTags(entries)}
+            />
+            <ShelfAudienceRow book={book} value={adding.audience} onChange={(audience) => setAdding({ ...adding, audience })} />
+            <Button label="Save bookmark" loading={busy} onPress={() => add(false)} />
+          </ScrollView>
+        ) : adding ? (
           <View className="gap-4 px-5 pb-2">
             <ShelfPostCard card={pickCard(adding.pick, adding.state)} />
             <ShelfFactsRow entry={adding.pick} />
@@ -239,8 +316,37 @@ export default function ShelfScreen() {
         ) : null}
       </Sheet>
 
-      <Sheet visible={!!open} title={open?.title ?? ''} onClose={() => setOpen(null)}>
-        {open ? (
+      <Sheet visible={!!open} title={open?.title ?? ''} onClose={closeOpen}>
+        {open?.kind === 'bookmark' ? (
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-1 px-5 pb-2">
+            {open.description ? (
+              <Text numberOfLines={3} className="pb-1 text-sm text-muted dark:text-muted-dark">
+                {open.description}
+              </Text>
+            ) : null}
+            {open.url ? (
+              <SheetRow
+                icon="open-outline"
+                label="Open link"
+                onPress={() => {
+                  if (open.url) void openArticle(open.url, palette);
+                  closeOpen();
+                }}
+              />
+            ) : null}
+            <BookmarkTagsField tags={open.tags ?? []} onChange={(tags) => retag(open, tags)} typed={typedTag} onTyped={setTypedTag} suggestions={shelfTags(entries)} />
+            <ShelfAudienceRow book={book} value={audienceOf(open)} onChange={(audience) => showTo(open, audience)} />
+            <SheetRow
+              icon="create-outline"
+              label="Edit title"
+              onPress={() => {
+                closeOpen();
+                setEditing(open);
+              }}
+            />
+            <SheetRow icon="trash-outline" label="Remove from Shelf" danger onPress={() => remove(open)} />
+          </ScrollView>
+        ) : open ? (
           <View className="gap-1 px-5 pb-2">
             <ShelfFactsRow entry={open} className="pb-2" />
             <StateChips kind={open.kind} selected={open.state} onSelect={(state) => move(open, state)} />
@@ -316,7 +422,7 @@ export default function ShelfScreen() {
 }
 
 function SheetRow({ icon, label, danger, onPress }: {
-  icon: 'create-outline' | 'pencil-outline' | 'chatbubble-outline' | 'trash-outline' | 'image-outline' | 'close';
+  icon: 'create-outline' | 'pencil-outline' | 'chatbubble-outline' | 'trash-outline' | 'image-outline' | 'close' | 'open-outline';
   label: string;
   danger?: boolean;
   onPress: () => void;

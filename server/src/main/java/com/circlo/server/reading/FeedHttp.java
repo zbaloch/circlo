@@ -141,6 +141,15 @@ public class FeedHttp {
         return fetch(url, etag, modified, FEED_ACCEPT, MAX_BYTES);
     }
 
+    private static final String PAGE_ACCEPT = "text/html, application/xhtml+xml;q=0.9, */*;q=0.5";
+    /** How much of a web page is read for its preview (a Shelf bookmark): its head is near the start. */
+    static final int MAX_PAGE_BYTES = 1024 * 1024;
+
+    /** A web page, for a bookmark's preview: only its first {@link #MAX_PAGE_BYTES}, a longer page is cut there. */
+    public Response page(URI url) throws Failed {
+        return fetch(url, null, null, PAGE_ACCEPT, MAX_PAGE_BYTES, null, true);
+    }
+
     /** An article image or a source's logo: no conditional headers, at most {@link #MAX_IMAGE_BYTES}. */
     public Response image(URI url) throws Failed {
         return fetch(url, null, null, IMAGE_ACCEPT, MAX_IMAGE_BYTES, null);
@@ -155,10 +164,16 @@ public class FeedHttp {
     }
 
     private Response fetch(URI url, String etag, String modified, String accept, int maxBytes) throws Failed {
-        return fetch(url, etag, modified, accept, maxBytes, null);
+        return fetch(url, etag, modified, accept, maxBytes, null, false);
     }
 
     private Response fetch(URI url, String etag, String modified, String accept, int maxBytes, java.util.Set<String> types) throws Failed {
+        return fetch(url, etag, modified, accept, maxBytes, types, false);
+    }
+
+    /** `cut`: a body longer than `maxBytes` is cut there instead of refused. */
+    private Response fetch(URI url, String etag, String modified, String accept, int maxBytes, java.util.Set<String> types, boolean cut)
+            throws Failed {
         URI at = url;
         try {
             for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -200,10 +215,15 @@ public class FeedHttp {
                     }
                     HttpEntity entity = res.getEntity();
                     byte[] body = entity == null ? new byte[0] : readBody(entity.getContent(), maxBytes, get::cancel);
-                    if (body.length > maxBytes) {
-                        throw new Failed();
+                    // A page cut short leaves the rest unread, so its connection is dropped (not `used`).
+                    boolean whole = body.length <= maxBytes;
+                    if (!whole) {
+                        if (!cut) {
+                            throw new Failed();
+                        }
+                        body = java.util.Arrays.copyOf(body, maxBytes);
                     }
-                    used = true;
+                    used = whole;
                     return new Response(200, at, header(res, "Content-Type", 1000, ""), body, header(res, "ETag", 512, null),
                             header(res, "Last-Modified", 100, null));
                 } finally {

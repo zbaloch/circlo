@@ -4770,6 +4770,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/shelf/bookmarks/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A link's preview for a bookmark (owner 2026-12-09), read by the server from public addresses only and remembered for a day: the page's title, its line about itself and its picture (a signed Circlo image path). When the page can't be read, found is false and the title is the site's name. 60 a minute (with saving bookmarks). Errors invalid_url (400) */
+        get: {
+            parameters: {
+                query: {
+                    url: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The preview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            title: string;
+                            description?: string | null;
+                            image?: string | null;
+                            found: boolean;
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/shelf": {
         parameters: {
             query?: never;
@@ -4779,7 +4824,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add to my Shelf (seen by my connections unless onlyMe), or move the item already there to this state. A catalogue entry I searched for in the last day takes its title, byline, year and cover from the catalogue. Errors invalid_title, invalid_source, shelf_full (400) */
+        /** Add to my Shelf (seen by my connections unless onlyMe), or move the item already there to this state. A catalogue entry I searched for in the last day takes its title, byline, year and cover from the catalogue. A bookmark (kind bookmark, url) is saved with its page's preview, its title mine if given else the page's; saving a link I already have changes that bookmark (title if given, audience, tags). Errors invalid_title, invalid_source, shelf_full, invalid_url, invalid_tag, too_many_tags (400) */
         post: {
             parameters: {
                 query?: never;
@@ -4868,6 +4913,8 @@ export interface paths {
                         photoKey?: string;
                         /** @description Take my own photo off (posts about it keep theirs) */
                         removePhoto?: boolean;
+                        /** @description All of my tags for it (a bookmark's), replacing the ones it had */
+                        tags?: string[];
                     };
                 };
             };
@@ -4896,7 +4943,7 @@ export interface paths {
         get?: never;
         /**
          * Change the title, byline and year of something I added by name; posts about it keep what they said
-         * @description A catalogue entry's details are the catalogue's (400 from_catalogue). Another of my typed items of that kind with this title is 409 already_on_shelf.
+         * @description A catalogue entry's details are the catalogue's (400 from_catalogue). Another of my typed items of that kind with this title is 409 already_on_shelf. A bookmark takes only its title.
          */
         put: {
             parameters: {
@@ -6161,8 +6208,11 @@ export interface components {
         };
         /** @enum {string} */
         ImportSource: "instagram" | "facebook" | "snapchat";
-        /** @enum {string} */
-        ShelfKind: "book" | "film" | "series" | "album" | "song" | "game" | "thing";
+        /**
+         * @description bookmark (owner 2026-12-09): a saved link; only apps that send bookmarks in X-Circlo-Features get them
+         * @enum {string}
+         */
+        ShelfKind: "book" | "film" | "series" | "album" | "song" | "game" | "thing" | "bookmark";
         /** @enum {string} */
         ShelfState: "want" | "now" | "finished" | "dropped";
         /** @enum {string} */
@@ -6212,6 +6262,12 @@ export interface components {
             source?: string | null;
             /** @description Mine only: its catalogue id */
             sourceId?: string | null;
+            /** @description A bookmark's link (open it; the app doesn't show it) */
+            url?: string | null;
+            /** @description A bookmark's page's line about itself */
+            description?: string | null;
+            /** @description Mine only: a bookmark's tags, in my order */
+            tags?: string[];
         };
         /** @description Who sees an item on my Shelf (owner 2026-12-01): everyone (my connections), circle (the people in one of my circles, as it is now; `circle` its id, else invalid_audience) or onlyMe. Returned only to me. Deleting the circle makes its items onlyMe. A new item from a post gets the post's audience (several circles: onlyMe). */
         ShelfAudience: {
@@ -6235,6 +6291,10 @@ export interface components {
             copyOf?: components["schemas"]["Id"];
             /** @description My own photo for something without a catalogue cover */
             photoKey?: string;
+            /** @description A bookmark's link: an http or https address */
+            url?: string;
+            /** @description A bookmark's tags: trimmed, without a leading #, each once whatever its case; up to 20 of up to 40 characters */
+            tags?: string[];
         };
         /** @description One of my items (itemId), or a new one as in NewShelfItem */
         PostShelf: {

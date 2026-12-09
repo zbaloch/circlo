@@ -4,6 +4,7 @@ import com.circlo.server.media.Attachments;
 import com.circlo.server.posts.PostAccess;
 import com.circlo.server.storage.MediaUrlSigner;
 import com.circlo.server.reading.ReadingImages;
+import com.circlo.server.reading.UrlGuard;
 import com.circlo.server.web.ApiException;
 import com.circlo.server.web.ClientFeatures;
 import com.circlo.server.web.Ids;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,20 +39,25 @@ import org.springframework.stereotype.Component;
 @Component
 public class ShelfItems {
 
-    public static final String KINDS = "book|film|series|album|song|game|thing";
+    public static final String KINDS = "book|film|series|album|song|game|thing|bookmark";
     public static final String STATES = "want|now|finished|dropped";
     public static final String SOURCES = "openlibrary|tmdb|musicbrainz|igdb|wikidata";
     static final int MAX_ITEMS = 5_000;
     static final int MAX_TITLE = 300;
+    /** A tag's length, and how many an item may have (bookmarks, owner 2026-12-09). */
+    static final int MAX_TAG = 40;
+    static final int MAX_TAGS = 20;
 
     /**
      * An item to add (or move to `state`): a catalogue entry (`source`, `sourceId`) or a typed title. `onlyMe`: kept
-     * from my connections (new items are seen by them unless this is true).
+     * from my connections (new items are seen by them unless this is true). A bookmark has its `url` (its title is the
+     * page's unless given) and my `tags`.
      */
     public record NewItem(@NotNull @Pattern(regexp = KINDS) String kind, @NotNull @Pattern(regexp = STATES) String state,
             @Pattern(regexp = SOURCES) String source, @Pattern(regexp = "[A-Za-z0-9:_-]{1,100}") String sourceId,
             @Size(max = 4 * MAX_TITLE) String title, @Size(max = 4 * MAX_TITLE) String byline, @Min(1) @Max(2100) Integer year,
-            Boolean onlyMe, UUID copyOf, @Pattern(regexp = "[0-9a-f]{64}") String photoKey, @jakarta.validation.Valid ItemAudience audience) {}
+            Boolean onlyMe, UUID copyOf, @Pattern(regexp = "[0-9a-f]{64}") String photoKey, @jakarta.validation.Valid ItemAudience audience,
+            @Size(max = 4096) String url, @Size(max = 100) List<@Size(max = 400) String> tags) {}
 
     /**
      * Who sees an item, as the app sends and gets it (owner 2026-12-01): `everyone` (my connections), `circle` (the
@@ -120,16 +127,19 @@ public class ShelfItems {
     /**
      * An item on my own Shelf; `postId` is my newest post about it, if any; `onlyMe`: kept from my connections;
      * `source`/`sourceId`: the catalogue entry it came from (null when typed), so the app can tell what's already there.
+     * A bookmark's `url` and `description` (the page's line about itself); `tags`, mine only, in my order.
      */
     public record MyItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
-            Instant updatedAt, boolean onlyMe, String source, String sourceId, String coverCredit, boolean ownPhoto, ItemAudience audience) {}
+            Instant updatedAt, boolean onlyMe, String source, String sourceId, String coverCredit, boolean ownPhoto, ItemAudience audience,
+            String url, String description, List<String> tags) {}
 
     /**
      * An item on a connection's Shelf; `postId` is their newest post about it that I may see, if any. Its id and
-     * catalogue entry let me add it to my own Shelf (`NewItem.copyOf`) and tell whether I have it already.
+     * catalogue entry let me add it to my own Shelf (`NewItem.copyOf`) and tell whether I have it already. A bookmark's
+     * `url` (so a tap opens it) and `description`; never its owner's tags.
      */
     public record TheirItem(UUID itemId, String kind, String state, String title, String byline, Integer year, String cover, UUID postId,
-            Instant updatedAt, String coverCredit, String source, String sourceId) {}
+            Instant updatedAt, String coverCredit, String source, String sourceId, String url, String description) {}
 
     private final JdbcTemplate jdbc;
     private final ShelfCatalogs catalogs;
@@ -157,14 +167,16 @@ public class ShelfItems {
             "song", List.of("Listened to", "Listened to", "Listened to", "Listened to"),
             "game", List.of("Backlog", "Playing", "Played", "Dropped"),
             // Things (owner 2026-12-01): stuff I want, have, or had (sold, given away, thrown out, stopped working). No Dropped.
-            "thing", List.of("Want", "Have", "Had", "Had"));
+            "thing", List.of("Want", "Have", "Had", "Had"),
+            // Bookmarks (owner 2026-12-09): links, just saved.
+            "bookmark", List.of("Saved", "Saved", "Saved", "Saved"));
 
     /**
-     * The state an item of `kind` is kept in: a song is always heard (finished); a thing can't be dropped. Anything
+     * The state an item of `kind` is kept in: a song is always heard (finished), a bookmark saved (finished); a thing can't be dropped. Anything
      * else as asked.
      */
     static String stateFor(String kind, String state) {
-        if ("song".equals(kind)) {
+        if ("song".equals(kind) || "bookmark".equals(kind)) {
             return "finished";
         }
         if ("thing".equals(kind) && "dropped".equals(state)) {
@@ -179,12 +191,14 @@ public class ShelfItems {
      */
     public static boolean understood(String kind, String state) {
         return ClientFeatures.has("shelf") && (!"thing".equals(kind) || ClientFeatures.has("things"))
+                && (!"bookmark".equals(kind) || ClientFeatures.has("bookmarks"))
                 && (!"dropped".equals(state) || ClientFeatures.has("dropped"));
     }
 
     /** Leaves out of a Shelf list the kinds and states the calling app doesn't know (`i` is shelf_items). */
     private static String knownKinds() {
-        return (ClientFeatures.has("things") ? "" : " AND i.kind <> 'thing'") + (ClientFeatures.has("dropped") ? "" : " AND i.state <> 'dropped'");
+        return (ClientFeatures.has("things") ? "" : " AND i.kind <> 'thing'") + (ClientFeatures.has("dropped") ? "" : " AND i.state <> 'dropped'")
+                + (ClientFeatures.has("bookmarks") ? "" : " AND i.kind <> 'bookmark'");
     }
 
     static String words(String kind, String state) {
@@ -204,8 +218,14 @@ public class ShelfItems {
 
     // ---------- my Shelf ----------
 
-    /** Adds an item to my Shelf, or moves the one already there to `state`. Returns its id. */
-    public UUID add(byte[] me, NewItem n) {
+    /**
+     * Adds an item to my Shelf, or moves the one already there to `state`. Returns its id. A bookmark comes with its
+     * address as {@link #bookmarkUrl} made it and its `preview` (read before, outside any transaction).
+     */
+    public UUID add(byte[] me, NewItem n, URI url, LinkPreviews.Preview preview) {
+        if (n.copyOf() == null && "bookmark".equals(n.kind())) {
+            return addBookmark(me, n, url, preview);
+        }
         if (n.copyOf() != null) {
             Copied c = copyable(me, n.copyOf());
             ShelfCatalogs.Found f = c.found();
@@ -225,18 +245,125 @@ public class ShelfItems {
         return Ids.uuid(id);
     }
 
+    /** A bookmark's address from what the app sent: an absolute http(s) address, else 400 invalid_url. */
+    public static URI bookmarkUrl(String given) {
+        URI url = UrlGuard.parseInput(given);
+        if (url == null) {
+            throw ApiException.badRequest("invalid_url");
+        }
+        return url;
+    }
+
+    /**
+     * Saves a link on my Shelf (owner 2026-12-09) with its page's preview, or changes the bookmark I already have of it
+     * (its title if given, who sees it, my tags). The title is mine if I gave one, else the page's.
+     */
+    private UUID addBookmark(byte[] me, NewItem n, URI url, LinkPreviews.Preview preview) {
+        String address = url.toString();
+        if (address.length() > 2048) {
+            throw ApiException.badRequest("invalid_url");
+        }
+        byte[] hash = sha256(address);
+        String title = clean(n.title());
+        List<String> tags = n.tags() == null ? null : tags(n.tags());
+        Visibility seen = visibility(me, n.audience(), n.onlyMe());
+        Timestamp now = Timestamp.from(Instant.now());
+        List<byte[]> existing = jdbc.query("SELECT id FROM shelf_items WHERE user_id = ? AND url_hash = ? FOR UPDATE", (rs, i) -> rs.getBytes(1), me, hash);
+        byte[] id;
+        if (!existing.isEmpty()) {
+            id = existing.get(0);
+            if (title != null) {
+                jdbc.update("UPDATE shelf_items SET title = ? WHERE id = ?", title, id);
+            }
+            jdbc.update("UPDATE shelf_items SET updated_at = ? WHERE id = ?", now, id);
+            if (seen != null) {
+                jdbc.update("UPDATE shelf_items SET only_me = ?, circle_id = ? WHERE id = ?", seen.onlyMe(), seen.circle(), id);
+            }
+        } else {
+            Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM shelf_items WHERE user_id = ?", Integer.class, (Object) me);
+            if (count != null && count >= MAX_ITEMS) {
+                throw ApiException.badRequest("shelf_full");
+            }
+            Visibility v = seen != null ? seen : Visibility.EVERYONE;
+            id = Ids.bytes(Ids.newId());
+            jdbc.update("""
+                    INSERT INTO shelf_items (id, user_id, kind, state, title, description, url, url_hash, cover_url, only_me, circle_id,
+                      created_at, updated_at)
+                    VALUES (?, ?, 'bookmark', 'finished', ?, ?, ?, ?, ?, ?, ?, ?, ?)""", id, me, title != null ? title : preview.title(),
+                    preview.description(), address, hash, preview.image(), v.onlyMe(), v.circle(), now, now);
+        }
+        if (tags != null) {
+            setTags(id, tags);
+        }
+        return Ids.uuid(id);
+    }
+
+    private static byte[] sha256(String s) {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256").digest(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * My tags as given, tidied: trimmed, runs of spaces made one, without a leading #, each once whatever its case (the
+     * first spelling kept), in the order given; empty ones dropped. Longer than {@link #MAX_TAG} is 400 invalid_tag,
+     * more than {@link #MAX_TAGS} 400 too_many_tags.
+     */
+    static List<String> tags(List<String> given) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String g : given) {
+            if (g == null) {
+                continue;
+            }
+            String t = g.strip().replaceAll("\\s+", " ");
+            while (t.startsWith("#")) {
+                t = t.substring(1).strip();
+            }
+            if (t.isEmpty()) {
+                continue;
+            }
+            if (t.codePointCount(0, t.length()) > MAX_TAG) {
+                throw ApiException.badRequest("invalid_tag");
+            }
+            out.putIfAbsent(t.toLowerCase(java.util.Locale.ROOT), t);
+        }
+        if (out.size() > MAX_TAGS) {
+            throw ApiException.badRequest("too_many_tags");
+        }
+        return List.copyOf(out.values());
+    }
+
+    private void setTags(byte[] itemId, List<String> tags) {
+        jdbc.update("DELETE FROM shelf_tags WHERE item_id = ?", (Object) itemId);
+        for (int i = 0; i < tags.size(); i++) {
+            jdbc.update("INSERT INTO shelf_tags (item_id, tag, position) VALUES (?, ?, ?)", itemId, tags.get(i), i);
+        }
+    }
+
+    /** My tags on my items, each item's in my order. */
+    private Map<UUID, List<String>> tagsOf(byte[] me) {
+        Map<UUID, List<String>> out = new HashMap<>();
+        jdbc.query("SELECT t.item_id, t.tag FROM shelf_tags t JOIN shelf_items i ON i.id = t.item_id WHERE i.user_id = ? ORDER BY t.position",
+                rs -> {
+                    out.computeIfAbsent(Ids.uuid(rs.getBytes(1)), k -> new ArrayList<>()).add(rs.getString(2));
+                }, (Object) me);
+        return out;
+    }
+
     /** A connection's item to copy: as the catalogue described it, and their own photo of it, if any. */
     private record Copied(ShelfCatalogs.Found found, String photoKey) {}
 
     /**
      * An item on a connection's Shelf that I may add to mine (owner 2026-12-01): theirs, not Only me, of a kind my app
      * knows. Copied as it is (title, byline, year, the catalogue's cover and its credit, or their own photo), so the
-     * catalogue isn't asked again. Anything else is 404, as if it didn't exist.
+     * catalogue isn't asked again. Anything else is 404, as if it didn't exist; so is a bookmark (not copied for now).
      */
     private Copied copyable(byte[] me, UUID itemId) {
         return jdbc.query("""
                 SELECT i.kind, i.source, i.source_id, i.title, i.byline, i.year_num, i.cover_url, i.cover_credit, i.photo_key FROM shelf_items i
-                 WHERE i.id = ? AND i.only_me = FALSE AND (i.user_id = ? OR EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted'
+                 WHERE i.id = ? AND i.only_me = FALSE AND i.kind <> 'bookmark' AND (i.user_id = ? OR EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted'
                    AND ((f.user_a = i.user_id AND f.user_b = ?) OR (f.user_b = i.user_id AND f.user_a = ?))))""" + IN_CIRCLE + knownKinds(),
                 (rs, n) -> new Copied(new ShelfCatalogs.Found(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         rs.getString(5), rs.getObject(6, Integer.class), rs.getString(7), rs.getString(8)), rs.getString(9)),
@@ -320,7 +447,7 @@ public class ShelfItems {
      * Moves my item to another state and/or keeps it from my connections (or shows it again). Only a new state counts
      * as a change for the Shelf's order. Someone else's item is 404.
      */
-    public void change(byte[] me, UUID itemId, String state, Visibility seen, String photoKey, boolean removePhoto) {
+    public void change(byte[] me, UUID itemId, String state, Visibility seen, String photoKey, boolean removePhoto, List<String> tags) {
         byte[] id = Ids.bytes(itemId);
         List<String> kind = jdbc.query("SELECT kind FROM shelf_items WHERE id = ? AND user_id = ? FOR UPDATE", (rs, i) -> rs.getString(1), id, me);
         if (kind.isEmpty()) {
@@ -338,9 +465,12 @@ public class ShelfItems {
         if (seen != null) {
             jdbc.update("UPDATE shelf_items SET only_me = ?, circle_id = ? WHERE id = ?", seen.onlyMe(), seen.circle(), id);
         }
+        if (tags != null) {
+            setTags(id, tags(tags));
+        }
     }
 
-    /** The title, byline and year of something I added by name (see ShelfController.details). */
+    /** The title, byline and year of something I added by name (see ShelfController.details); a bookmark's title only. */
     public void details(byte[] me, UUID itemId, String title, String byline, Integer year) {
         byte[] id = Ids.bytes(itemId);
         record Item(String kind, boolean typed) {}
@@ -352,6 +482,11 @@ public class ShelfItems {
         String t = clean(title);
         if (t == null) {
             throw ApiException.badRequest("invalid_title");
+        }
+        if ("bookmark".equals(item.kind())) {
+            // Found by their address, so any two may share a title; they have no byline or year.
+            jdbc.update("UPDATE shelf_items SET title = ? WHERE id = ?", t, id);
+            return;
         }
         // Adding by name finds the item by kind and title, so two with the same title would be one I can't reach.
         Integer same = jdbc.queryForObject("SELECT COUNT(*) FROM shelf_items WHERE user_id = ? AND source IS NULL AND kind = ? AND LOWER(title) = LOWER(?) AND id <> ?",
@@ -395,16 +530,22 @@ public class ShelfItems {
         all[0] = me;
         System.arraycopy(args, 0, all, 1, args.length);
         Instant now = Instant.now();
+        Map<UUID, List<String>> tags = tagsOf(me);
         return jdbc.query("""
                 SELECT i.id, i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id
-                         ORDER BY p.created_at DESC LIMIT 1), i.only_me, i.source, i.source_id, i.cover_credit, i.photo_key, i.circle_id
+                         ORDER BY p.created_at DESC LIMIT 1), i.only_me, i.source, i.source_id, i.cover_credit, i.photo_key, i.circle_id,
+                       i.url, i.description
                   FROM shelf_items i WHERE i.user_id = ? """ + filter + " ORDER BY i.updated_at DESC",
-                (rs, n) -> new MyItem(Ids.uuid(rs.getBytes(1)), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
-                        rs.getObject(6, Integer.class), cover(rs.getString(14), rs.getString(7), now),
-                        rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)), rs.getTimestamp(8).toInstant(), rs.getBoolean(10),
-                        rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14) != null,
-                        new Visibility(rs.getBoolean(10), rs.getObject(15, Integer.class)).view()), all);
+                (rs, n) -> {
+                    UUID id = Ids.uuid(rs.getBytes(1));
+                    return new MyItem(id, rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
+                            rs.getObject(6, Integer.class), cover(rs.getString(14), rs.getString(7), now),
+                            rs.getBytes(9) == null ? null : Ids.uuid(rs.getBytes(9)), rs.getTimestamp(8).toInstant(), rs.getBoolean(10),
+                            rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14) != null,
+                            new Visibility(rs.getBoolean(10), rs.getObject(15, Integer.class)).view(), rs.getString(16), rs.getString(17),
+                            tags.getOrDefault(id, List.of()));
+                }, all);
     }
 
     /**
@@ -421,17 +562,17 @@ public class ShelfItems {
         args.addAll(List.of(ownerId, viewer, ownerId, ownerId, viewer));
         return jdbc.query("""
                 SELECT i.kind, i.state, i.title, i.byline, i.year_num, i.cover_url, i.updated_at,
-                       i.cover_credit, i.photo_key, i.id, i.source, i.source_id,
+                       i.cover_credit, i.photo_key, i.id, i.source, i.source_id, i.url, i.description,
                        (SELECT ps.post_id FROM post_shelf ps JOIN posts p ON p.id = ps.post_id WHERE ps.item_id = i.id AND """
                 + PostAccess.VISIBLE + """
-                         ORDER BY p.created_at DESC LIMIT 1)
+                         ORDER BY p.created_at DESC LIMIT 1) AS newest_post
                   FROM shelf_items i
                  WHERE i.user_id = ? AND i.only_me = FALSE AND ? IN """ + PostAccess.FRIENDS + IN_CIRCLE + knownKinds()
                 + " ORDER BY i.updated_at DESC LIMIT 5000",
                 (rs, n) -> new TheirItem(Ids.uuid(rs.getBytes(10)), rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         rs.getObject(5, Integer.class), cover(rs.getString(9), rs.getString(6), now),
-                        rs.getBytes(13) == null ? null : Ids.uuid(rs.getBytes(13)), rs.getTimestamp(7).toInstant(), rs.getString(8),
-                        rs.getString(11), rs.getString(12)),
+                        rs.getBytes(15) == null ? null : Ids.uuid(rs.getBytes(15)), rs.getTimestamp(7).toInstant(), rs.getString(8),
+                        rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14)),
                 args.toArray());
     }
 
@@ -450,13 +591,16 @@ public class ShelfItems {
             if (kind.isEmpty()) {
                 throw ApiException.badRequest("unknown_shelf_item");
             }
+            if ("bookmark".equals(kind.get(0))) {
+                throw ApiException.badRequest("invalid_shelf"); // bookmarks aren't posted about (yet)
+            }
             jdbc.update("UPDATE shelf_items SET state = ?, updated_at = ? WHERE id = ?", stateFor(kind.get(0), s.state()),
                     Timestamp.from(Instant.now()), item);
             if (s.photoKey() != null) {
                 setPhoto(me, item, s.photoKey());
             }
         } else {
-            if (s.kind() == null) {
+            if (s.kind() == null || "bookmark".equals(s.kind())) {
                 throw ApiException.badRequest("invalid_shelf");
             }
             item = upsert(me, s.kind(), s.state(), s.source(), s.sourceId(), s.title(), s.byline(), s.year(), null, ifNew, null);
@@ -505,9 +649,10 @@ public class ShelfItems {
     /** My Shelf for the data export: everything I put there, with where each entry came from. */
     public List<Map<String, Object>> export(byte[] me) {
         List<Map<String, Object>> out = new ArrayList<>();
+        Map<UUID, List<String>> tags = tagsOf(me);
         jdbc.query("""
                 SELECT i.kind, i.state, i.title, i.byline, i.year_num, i.source, i.source_id, i.created_at, i.updated_at, i.only_me, i.photo_key,
-                       c.name FROM shelf_items i LEFT JOIN circles c ON c.owner_id = i.user_id AND c.id = i.circle_id
+                       c.name, i.id, i.url, i.description FROM shelf_items i LEFT JOIN circles c ON c.owner_id = i.user_id AND c.id = i.circle_id
                  WHERE i.user_id = ? ORDER BY i.created_at""", rs -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("kind", rs.getString(1));
@@ -522,6 +667,11 @@ public class ShelfItems {
             m.put("onlyMe", rs.getBoolean(10));
             m.put("circle", rs.getString(12));
             m.put("photo", rs.getString(11) == null ? null : signer.url(rs.getString(11)));
+            if (rs.getString(14) != null) {
+                m.put("url", rs.getString(14));
+                m.put("description", rs.getString(15));
+            }
+            m.put("tags", tags.getOrDefault(Ids.uuid(rs.getBytes(13)), List.of()));
             out.add(m);
         }, (Object) me);
         return out;

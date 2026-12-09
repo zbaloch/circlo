@@ -100,6 +100,8 @@ public class ShelfCatalogs {
         return switch (kind) {
             case "film", "series" -> !props.tmdbToken().isEmpty();
             case "game" -> !props.igdbClientId().isEmpty() && !props.igdbClientSecret().isEmpty();
+            // Bookmarks are links, not catalogue entries.
+            case "bookmark" -> false;
             default -> true;
         };
     }

@@ -1998,12 +1998,38 @@ paths:
                   explicit: { type: boolean, nullable: true }
         "400": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
+  /v1/shelf/bookmarks/preview:
+    get:
+      summary: >-
+        A link's preview for a bookmark (owner 2026-12-09), read by the server from public addresses only and remembered
+        for a day: the page's title, its line about itself and its picture (a signed Circlo image path). When the page
+        can't be read, found is false and the title is the site's name. 60 a minute (with saving bookmarks). Errors
+        invalid_url (400)
+      parameters:
+        - { name: url, in: query, required: true, schema: { type: string, maxLength: 4096 } }
+      responses:
+        "200":
+          description: The preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [title, found]
+                properties:
+                  title: { type: string }
+                  description: { type: [string, "null"] }
+                  image: { type: [string, "null"] }
+                  found: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /v1/shelf:
     post:
       summary: >-
         Add to my Shelf (seen by my connections unless onlyMe), or move the item already there to this state. A catalogue entry I searched for
-        in the last day takes its title, byline, year and cover from the catalogue. Errors invalid_title,
-        invalid_source, shelf_full (400)
+        in the last day takes its title, byline, year and cover from the catalogue. A bookmark (kind bookmark, url) is
+        saved with its page's preview, its title mine if given else the page's; saving a link I already have changes
+        that bookmark (title if given, audience, tags). Errors invalid_title, invalid_source, shelf_full, invalid_url,
+        invalid_tag, too_many_tags (400)
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/NewShelfItem" } } }
@@ -2027,6 +2053,7 @@ paths:
                 audience: { $ref: "#/components/schemas/ShelfAudience" }
                 photoKey: { type: string, pattern: "^[0-9a-f]{64}$", description: "My own photo (an upload of mine from the last day); only for an item without a catalogue cover, else has_cover (400)" }
                 removePhoto: { type: boolean, description: "Take my own photo off (posts about it keep theirs)" }
+                tags: { type: array, maxItems: 100, items: { type: string }, description: "All of my tags for it (a bookmark's), replacing the ones it had" }
       responses:
         "200": { description: The item, content: { application/json: { schema: { $ref: "#/components/schemas/MyShelfItem" } } } }
         "404": { $ref: "#/components/responses/Error" }
@@ -2040,7 +2067,7 @@ paths:
   /v1/shelf/{itemId}/details:
     put:
       summary: Change the title, byline and year of something I added by name; posts about it keep what they said
-      description: A catalogue entry's details are the catalogue's (400 from_catalogue). Another of my typed items of that kind with this title is 409 already_on_shelf.
+      description: A catalogue entry's details are the catalogue's (400 from_catalogue). Another of my typed items of that kind with this title is 409 already_on_shelf. A bookmark takes only its title.
       parameters:
         - { name: itemId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
       requestBody:
@@ -2717,7 +2744,10 @@ components:
           format: date-time
           description: When its author last changed its words (owner 2026-12-08); null if never
     ImportSource: { type: string, enum: [instagram, facebook, snapchat] }
-    ShelfKind: { type: string, enum: [book, film, series, album, song, game, thing] }
+    ShelfKind:
+      type: string
+      enum: [book, film, series, album, song, game, thing, bookmark]
+      description: "bookmark (owner 2026-12-09): a saved link; only apps that send bookmarks in X-Circlo-Features get them"
     ShelfState: { type: string, enum: [want, now, finished, dropped] }
     ShelfSource: { type: string, enum: [openlibrary, tmdb, musicbrainz, igdb, wikidata] }
     ShelfCard:
@@ -2761,6 +2791,9 @@ components:
         ownPhoto: { type: boolean, description: "Mine only: the cover is my own photo (I can change or remove it)" }
         source: { type: [string, "null"], description: "Mine only: the catalogue it came from (null when typed)" }
         sourceId: { type: [string, "null"], description: "Mine only: its catalogue id" }
+        url: { type: [string, "null"], description: "A bookmark's link (open it; the app doesn't show it)" }
+        description: { type: [string, "null"], description: "A bookmark's page's line about itself" }
+        tags: { type: array, items: { type: string }, description: "Mine only: a bookmark's tags, in my order" }
     ShelfAudience:
       type: object
       description: >-
@@ -2788,6 +2821,12 @@ components:
           $ref: "#/components/schemas/Id"
           description: An item on a connection's Shelf to add to mine as it is (its cover too); 404 unless I may see it
         photoKey: { type: string, pattern: "^[0-9a-f]{64}$", description: "My own photo for something without a catalogue cover" }
+        url: { type: string, maxLength: 4096, description: "A bookmark's link: an http or https address" }
+        tags:
+          type: array
+          maxItems: 100
+          items: { type: string }
+          description: "A bookmark's tags: trimmed, without a leading #, each once whatever its case; up to 20 of up to 40 characters"
     PostShelf:
       type: object
       required: [state]

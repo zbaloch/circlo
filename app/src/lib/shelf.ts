@@ -53,6 +53,11 @@ export type ShelfEntry = ShelfCard & {
   sourceId?: string;
   postId: string | null;
   updatedAtMs: number;
+  /** A bookmark's link (opened on a tap, never shown) and its page's line about itself. */
+  url?: string;
+  description?: string | null;
+  /** Mine only: a bookmark's tags, in my order. */
+  tags?: string[];
 };
 
 /** A catalogue search result. */
@@ -79,6 +84,9 @@ export type ShelfPick = {
   coverCredit?: string | null;
   /** My own photo picked for it (something without a cover), uploaded when it's added or posted. */
   photo?: PickedMedia | null;
+  /** A bookmark's link and its page's line about itself (from its preview). */
+  url?: string;
+  description?: string | null;
 };
 
 /**
@@ -94,10 +102,15 @@ export const ALL_SHELF_KINDS: { kind: ShelfKind; label: string; filter: string; 
   { kind: 'song', label: 'Song', filter: 'Songs', a: 'a song', plural: 'songs', icon: 'musical-notes-outline', byline: 'Artist' },
   // Things (owner 2026-12-01): a car, a camera, a bag… found on Wikidata (photos from Wikimedia Commons) or typed.
   { kind: 'thing', label: 'Thing', filter: 'Things', a: 'a thing', plural: 'things', icon: 'cube-outline', byline: 'What it is' },
+  // Bookmarks (owner 2026-12-09): links to remember, saved with their page's preview, tagged into lists.
+  { kind: 'bookmark', label: 'Bookmark', filter: 'Bookmarks', a: 'a bookmark', plural: 'bookmarks', icon: 'bookmark-outline', byline: 'Site' },
 ];
 
 /** The kinds people can pick and filter by: Thing only while THINGS_ENABLED (lib/features). */
 export const SHELF_KINDS = ALL_SHELF_KINDS.filter((k) => THINGS_ENABLED || k.kind !== 'thing');
+
+/** The kinds a post can be about: not bookmarks (they're links to remember, not something to post about). */
+export const POSTABLE_KINDS = SHELF_KINDS.filter((k) => k.kind !== 'bookmark');
 
 /** A kind's words and icon; one this app doesn't know shows as a book rather than failing. */
 export function kindInfo(kind: ShelfKind) {
@@ -116,6 +129,7 @@ const WORDS: Record<ShelfKind, Partial<Record<ShelfState, string>>> = {
   album: { want: 'Want to listen', now: 'Listening', finished: 'Listened', dropped: 'Dropped' },
   song: { finished: 'Listened to' },
   thing: { want: 'Want', now: 'Have', finished: 'Had' },
+  bookmark: { finished: 'Saved' },
 };
 
 /** Every state, in the order they're offered: want, now, finished, dropped. */
@@ -190,8 +204,8 @@ const SECTION_ORDER: { state: ShelfState; title: string }[] = [
  * Now, Want to, Finished, Dropped (in a kind's own words once one is picked: Reading, Want to read, Read, Dropped;
  * empty ones left out), each keeping the server's order (newest change first); only `state` when one is picked. Pure.
  */
-export function shelfSections(entries: ShelfEntry[], filter: ShelfFilter = 'all', state: ShelfStateFilter = 'all'): ShelfSection[] {
-  const shown = entries.filter((e) => inFilter(e.kind, filter) && (state === 'all' || e.state === state));
+export function shelfSections(entries: ShelfEntry[], filter: ShelfFilter = 'all', state: ShelfStateFilter = 'all', tag: string | null = null): ShelfSection[] {
+  const shown = entries.filter((e) => inFilter(e.kind, filter) && (state === 'all' || e.state === state) && (!tag || hasTag(e, tag)));
   return SECTION_ORDER.map((s) => ({ ...s, title: filter === 'all' ? s.title : stateWords(filter, s.state), entries: shown.filter((e) => e.state === s.state) }))
     .filter((s) => s.entries.length > 0);
 }
@@ -250,6 +264,7 @@ function entryFrom(row: EntryRow): ShelfEntry {
     sourceId: row.sourceId ?? undefined,
     postId: row.postId ?? null,
     updatedAtMs: Date.parse(row.updatedAt),
+    ...(row.url ? { url: row.url, description: row.description ?? null, tags: row.tags ?? [] } : {}),
   };
 }
 
@@ -284,6 +299,7 @@ function newItemBody(pick: ShelfPick, state: ShelfState): components['schemas'][
     ...(pick.source ? { source: pick.source, sourceId: pick.sourceId } : {}),
     ...(pick.byline ? { byline: pick.byline } : {}),
     ...(pick.year ? { year: pick.year } : {}),
+    ...(pick.url ? { url: pick.url } : {}),
   };
 }
 
@@ -294,8 +310,9 @@ function newItemBody(pick: ShelfPick, state: ShelfState): components['schemas'][
 export function findOnShelf(
   mine: ShelfEntry[],
   kind: ShelfKind,
-  wanted: { source?: ShelfSource | null; sourceId?: string | null; title: string },
+  wanted: { source?: ShelfSource | null; sourceId?: string | null; title: string; url?: string },
 ): ShelfEntry | undefined {
+  if (wanted.url) return mine.find((e) => e.url === wanted.url);
   if (wanted.source && wanted.sourceId) return mine.find((e) => e.source === wanted.source && e.sourceId === wanted.sourceId);
   const title = wanted.title.trim().replace(/\s+/g, ' ').toLowerCase();
   return mine.find((e) => !e.source && e.kind === kind && e.title.toLowerCase() === title);
@@ -314,7 +331,7 @@ export function parseComposeShelf(param: string | undefined): ComposeShelf | nul
   if (!param) return null;
   try {
     const v = JSON.parse(param) as ComposeShelf;
-    const kinds = SHELF_KINDS.map((k) => k.kind);
+    const kinds = POSTABLE_KINDS.map((k) => k.kind);
     return v?.pick && typeof v.pick.title === 'string' && kinds.includes(v.pick.kind) && SHELF_STATES.includes(v.state) ? v : null;
   } catch {
     return null;
@@ -342,9 +359,14 @@ export function audienceOf(e: Pick<ShelfEntry, 'audience' | 'onlyMe'>): ShelfAud
 }
 
 /** Adds to my Shelf (seen by `audience`: my connections unless I choose), or moves the item already there. */
-export async function addToShelf(pick: ShelfPick, state: ShelfState, audience: ShelfAudience = SHELF_EVERYONE): Promise<ShelfEntry> {
+export async function addToShelf(pick: ShelfPick, state: ShelfState, audience: ShelfAudience = SHELF_EVERYONE, tags?: string[]): Promise<ShelfEntry> {
   const photo = pick.photo ? { photoKey: await uploadAvatar(pick.photo) } : {};
-  return entryFrom(ok(await api.POST('/v1/shelf', { body: { ...newItemBody(pick, state), audience, ...photo } })));
+  return entryFrom(ok(await api.POST('/v1/shelf', { body: { ...newItemBody(pick, state), audience, ...photo, ...(tags ? { tags } : {}) } })));
+}
+
+/** All of a bookmark's tags, replacing the ones it had. */
+export async function setShelfItemTags(itemId: string, tags: string[]): Promise<ShelfEntry> {
+  return entryFrom(ok(await api.PATCH('/v1/shelf/{itemId}', { params: { path: { itemId } }, body: { tags } })));
 }
 
 /** Gives my item (one without a catalogue cover) my own photo, or takes it off (`null`). */
@@ -394,6 +416,64 @@ export async function editShelfItemDetails(itemId: string, d: { title: string; b
 
 export async function removeShelfItem(itemId: string): Promise<void> {
   ok(await api.DELETE('/v1/shelf/{itemId}', { params: { path: { itemId } } }));
+}
+
+// ---------- bookmarks (owner 2026-12-09) ----------
+
+/** A bookmark's preview, as the server read the page: its title (the site's name when `found` is false), its line about itself and its picture. */
+export type BookmarkPreview = { title: string; description: string | null; image: string | null; found: boolean };
+
+export async function fetchBookmarkPreview(url: string): Promise<BookmarkPreview> {
+  const r = ok(await api.GET('/v1/shelf/bookmarks/preview', { params: { query: { url } } }));
+  return { title: r.title, description: r.description ?? null, image: coverUri(r.image), found: r.found };
+}
+
+/**
+ * The link in what was typed or pasted ("tweakcn.com" is https://tweakcn.com/), or null when it isn't one: a web
+ * address with a dotted host, http or https only. Pure.
+ */
+export function bookmarkAddress(text: string): string | null {
+  const t = text.trim();
+  if (!t || /\s/.test(t)) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`;
+  try {
+    const u = new URL(withScheme);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    if (!u.hostname.includes('.') || u.hostname.startsWith('.') || u.hostname.endsWith('.')) return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** Most tags on a bookmark, and longest tag, as the server allows. */
+export const MAX_TAGS = 20;
+export const MAX_TAG = 40;
+
+/** One tag tidied as the server keeps it: trimmed, spaces made one, without a leading #; empty is null. Pure. */
+export function cleanTag(text: string): string | null {
+  const t = text.trim().replace(/^#+/, '').replace(/\s+/g, ' ').trim();
+  return t ? [...t].slice(0, MAX_TAG).join('') : null;
+}
+
+/** `tags` with `tag` added (unless it's there already, whatever its case, or there are MAX_TAGS). Pure. */
+export function withTag(tags: string[], tag: string): string[] {
+  const t = cleanTag(tag);
+  if (!t || tags.length >= MAX_TAGS || tags.some((x) => x.toLowerCase() === t.toLowerCase())) return tags;
+  return [...tags, t];
+}
+
+/** Whether an entry has this tag (whatever its case). Pure. */
+export function hasTag(e: Pick<ShelfEntry, 'tags'>, tag: string): boolean {
+  const t = tag.toLowerCase();
+  return !!e.tags?.some((x) => x.toLowerCase() === t);
+}
+
+/** Every tag on my bookmarks, once each, A to Z: the Bookmarks tab's lists and the suggestions when tagging. Pure. */
+export function shelfTags(entries: ShelfEntry[]): string[] {
+  const seen = new Map<string, string>();
+  for (const e of entries) for (const t of e.tags ?? []) if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 }
 
 // ---------- facts (owner 2026-12-02: age ratings, how much people liked it, explicit) ----------

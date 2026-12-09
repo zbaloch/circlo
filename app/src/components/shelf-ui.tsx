@@ -7,6 +7,7 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import type { AddressBook } from '@/lib/addressbook';
 import { audienceSize, circleDefs } from '@/lib/circles';
+import { openArticle } from '@/lib/open-article';
 import {
   audienceOf,
   bylineLine,
@@ -76,8 +77,9 @@ export function ShelfFactsRow({ entry, className = '' }: { entry: FactsFor; clas
   );
 }
 
-/** Albums, songs and things (photos) are square; books, films, TV and games are posters. */
+/** Albums, songs and things (photos) are square; books, films, TV and games are posters; bookmarks are wide, like a link's picture. */
 function aspect(kind: ShelfCard['kind']): string {
+  if (kind === 'bookmark') return 'aspect-[1.91/1]';
   return kind === 'album' || kind === 'song' || kind === 'thing' ? 'aspect-square' : 'aspect-[2/3]';
 }
 
@@ -155,13 +157,18 @@ export function ShelfHeading({ title }: { title: string }) {
  * All, Books, Films, TV, Games, Albums, Songs: a row of chips that scrolls sideways when narrow. Once a kind is picked,
  * a second row picks its state (All, Want to read, Reading, Read, Dropped); picking another kind starts on All.
  */
-export function ShelfFilterChips({ value, onChange, state, onStateChange }: {
+export function ShelfFilterChips({ value, onChange, state, onStateChange, tags = [], tag = null, onTagChange }: {
   value: ShelfFilter;
   onChange: (f: ShelfFilter) => void;
   state: ShelfStateFilter;
   onStateChange: (s: ShelfStateFilter) => void;
+  /** My bookmarks' tags: under Bookmarks, a row picks one (my lists; owner 2026-12-09). */
+  tags?: string[];
+  tag?: string | null;
+  onTagChange?: (t: string | null) => void;
 }) {
   const states = stateFilters(value);
+  const lists = value === 'bookmark' && tags.length && onTagChange ? [{ value: '', label: 'All' }, ...tags.map((t) => ({ value: t, label: t }))] : [];
   return (
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-4 pt-3">
@@ -172,12 +179,18 @@ export function ShelfFilterChips({ value, onChange, state, onStateChange }: {
           onSelect={(f) => {
             onChange(f);
             onStateChange('all');
+            onTagChange?.(null);
           }}
         />
       </ScrollView>
       {states.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-4 pt-2">
           <ChoiceChips label="State" options={states} selected={state} onSelect={onStateChange} />
+        </ScrollView>
+      ) : null}
+      {lists.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-4 pt-2">
+          <ChoiceChips label="Tag" options={lists} selected={tag ?? ''} onSelect={(t) => onTagChange?.(t || null)} />
         </ScrollView>
       ) : null}
     </>
@@ -194,20 +207,25 @@ export function StateChips({ kind, selected, onSelect }: { kind: ShelfKind; sele
  * One entry: its cover first, with where it is on it ("Watched"; owner 2026-12-03), then the title and byline in small
  * type (a lock on mine kept to myself). `inRow`: a fixed width, for a row that scrolls sideways.
  */
-export function ShelfTile({ entry, own, inRow, onPress }: { entry: ShelfEntry; own?: boolean; inRow?: boolean; onPress?: () => void }) {
+export function ShelfTile({ entry, own, inRow, onPress, onMore }: { entry: ShelfEntry; own?: boolean; inRow?: boolean; onPress?: () => void; onMore?: () => void }) {
+  const palette = usePalette();
   const line = bylineLine(entry);
   // On my own Shelf: a lock on what I keep to myself, people on what one circle sees.
   const seen = own ? audienceOf(entry).kind : 'everyone';
   const said = seen === 'onlyMe' ? ', only you' : seen === 'circle' ? ', one circle' : '';
+  // A bookmark opens its link, on anyone's Shelf (owner 2026-12-09); the link itself is never shown.
+  const url = entry.kind === 'bookmark' ? entry.url : undefined;
   return (
     <CoverTile
       card={entry}
-      label={`${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}${said}`}
+      label={url ? `${entry.title}, bookmark${said}. Opens the link` : `${entry.title}${line ? `, ${line}` : ''}, ${stateWords(entry.kind, entry.state)}${said}`}
+      line={url ? (entry.description ?? '') : undefined}
       onlyMe={seen === 'onlyMe'}
       circle={seen === 'circle'}
       state={coverState(entry)}
       inRow={inRow}
-      onPress={onPress}
+      onPress={url ? () => void openArticle(url, palette) : onPress}
+      onMore={onMore}
     />
   );
 }
@@ -216,9 +234,11 @@ export function ShelfTile({ entry, own, inRow, onPress }: { entry: ShelfEntry; o
  * The one cover tile, a third of the row: the cover large, then the title and byline · year in small type. Used by
  * Shelf grids and by the picker's search results (owner 2026-12-01: small covers were too hard to see).
  */
-export function CoverTile({ card, label, onlyMe, circle, badge, state, inRow, onPress }: {
+export function CoverTile({ card, label, line: given, onlyMe, circle, badge, state, inRow, onPress, onMore }: {
   card: Pick<ShelfCard, 'kind' | 'cover' | 'title' | 'byline' | 'year'>;
   label: string;
+  /** The small line under the title, instead of byline · year (a bookmark's page's line about itself). */
+  line?: string;
   onlyMe?: boolean;
   /** Mine, shown to one circle. */
   circle?: boolean;
@@ -229,15 +249,20 @@ export function CoverTile({ card, label, onlyMe, circle, badge, state, inRow, on
   /** A fixed width, for a row that scrolls sideways (else a third of the grid's row). */
   inRow?: boolean;
   onPress?: () => void;
+  /** A ⋯ on the cover, for what a tap doesn't do (a bookmark's tap opens its link). */
+  onMore?: () => void;
 }) {
-  const line = bylineLine(card);
+  const line = given ?? bylineLine(card);
+  // Bookmarks are wide: two to a row, or a wider tile in a row that scrolls sideways.
+  const wide = card.kind === 'bookmark';
+  const width = inRow ? (wide ? 'w-56' : 'w-32') : wide ? 'w-1/2' : 'w-1/3';
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={label}
       onPress={onPress}
       disabled={!onPress}
-      className={`${inRow ? 'w-32' : 'w-1/3'} p-1.5 active:opacity-70`}>
+      className={`${width} p-1.5 active:opacity-70`}>
       <View>
         <ShelfCover card={card} size="fill" />
         {badge ? (
@@ -261,6 +286,16 @@ export function CoverTile({ card, label, onlyMe, circle, badge, state, inRow, on
             <Icon name={onlyMe ? 'lock-closed' : 'people-outline'} size={12} color="#FFFFFF" />
           </View>
         ) : null}
+        {onMore ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`More for ${card.title}`}
+            hitSlop={6}
+            onPress={onMore}
+            className="absolute bottom-1.5 right-1.5 h-7 w-7 items-center justify-center rounded-full bg-black/60 active:opacity-70">
+            <Icon name="ellipsis-horizontal" size={16} color="#FFFFFF" />
+          </Pressable>
+        ) : null}
       </View>
       <Text numberOfLines={2} className="mt-1.5 text-[13px] font-semibold leading-4 text-ink dark:text-ink-dark">
         {card.title}
@@ -279,17 +314,21 @@ export function CoverTile({ card, label, onlyMe, circle, badge, state, inRow, on
  * (`onSeeAll`, which opens the kind's tab). For one kind: Now, Want to, Finished, Dropped in its words, each a grid
  * three across. `onPress` returns what a tap does for an entry (nothing when it returns undefined).
  */
-export function ShelfGrid({ entries, filter, state = 'all', own, onPress, onSeeAll, empty }: {
+export function ShelfGrid({ entries, filter, state = 'all', tag = null, own, onPress, onMore, onSeeAll, empty }: {
   entries: ShelfEntry[];
   filter: ShelfFilter;
   state?: ShelfStateFilter;
+  /** Under Bookmarks, only those with this tag. */
+  tag?: string | null;
   own?: boolean;
   onPress?: (e: ShelfEntry) => (() => void) | undefined;
+  /** A ⋯ on each bookmark (a tap opens its link): my Shelf's sheet for it. */
+  onMore?: (e: ShelfEntry) => void;
   onSeeAll?: (kind: ShelfKind) => void;
   empty: string;
 }) {
-  if (filter === 'all') return <ShelfRows entries={entries} own={own} onPress={onPress} onSeeAll={onSeeAll} empty={empty} />;
-  const sections = shelfSections(entries, filter, state);
+  if (filter === 'all') return <ShelfRows entries={entries} own={own} onPress={onPress} onMore={onMore} onSeeAll={onSeeAll} empty={empty} />;
+  const sections = shelfSections(entries, filter, state, tag);
   if (sections.length === 0) {
     return <Text className="px-6 py-10 text-center text-muted dark:text-muted-dark">{empty}</Text>;
   }
@@ -300,7 +339,7 @@ export function ShelfGrid({ entries, filter, state = 'all', own, onPress, onSeeA
           <ShelfHeading title={s.title} />
           <View className="flex-row flex-wrap items-start px-2.5">
             {s.entries.map((e) => (
-              <ShelfTile key={e.itemId ?? `${e.kind}:${e.title}`} entry={e} own={own} onPress={onPress?.(e)} />
+              <ShelfTile key={e.itemId ?? `${e.kind}:${e.title}`} entry={e} own={own} onPress={onPress?.(e)} onMore={more(e, onMore)} />
             ))}
           </View>
         </View>
@@ -310,10 +349,11 @@ export function ShelfGrid({ entries, filter, state = 'all', own, onPress, onSeeA
 }
 
 /** All: Books, Films, TV, Games, Albums, Songs, Things, a row of covers each, newest first, with See all. */
-function ShelfRows({ entries, own, onPress, onSeeAll, empty }: {
+function ShelfRows({ entries, own, onPress, onMore, onSeeAll, empty }: {
   entries: ShelfEntry[];
   own?: boolean;
   onPress?: (e: ShelfEntry) => (() => void) | undefined;
+  onMore?: (e: ShelfEntry) => void;
   onSeeAll?: (kind: ShelfKind) => void;
   empty: string;
 }) {
@@ -337,13 +377,18 @@ function ShelfRows({ entries, own, onPress, onSeeAll, empty }: {
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="items-start px-2.5">
             {r.entries.map((e) => (
-              <ShelfTile key={e.itemId ?? `${e.kind}:${e.title}`} entry={e} own={own} inRow onPress={onPress?.(e)} />
+              <ShelfTile key={e.itemId ?? `${e.kind}:${e.title}`} entry={e} own={own} inRow onPress={onPress?.(e)} onMore={more(e, onMore)} />
             ))}
           </ScrollView>
         </View>
       ))}
     </View>
   );
+}
+
+/** A bookmark's ⋯, when there's a sheet for it. */
+function more(e: ShelfEntry, onMore?: (e: ShelfEntry) => void): (() => void) | undefined {
+  return onMore && e.kind === 'bookmark' && e.url ? () => onMore(e) : undefined;
 }
 
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
