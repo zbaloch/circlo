@@ -22,8 +22,13 @@ public class MediaSweeper {
     static final Duration GRACE = Duration.ofHours(24);
     public static final Duration ATTACH_WINDOW = Duration.ofHours(23);
     /** No Shelf item or post about one shows this file (`media_uploads` unaliased). */
-    private static final String UNUSED_BY_SHELF = "NOT EXISTS (SELECT 1 FROM shelf_items si WHERE si.photo_key = media_uploads.object_key) "
-            + "AND NOT EXISTS (SELECT 1 FROM post_shelf ps WHERE ps.photo_key = media_uploads.object_key)";
+    /**
+     * A file that is my own photo of a Shelf item, or kept with a post about one: kept by the sweeper, and counted in my
+     * storage (owner 2026-12-09). A condition on media_uploads.
+     */
+    public static final String SHELF_PHOTO = "(EXISTS (SELECT 1 FROM shelf_items si WHERE si.photo_key = media_uploads.object_key) "
+            + "OR EXISTS (SELECT 1 FROM post_shelf ps WHERE ps.photo_key = media_uploads.object_key))";
+    private static final String UNUSED_BY_SHELF = "NOT " + SHELF_PHOTO;
     private static final int BATCH = 500;
 
     private final JdbcTemplate jdbc;

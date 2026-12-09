@@ -1,5 +1,6 @@
 package com.circlo.server.account;
 
+import com.circlo.server.media.MediaSweeper;
 import com.circlo.server.auth.TokenService;
 import com.circlo.server.web.Ids;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,7 +25,8 @@ public class StorageController {
     }
 
     /**
-     * Bytes in total and by kind (thumbnails and poster frames are photos), and how many photos and videos. Voice
+     * Bytes in total and by kind (thumbnails and poster frames are photos; so are my own photos on Shelf items, owner
+     * 2026-12-09), and how many photos and videos in posts and chats. Voice
      * messages (`voiceBytes`, `voiceMessages`) came later, so older apps simply leave them out of the breakdown.
      */
     public record Storage(long usedBytes, long photoBytes, long videoBytes, long profilePhotoBytes, long photos, long videos,
@@ -39,7 +41,7 @@ public class StorageController {
                        COALESCE(SUM(CASE WHEN is_avatar THEN size_bytes END), 0),
                        COALESCE(SUM(CASE WHEN mime LIKE 'audio/%' THEN size_bytes END), 0)
                 FROM media_uploads
-                WHERE owner_id = ? AND (post_id IS NOT NULL OR message_id IS NOT NULL OR is_avatar)""",
+                WHERE owner_id = ? AND (post_id IS NOT NULL OR message_id IS NOT NULL OR is_avatar OR """ + MediaSweeper.SHELF_PHOTO + ")",
                 (rs, i) -> new long[] {rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)}, (Object) me);
         long[] counts = jdbc.queryForObject("""
                 SELECT COALESCE(SUM(a.type = 'image'), 0), COALESCE(SUM(a.type = 'video'), 0), COALESCE(SUM(a.type = 'audio'), 0)

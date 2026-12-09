@@ -78,9 +78,9 @@ public class UploadController {
             throw ApiException.rateLimited();
         }
         if (Boolean.TRUE.equals(r.forImport())) {
-            // Everything I keep (posts, chats, my photo) and what I'm uploading now.
+            // Everything I keep (posts, chats, my photo, my Shelf photos) and what I'm uploading now.
             Long kept = jdbc.queryForObject("SELECT COALESCE(SUM(size_bytes), 0) FROM media_uploads WHERE owner_id = ? "
-                    + "AND (post_id IS NOT NULL OR message_id IS NOT NULL OR is_avatar OR created_at > ?)",
+                    + "AND (post_id IS NOT NULL OR message_id IS NOT NULL OR is_avatar OR " + MediaSweeper.SHELF_PHOTO + " OR created_at > ?)",
                     Long.class, me, Timestamp.from(Instant.now().minus(MediaSweeper.ATTACH_WINDOW)));
             if (kept + asked > IMPORT_FREE_BYTES) {
                 throw new ApiException(HttpStatus.CONTENT_TOO_LARGE, "storage_full");
