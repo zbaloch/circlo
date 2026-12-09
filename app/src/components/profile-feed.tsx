@@ -315,7 +315,7 @@ export function ProfileFeed({
                 }}
               />
             ) : null}
-            {tab === "shelf" && shelf?.length ? <ShelfFilterChips value={shelfFilter} onChange={setShelfFilter} state={shelfState} onStateChange={setShelfState} /> : null}
+            {tab === "shelf" && shelf?.length ? <ShelfFilterChips value={shelfFilter} onChange={setShelfFilter} state={shelfState} onStateChange={setShelfState} entries={shelf} /> : null}
             {waiting ? <Spinner className="py-8" /> : null}
           </View>
         }

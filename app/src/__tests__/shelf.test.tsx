@@ -110,6 +110,10 @@ describe('my Shelf', () => {
     expect(screen.getByText('Andy Weir · 2021')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Elden Ring, Backlog, only you' })).toBeTruthy();
     expect(screen.getAllByTestId('shelf-only-me')).toHaveLength(1);
+    // Each kind's chip says how many (owner 2026-12-10).
+    expect(screen.getByRole('button', { name: 'All (4)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Books (1)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Songs (0)' })).toBeTruthy();
 
     // See all opens the kind's tab, grouped by where things are, in its words.
     await fireEvent.press(screen.getByRole('button', { name: 'See all games' }));
@@ -117,16 +121,17 @@ describe('my Shelf', () => {
     expect(screen.getByText('Elden Ring')).toBeTruthy();
     expect(screen.getAllByRole('header').map((h) => h.props.children)).toEqual(['Backlog']);
 
-    // A kind's own states, as a second row (owner 2026-12-01).
-    await fireEvent.press(screen.getByRole('button', { name: 'Playing' }));
+    // A kind's own states, as a second row (owner 2026-12-01), each with how many.
+    expect(screen.getByRole('button', { name: 'Backlog (1)' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Playing (0)' }));
     expect(screen.queryByText('Elden Ring')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Dropped' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Dropped (0)' }));
     expect(screen.queryByText('Elden Ring')).toBeNull();
-    await fireEvent.press(screen.getAllByRole('button', { name: 'All' })[1]);
+    await fireEvent.press(screen.getByRole('button', { name: 'All (1)' }));
     expect(screen.getByText('Elden Ring')).toBeTruthy();
     // Songs are just heard: no second row.
-    await fireEvent.press(screen.getByRole('button', { name: 'Songs' }));
-    expect(screen.queryByRole('button', { name: 'Dropped' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Songs (0)' }));
+    expect(screen.queryByRole('button', { name: /^Dropped/ })).toBeNull();
   });
 
   it('opens an entry to move it, see its post, post about it, or remove it', async () => {
@@ -296,7 +301,7 @@ describe('Add opens on the right kind', () => {
     expect(screen.getByLabelText('Search for a game')).toBeTruthy();
     await fireEvent.press(screen.getAllByLabelText('Close')[0]);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Albums' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Albums (0)' }));
     await pressHeaderAdd();
     expect(screen.getByLabelText('Search for an album')).toBeTruthy();
   });
@@ -316,7 +321,7 @@ describe('something already on my Shelf', () => {
     });
     await render(<ShelfScreen />);
     await screen.findByText('Project Hail Mary');
-    await fireEvent.press(screen.getByRole('button', { name: 'Books' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Books (1)' }));
     await pressHeaderAdd();
     await fireEvent.changeText(screen.getByLabelText('Search for a book'), 'hail mary');
     const have = await screen.findByRole('button', { name: 'Project Hail Mary, Andy Weir · 2021, On your Shelf · Reading' }, { timeout: 3000 });
@@ -329,7 +334,7 @@ describe('something already on my Shelf', () => {
     // By name: a typed title I already have opens that one too.
     await fireEvent.press(screen.getAllByLabelText('Close')[0]);
     shelfApi().searchShelf.mockResolvedValue({ searchable: true, results: [] });
-    await fireEvent.press(screen.getAllByRole('button', { name: 'All' })[0]);
+    await fireEvent.press(screen.getByRole('button', { name: 'All (2)' }));
     await pressHeaderAdd();
     await fireEvent.press(screen.getByRole('button', { name: 'Song' }));
     await fireEvent.changeText(screen.getByLabelText('Search for a song'), 'our kitchen song');

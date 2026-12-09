@@ -159,10 +159,13 @@ describe('bookmarks on my Shelf', () => {
     expect(mockOpen).toHaveBeenCalledWith('https://tweakcn.com/', expect.anything());
 
     // My tags are my lists.
-    await fireEvent.press(screen.getByRole('button', { name: 'Type' }));
+    // My tags, each with how many bookmarks it has (owner 2026-12-10).
+    expect(screen.getByRole('button', { name: 'Bookmarks (2)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'All (2)' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Type (1)' }));
     expect(screen.queryByText('tweakcn')).toBeNull();
     expect(screen.getByText('Fonts site')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'UI/UX' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'UI/UX (2)' }));
     expect(screen.getByText('tweakcn')).toBeTruthy();
     expect(screen.getByText('Fonts site')).toBeTruthy();
 
