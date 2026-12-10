@@ -8,7 +8,8 @@ import { LINKS } from '@/lib/links';
 
 /**
  * About Circlo: why it exists (the manifesto) and the intro again, then its terms, privacy policy, child safety
- * standards and support, opened in the browser, and which version this is.
+ * standards and support, opened in the browser, the Attributions (Shelf's catalogues, icons, font), and which version
+ * this is.
  */
 export default function AboutScreen() {
   const version = appVersion();
@@ -24,24 +25,28 @@ export default function AboutScreen() {
         <LinkRow title="Child safety standards" url={LINKS.childSafety} />
         <LinkRow title="Help and support" url={LINKS.support} />
       </Section>
-      {/* Shelf's catalogues ask to be credited. TMDB's API terms require its logo (less prominent than Circlo's own
-          marks) and this exact notice: themoviedb.org/about/logos-attribution. */}
-      <Section title="Shelf">
+      {/* Every credit in one place. Shelf's catalogues ask to be credited; TMDB's API terms require its logo (less
+          prominent than Circlo's own marks) and this exact notice: themoviedb.org/about/logos-attribution. */}
+      <Section title="Attributions">
+        <Text className="px-4 pt-2 text-[15px] font-semibold text-ink dark:text-ink-dark">Shelf</Text>
         <Text className="px-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">
           Books from Open Library, albums and songs from MusicBrainz and the Cover Art Archive, games from IGDB, films
           and TV series from TMDB, and things from Wikidata, with photos from Wikimedia Commons (each credited beside
           it). Covers belong to their owners. Age ratings and audience scores from TMDB, readers’ ratings from Open
           Library, and whether music is explicit from Deezer.
         </Text>
-        <View className="flex-row items-center gap-3 px-4 pb-4 pt-3">
+        <View className="flex-row items-center gap-3 px-4 pt-3">
           <TmdbLogo height={12} />
           <Text className="flex-1 text-[13px] leading-4 text-muted dark:text-muted-dark">
             This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
           </Text>
         </View>
-      </Section>
-      <Section title="Icons">
-        <Text className="px-4 py-1 pb-4 text-[15px] leading-5 text-muted dark:text-muted-dark">Hugeicons free set, MIT licence.</Text>
+        <Text className="px-4 pt-4 text-[15px] font-semibold text-ink dark:text-ink-dark">Icons</Text>
+        <Text className="px-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">Hugeicons free set, MIT licence.</Text>
+        <Text className="px-4 pt-4 text-[15px] font-semibold text-ink dark:text-ink-dark">Font</Text>
+        <Text className="px-4 pb-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">
+          Inter by Rasmus Andersson, SIL Open Font Licence.
+        </Text>
       </Section>
       {version ? (
         <Section>
