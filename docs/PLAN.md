@@ -620,6 +620,91 @@ already handled. What changes or is left out:
 | Other people's reshared posts, check-ins, polls, tags of friends, feelings, comments, likes | — | Left out (rule 1; Circlo has no reposts) |
 | Alt text, filters, likes counts | Circlo has none | Dropped |
 
+## Encryption at rest (owner decision 2026-12-11: do it; not built yet)
+
+Goal: someone who gets a copy of Circlo's data (a backup, a database dump, the disk, the media bucket or its
+credentials) can read none of it. The keys stay with the server, so **the running server, and the owner, can still read
+everything**: this is "encrypted at rest", never to be called end-to-end. Nothing changes for people using Circlo, and
+older apps keep working (the API doesn't change). Built beside v1.5.0 (payments), in this order:
+
+1. **Backups** (the biggest gap; the owner sets them up separately, see the server security fix plan). Every backup of
+   the database and the bucket is encrypted before it leaves the server (restic or age) with a key kept **offline**:
+   in the owner's password manager, never on the server or in the backup's storage. A restore is tested once.
+2. **The database.**
+   - MariaDB data-at-rest encryption (`file_key_management`, InnoDB tables, redo log, binlog and temporary files),
+     with its key file outside the data directory and outside backups. Stops a stolen disk or copied data files.
+   - **Field encryption in the server's own code** for content, so a database dump (an injection bug, a leaked
+     backup made the wrong way) is unreadable: AES-256-GCM, a fresh 12-byte nonce each time, the row's id as
+     associated data (a value can't be moved to another row), and a key id prefix so keys can be rotated. Like
+     `notify.PushTokens`, but with its own key, `CIRCLO_DATA_KEY` (not derived from `CIRCLO_JWT_KEY`, so rotating
+     sign-in keys never loses data). The key is in the server's environment only; a copy is kept offline with the
+     backup key. Losing it loses the data.
+   - What's encrypted: everything people write or keep: post, reply and chat message text; chat and circle names;
+     Rolodex names, dates' labels and notes; to-do lists, titles and notes; Shelf items' own text (titles added by
+     name, notes); bookmarks' addresses and tags; what feeds someone follows; report details; bios. People's names
+     and emails too: the email gets a keyed hash beside it (HMAC with a key from `CIRCLO_DATA_KEY`) so sign-in and
+     "has this email an account" still look it up by equality. Usernames stay plain (sign-in, invites and @handles look
+     them up), as do ids, times, counts, kinds and states, which the server sorts and filters on.
+   - Done with new columns and new migrations (never editing a run one): write both, backfill in batches, read the
+     encrypted one, then drop the plain one in a later release. Nothing about this is logged.
+3. **Photos, videos and voice messages in the bucket** (the most common real-world leak: a bucket or its keys).
+   Each file gets its own random key, kept (field-encrypted) in `attachments`/`media_uploads`, and handed only to
+   people the existing access checks let see that file, beside its signed link. Two ways, to choose when built:
+   - **Storage decrypts (SSE-C)**: the upload and download requests carry the file's key; the store encrypts and
+     decrypts and never keeps it. Video seeking keeps working (range requests), and the app's image and video players
+     can send the key as headers. Check first: Hetzner Object Storage and MinIO support for SSE-C with presigned links,
+     and the web app, whose `<video>` can't send headers (it would fetch and decrypt itself).
+   - **The app encrypts**: the phone encrypts before uploading (videos in 64 KB chunks so they can still seek) and
+     decrypts after downloading, through a small local cache. Works with any store, but more work in the app, and
+     video playback needs a local decrypting step.
+   - Existing files are re-encrypted by a background job; previews and profile photos too.
+4. **The server's disk**: encrypted volumes where Hetzner allows it. Lowest priority, as the data lives in the
+   database and the bucket.
+
+Then: `docs/THREAT_MODEL.md` (what at-rest encryption stops and doesn't), the Privacy Policy and the website may say
+"encrypted on our servers", never "end-to-end". Tests: a dump of every encrypted column has no plain text
+(`SchemaIT`-style), wrong row or key fails, rotation re-encrypts, the bucket holds no readable file.
+
+## End-to-end encryption without a recovery phrase (proposal, 2026-12-11; owner undecided, not to be built yet)
+
+The owner's worry: someone who loses their phone loses their account. With the design below **losing a phone, or
+several, loses nothing**, and an account is never lost: sign-in stays email and password, and an emailed code still
+resets the password. What could be lost is only the encrypted content, and only if **every** one of these fails at
+once:
+
+1. **Any device already signed in** approves a new one (scan its QR code, as WhatsApp Web does).
+2. **A passkey**: the WebAuthn PRF extension gives the app a secret that unlocks the account key. Apple's iCloud
+   Keychain and Google Password Manager sync passkeys, end-to-end encrypted, to every device on that Apple or Google
+   account, so a new phone opens everything with Face ID or a fingerprint. Nothing to write down.
+3. **The Circlo password**: the account key is also locked with a key the app derives from the password (Argon2id on
+   the device). The server then must never see the password itself (it gets a separately derived login hash, as
+   Bitwarden and Proton do, or OPAQUE). Forgetting the password still resets sign-in by email; content then opens
+   through 1, 2 or 4.
+4. **Trusted people (optional)**: the account key split between, for example, 3 people from my circles, any 2 of whom
+   can help me back in (Shamir's secret sharing), without any of them alone being able to read anything.
+
+So content is lost only by someone who has lost all their devices, their Apple or Google account, and their password,
+and set up no trusted people. No design can be both unreadable by Circlo and recoverable without something the person
+holds; this one asks them to hold nothing new.
+
+**How it would be offered**: as a choice, like Apple's Advanced Data Protection. Encryption at rest (above) for
+everyone; "End-to-end encryption" switched on by people who want it, with the four ways back shown and at least two
+required before it turns on. Started where sharing is simplest:
+
+1. My own things: Rolodex, Todos, Only me posts, Shelf items only I see (only my key; no sharing).
+2. Chats: each chat's key for its members; a new key when someone leaves.
+3. Posts to circles: each circle's key for the people in it now, a new one when someone is taken out (they keep what
+   they already received; the server still refuses them anything later). This is the hardest part and changes most
+   features.
+
+**What changes when it's on**: reports send the words the reporter's phone can see; link previews and group names in
+notifications are made on the phone; the server can't help recover anything; the web app is weaker (the server sends
+its code); importing and exporting happen on the device.
+
+**To find out before deciding**: Expo and React Native support for passkeys with PRF on iOS and Android (Apple's and
+Google's passkeys support it on current iOS, Android, Chrome and Safari); how the web app would hold keys; an estimate
+for step 1 alone. Size: months for all three steps, so a 2.0, not a point release.
+
 ---
 
 # Original plan (2026-10-25)
