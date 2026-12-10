@@ -26,7 +26,9 @@ jest.mock('@/lib/addressbook', () => ({ loadAddressBook: jest.fn(() => new Promi
 const post = { postId: 'p1', replyCount: 2, mine: false, likedByMe: false };
 jest.mock('@/lib/feed-store', () => ({ putPost: jest.fn(), usePost: () => post }));
 jest.mock('@/lib/posts', () => ({ fetchPost: jest.fn() }));
-jest.mock('@/lib/session', () => ({ useSession: () => ({ status: 'signedIn', account: { userId: 'me', handle: 'me' } }) }));
+// One session object, as the real provider keeps it between renders.
+const mockSession = { status: 'signedIn', account: { userId: 'me', handle: 'me' } };
+jest.mock('@/lib/session', () => ({ useSession: () => mockSession }));
 jest.mock('@/lib/live', () => ({ onLiveChange: () => () => {} }));
 jest.mock('@/lib/delivered', () => ({ clearDelivered: jest.fn() }));
 const mockReplies = jest.fn();
@@ -49,7 +51,10 @@ const reply = {
 };
 
 describe('the replies under a post', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockReplies.mockReset();
+  });
 
   it('show placeholders while they load, not "No replies yet"', async () => {
     mockReplies.mockReturnValue(new Promise(() => {}));
@@ -58,10 +63,19 @@ describe('the replies under a post', () => {
     expect(screen.queryByText('No replies yet.')).toBeNull();
   });
 
-  it('say when they couldn’t load, and try again', async () => {
-    mockReplies.mockRejectedValueOnce(new Error('offline'));
+  // Owner 2026-12-10: from a notification the first try often fails (the phone has just woken the app).
+  it('try once more by themselves before saying they couldn’t load', async () => {
+    mockReplies.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([reply]);
     await render(<ThreadScreen />);
-    expect(await screen.findByText('Couldn’t load the replies.')).toBeTruthy();
+    expect(await screen.findByText('Count me in', {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByText('Couldn’t load the replies.')).toBeNull();
+  });
+
+  it('say when they couldn’t load, and try again', async () => {
+    mockReplies.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+    await render(<ThreadScreen />);
+    expect(screen.getByLabelText('Loading replies')).toBeTruthy();
+    expect(await screen.findByText('Couldn’t load the replies.', {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByText('No replies yet.')).toBeNull();
 
     mockReplies.mockResolvedValueOnce([reply]);

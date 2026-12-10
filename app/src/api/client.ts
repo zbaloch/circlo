@@ -75,7 +75,7 @@ const auth: Middleware = {
     const token = await refreshOnce();
     if (!token) return undefined;
     copy.headers.set('Authorization', `Bearer ${token}`);
-    return fetch(copy);
+    return fetchOnceMore(copy);
   },
 };
 
@@ -92,7 +92,27 @@ const features: Middleware = {
   },
 };
 
-export const api = createClient<paths>({ baseUrl: API_URL });
+/**
+ * iOS drops an app's connections while it sleeps, so the first request after a notification wakes it often fails
+ * before reaching the server ("The network connection was lost"; owner 2026-12-10: a post's replies "almost always"
+ * failed to load from a notification). A read that never got an answer is tried once more; anything that changes
+ * something is not, since it may have arrived (a reply sent twice), and neither is a refresh (a refresh token used
+ * twice ends the session). The global fetch is looked up per call, so tests can replace it.
+ */
+const RETRY_AFTER_MS = 400;
+
+async function fetchOnceMore(request: Request): Promise<Response> {
+  const copy = request.method === 'GET' ? request.clone() : null;
+  try {
+    return await globalThis.fetch(request);
+  } catch (e) {
+    if (!copy) throw e;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+    return globalThis.fetch(copy);
+  }
+}
+
+export const api = createClient<paths>({ baseUrl: API_URL, fetch: fetchOnceMore });
 api.use(features);
 api.use(auth);
 

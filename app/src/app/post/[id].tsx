@@ -38,6 +38,9 @@ import { usePalette } from '@/theme/use-palette';
  * scrolls to that reply and highlights it. Every reply has a like button and a visible "…" menu (delete, report,
  * block); long-press opens the same menu.
  */
+/** How long the replies wait before their second try. */
+const RETRY_REPLIES_MS = 1000;
+
 export default function ThreadScreen() {
   const now = useNow();
   const { id, reply: replyParam, write } = useLocalSearchParams<{ id: string; reply?: string; write?: string }>();
@@ -84,16 +87,27 @@ export default function ThreadScreen() {
 
   const load = useCallback(() => {
     if (!account || !post) return;
+    let open = true;
     loadAddressBook(account).then(setBook, () => {});
-    fetchReplies(account, post).then(
-      (r) => {
-        setReplies(r);
-        setFailed(false);
-        if (r.length !== post.replyCount) putPost({ ...post, replyCount: r.length });
-      },
-      () => setFailed(true),
-    );
+    // A failed load is tried once more before saying so (owner 2026-12-10): opened from a notification, the phone
+    // has only just woken the app and its first requests often fail.
+    const attempt = (triesLeft: number) =>
+      fetchReplies(account, post).then(
+        (r) => {
+          setReplies(r);
+          setFailed(false);
+          if (r.length !== post.replyCount) putPost({ ...post, replyCount: r.length });
+        },
+        () => {
+          if (triesLeft > 0) setTimeout(() => open && attempt(triesLeft - 1), RETRY_REPLIES_MS);
+          else setFailed(true);
+        },
+      );
+    attempt(1);
     if (LIKES_ENABLED) fetchLikers(post).then(setLikers, () => setLikers([]));
+    return () => {
+      open = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the post changes identity, not on like toggles
   }, [account, post?.postId]);
   useFocusEffect(load);
