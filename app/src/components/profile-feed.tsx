@@ -3,6 +3,7 @@ import { useCallback, useRef, useState, type ReactElement } from "react";
 import { FlatList, Pressable, View } from "react-native";
 
 import { Avatar } from "@/components/avatar";
+import { GalleryRow, MediaLayoutBar, type MediaLayout } from "@/components/media-gallery";
 import { usePostActions } from "@/components/post-actions";
 import { PostCard } from "@/components/post-card";
 import { emptyFilterText, filterValue, PostFilterBar, postFilterOptions } from "@/components/post-filter-bar";
@@ -20,7 +21,7 @@ import { fetchShelf, type ShelfEntry, type ShelfFilter, type ShelfStateFilter } 
 import { keepLoaded } from "@/lib/merge-page";
 import { fetchUserReplies, type UserReply } from "@/lib/thread";
 import { useNow } from "@/lib/use-now";
-import { postsForTab, profileTabs, type ProfileTab } from "@/lib/view-logic";
+import { galleryRows, galleryTiles, postsForTab, profileTabs, type GalleryTile, type ProfileTab } from "@/lib/view-logic";
 import { ContentText } from "@/components/content-text";
 
 const TAB_LABEL: Record<ProfileTab, string> = {
@@ -67,6 +68,8 @@ export function ProfileFeed({
   const timeline = useFeed();
   const [book, setBook] = useState<AddressBook | null>(null);
   const [tab, setTab] = useState<ProfileTab>("posts");
+  // The Media tab as a list of the posts (the normal view) or a grid of every photo and video (owner 2026-12-10).
+  const [mediaLayout, setMediaLayout] = useState<MediaLayout>("list");
   const [authored, setAuthored] = useState<FeedPost[] | null>(null);
   const [cursor, setCursor] = useState<string>();
   const [hasMore, setHasMore] = useState(false);
@@ -189,9 +192,12 @@ export function ProfileFeed({
   const live = (authored ?? []).map(
     (p) => timeline.posts.find((t) => t.postId === p.postId) ?? p,
   );
-  type Row = { key: string; post?: FeedPost; reply?: UserReply; shelfGrid?: boolean };
+  type Row = { key: string; post?: FeedPost; reply?: UserReply; shelfGrid?: boolean; gallery?: GalleryTile[] };
+  const tiles = tab === "media" && mediaLayout === "grid" ? galleryTiles(postsForTab("media", live, timeline.posts)) : [];
   const data: Row[] =
-    tab === "shelf"
+    tab === "media" && mediaLayout === "grid"
+      ? galleryRows(tiles).map((row) => ({ key: `grid-${row[0].key}`, gallery: row }))
+      : tab === "shelf"
       ? shelf?.length
         ? [{ key: "shelf-grid", shelfGrid: true }]
         : []
@@ -315,6 +321,7 @@ export function ProfileFeed({
                 }}
               />
             ) : null}
+            {tab === "media" ? <MediaLayoutBar value={mediaLayout} onChange={setMediaLayout} /> : null}
             {tab === "shelf" && shelf?.length ? <ShelfFilterChips value={shelfFilter} onChange={setShelfFilter} state={shelfState} onStateChange={setShelfState} entries={shelf} /> : null}
             {waiting ? <Spinner className="py-8" /> : null}
           </View>
@@ -344,7 +351,9 @@ export function ProfileFeed({
           loadingMore ? <Spinner className="py-6" /> : undefined
         }
         renderItem={({ item }) =>
-          item.shelfGrid ? (
+          item.gallery ? (
+            <GalleryRow row={item.gallery} tiles={tiles} />
+          ) : item.shelfGrid ? (
             <ShelfGrid
               entries={shelf ?? []}
               filter={shelfFilter}

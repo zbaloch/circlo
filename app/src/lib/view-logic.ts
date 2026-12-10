@@ -1,4 +1,5 @@
 /** Pure display helpers for posts, threads and profiles (no React, no native modules; unit-tested). */
+import type { Attachment } from './media';
 import type { FeedPost } from './posts';
 import type { ActivityItem } from './activity';
 import { LIKES_ENABLED } from './features';
@@ -39,6 +40,27 @@ export function postsForTab(tab: ProfileTab, authored: FeedPost[], timeline: Fee
   if (tab === 'likes') return timeline.filter((p) => p.likedByMe);
   if (tab === 'replies' || tab === 'shelf') return [];
   return authored;
+}
+
+/** One square of a profile's Media grid (owner 2026-12-10): a photo or video, and the post it's from. */
+export type GalleryTile = { key: string; media: Attachment; postId: string };
+
+/** Every photo and video of these posts, in the posts' order, as the Media grid shows them. */
+export function galleryTiles(posts: Pick<FeedPost, 'postId' | 'media'>[]): GalleryTile[] {
+  return posts.flatMap((p) => p.media.map((m, i) => ({ key: `${p.postId}:${i}:${m.objectKey}`, media: m, postId: p.postId })));
+}
+
+/** The grid's rows, three squares to a row. */
+export function galleryRows<T>(tiles: T[], perRow = 3): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < tiles.length; i += perRow) rows.push(tiles.slice(i, i + perRow));
+  return rows;
+}
+
+/** The grid's photos for the viewer (videos play on their own), and where this one is among them. */
+export function photoIndex(tiles: GalleryTile[], tile: GalleryTile): { photos: Attachment[]; index: number } {
+  const photos = tiles.filter((t) => t.media.type === 'image');
+  return { photos: photos.map((t) => t.media), index: Math.max(0, photos.indexOf(tile)) };
 }
 
 /** Chat title from member names: "Bob", "Bob and Carol", "Bob, Carol and 2 others". */
