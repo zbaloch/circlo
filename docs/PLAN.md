@@ -620,19 +620,51 @@ already handled. What changes or is left out:
 | Other people's reshared posts, check-ins, polls, tags of friends, feelings, comments, likes | — | Left out (rule 1; Circlo has no reposts) |
 | Alt text, filters, likes counts | Circlo has none | Dropped |
 
-## Encryption at rest (owner decision 2026-12-11: do it; not built yet)
+## Version 1.6: security (owner decision 2026-12-11; not built yet)
+
+v1.5.0 is pricing only (plans and payments). v1.6 is security: Circlo's own servers in layers, then encryption at
+rest. The details of today's server stay out of this public repo.
+
+### Separate servers in layers
+
+Today the API, the database and TURN run on one server, so anything that gets into one of them gets into all of
+them. v1.6 splits them, each on its own Hetzner Cloud server joined by a private network, and only the first layer
+reachable from the internet:
+
+| Layer | What runs there | Reachable from |
+|---|---|---|
+| 1. Edge | DDoS protection and the public address (Cloudflare, or Hetzner's own; see below) | The internet |
+| 2. Proxy | nginx only: TLS, HSTS, `server_tokens off`, `limit_req` on `/v1/auth/`, the real client address passed on for rate limits (`CIRCLO_TRUSTED_PROXIES`) and never logged | The edge only (ports 80 and 443) |
+| 3. App | circlo-server only, as its own system user, `/opt/circlo` and its `.env` readable only by it | The proxy only, over the private network |
+| 4. Database | MySQL only (production runs MySQL 8.0; dev and CI use MariaDB 11.8, keep both working), with Circlo's own database user allowed only `circlo.*` | The app only, over the private network |
+| TURN | coturn, on its own small server or the proxy: calls need its UDP ports public and can't go through Cloudflare | The internet (TURN ports only) |
+
+- **Admin access**: SSH by key only, over Tailscale; no passwords anywhere. Deploys from GitHub Actions with a deploy
+  key and a Tailscale auth key (the planned "automated deployment"), so nobody copies jars by hand.
+- **Cloudflare or not** (to decide): Cloudflare's proxy decrypts every request to inspect it, so it would see sign-ins,
+  posts and messages in transit, and it logs IP addresses. That's a new processor for the Privacy Policy and sits
+  awkwardly with "no tracking". Alternatives: Cloudflare for DNS only; Hetzner's DDoS protection (included); or
+  Cloudflare's TCP passthrough (paid, no decryption). Media never goes through it (phones fetch signed links from
+  object storage directly), nor do the web app and website (Vercel).
+- **One app server at first.** A second needs live calls shared between them (`LiveCalls` and `GroupCalls` keep
+  calls in memory) or sticky routing; plan that before adding one.
+- **Moving over**: build the new servers, copy the database at a quiet hour (a few minutes' pause), switch DNS, keep
+  the old one for a week, then wipe it. About €20–40 a month for four small servers.
+
+### Encryption at rest
 
 Goal: someone who gets a copy of Circlo's data (a backup, a database dump, the disk, the media bucket or its
 credentials) can read none of it. The keys stay with the server, so **the running server, and the owner, can still read
 everything**: this is "encrypted at rest", never to be called end-to-end. Nothing changes for people using Circlo, and
-older apps keep working (the API doesn't change). Built beside v1.5.0 (payments), in this order:
+older apps keep working (the API doesn't change). Built in v1.6, after the servers are split, in this order:
 
-1. **Backups** (the biggest gap; the owner sets them up separately, see the server security fix plan). Every backup of
+1. **Backups** (the owner sets them up separately). Every backup of
    the database and the bucket is encrypted before it leaves the server (restic or age) with a key kept **offline**:
    in the owner's password manager, never on the server or in the backup's storage. A restore is tested once.
 2. **The database.**
-   - MariaDB data-at-rest encryption (`file_key_management`, InnoDB tables, redo log, binlog and temporary files),
-     with its key file outside the data directory and outside backups. Stops a stolen disk or copied data files.
+   - The database's own encryption of its files: in production MySQL 8 (InnoDB tablespace, redo and undo log and
+     binlog encryption with a keyring component), in dev MariaDB (`file_key_management`); the key outside the data
+     directory and outside backups. Stops a stolen disk or copied data files.
    - **Field encryption in the server's own code** for content, so a database dump (an injection bug, a leaked
      backup made the wrong way) is unreadable: AES-256-GCM, a fresh 12-byte nonce each time, the row's id as
      associated data (a value can't be moved to another row), and a key id prefix so keys can be rotated. Like
