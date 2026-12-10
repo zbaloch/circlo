@@ -5,8 +5,8 @@ import { MediaImage } from '@/components/post-media';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { openViewer } from '@/lib/feed-store';
-import { formatTime, openVideo } from '@/lib/video';
-import { photoIndex, type GalleryTile } from '@/lib/view-logic';
+import { formatTime } from '@/lib/video';
+import { galleryIndex, type GalleryTile } from '@/lib/view-logic';
 import { usePalette } from '@/theme/use-palette';
 
 export type MediaLayout = 'list' | 'grid';
@@ -39,30 +39,25 @@ export function MediaLayoutBar({ value, onChange }: { value: MediaLayout; onChan
 }
 
 /**
- * One row of the Media grid: up to three squares, each a photo's or video's small preview. A photo opens the viewer
- * on all the grid's photos, to slide through them; a video plays full screen, as in a post.
+ * One row of the Media grid: up to three squares, each a photo's or video's small preview. Either opens the viewer
+ * on all the grid's photos and videos, to slide through them (owner 2026-12-11: videos too; one plays when reached).
  */
 export function GalleryRow({ row, tiles }: { row: GalleryTile[]; tiles: GalleryTile[] }) {
-  const photoCount = tiles.filter((t) => t.media.type === 'image').length;
   return (
     <View className="flex-row gap-0.5 pb-0.5">
       {row.map((tile) => {
         const m = tile.media;
         const video = m.type === 'video';
-        const { photos, index } = photoIndex(tiles, tile);
+        const { media, index } = galleryIndex(tiles, tile);
+        const place = `${index + 1} of ${media.length}`;
         return (
           <Pressable
             key={tile.key}
             accessibilityRole={video ? 'button' : 'imagebutton'}
-            accessibilityLabel={video ? `Play video, ${formatTime(m.durationMs / 1000)}` : `Photo ${index + 1} of ${photoCount}`}
+            accessibilityLabel={video ? `Video ${place}, ${formatTime(m.durationMs / 1000)}` : `Photo ${place}`}
             onPress={() => {
-              if (video) {
-                openVideo(m);
-                router.push('/video');
-              } else {
-                openViewer(photos, index);
-                router.push('/viewer');
-              }
+              openViewer(media, index);
+              router.push('/viewer');
             }}
             className="aspect-square flex-1 active:opacity-80">
             <MediaImage objectKey={m.previewKey ?? m.objectKey} url={m.previewUrl ?? m.url} className="h-full w-full" />

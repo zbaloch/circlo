@@ -3,10 +3,9 @@ import { router } from 'expo-router';
 
 import { ProfileFeed } from '@/components/profile-feed';
 import { openViewer } from '@/lib/feed-store';
-import { openVideo } from '@/lib/video';
 
 // Owner 2026-12-10 (v1.4.1): the Media tab shows a list (the posts, the normal view) or a grid, a gallery of every
-// photo and video where a photo opens the viewer and I slide through all of them.
+// photo and video where a photo opens the viewer and I slide through all of them (videos too, owner 2026-12-11).
 jest.setTimeout(20_000);
 
 jest.mock('expo-router', () => ({
@@ -30,7 +29,6 @@ jest.mock('@/lib/posts', () => ({
   fetchPostYears: async () => [],
 }));
 jest.mock('@/lib/feed-store', () => ({ ...jest.requireActual('@/lib/feed-store'), openViewer: jest.fn() }));
-jest.mock('@/lib/video', () => ({ ...jest.requireActual('@/lib/video'), openVideo: jest.fn() }));
 jest.mock('@/lib/thread', () => ({ fetchUserReplies: async () => [] }));
 jest.mock('@/lib/shelf', () => ({ ...jest.requireActual('@/lib/shelf'), fetchShelf: async () => [] }));
 jest.mock('@/lib/toast', () => ({ showToast: jest.fn() }));
@@ -61,21 +59,22 @@ describe('the Media tab', () => {
     expect(screen.queryByLabelText(/^Photo \d+ of \d+$/)).toBeNull();
   });
 
-  it('as a grid, shows every photo and video as a square, and a photo opens the viewer on all the photos', async () => {
+  it('as a grid, shows every photo and video as a square, and each opens the viewer on all of them', async () => {
     await openMedia();
     await fireEvent.press(screen.getByRole('button', { name: 'Grid' }));
     expect(screen.getByRole('button', { name: 'Grid' }).props.accessibilityState).toEqual({ selected: true });
     expect(screen.queryByText('beach day')).toBeNull();
-    expect(screen.getAllByLabelText(/^Photo \d+ of 3$/)).toHaveLength(3);
-    expect(screen.getByLabelText('Play video, 1:05')).toBeTruthy();
+    expect(screen.getAllByLabelText(/^Photo \d of 4$/)).toHaveLength(3);
+    expect(screen.getByLabelText('Video 3 of 4, 1:05')).toBeTruthy();
+    const all = ['a', 'b', 'c', 'd'].map((objectKey) => expect.objectContaining({ objectKey }));
 
-    await fireEvent.press(screen.getByLabelText('Photo 3 of 3'));
-    expect(openViewer).toHaveBeenCalledWith([expect.objectContaining({ objectKey: 'a' }), expect.objectContaining({ objectKey: 'b' }), expect.objectContaining({ objectKey: 'd' })], 2);
-    expect(router.push).toHaveBeenCalledWith('/viewer');
+    await fireEvent.press(screen.getByLabelText('Photo 4 of 4'));
+    expect(openViewer).toHaveBeenLastCalledWith(all, 3);
+    expect(router.push).toHaveBeenLastCalledWith('/viewer');
 
-    await fireEvent.press(screen.getByLabelText('Play video, 1:05'));
-    expect(openVideo).toHaveBeenCalledWith(expect.objectContaining({ objectKey: 'c' }));
-    expect(router.push).toHaveBeenCalledWith('/video');
+    await fireEvent.press(screen.getByLabelText('Video 3 of 4, 1:05'));
+    expect(openViewer).toHaveBeenLastCalledWith(all, 2);
+    expect(router.push).toHaveBeenLastCalledWith('/viewer');
 
     await fireEvent.press(screen.getByRole('button', { name: 'List' }));
     expect(screen.getByText('beach day')).toBeTruthy();

@@ -57,10 +57,9 @@ export function galleryRows<T>(tiles: T[], perRow = 3): T[][] {
   return rows;
 }
 
-/** The grid's photos for the viewer (videos play on their own), and where this one is among them. */
-export function photoIndex(tiles: GalleryTile[], tile: GalleryTile): { photos: Attachment[]; index: number } {
-  const photos = tiles.filter((t) => t.media.type === 'image');
-  return { photos: photos.map((t) => t.media), index: Math.max(0, photos.indexOf(tile)) };
+/** The grid's photos and videos for the viewer, and where this one is among them (owner 2026-12-11: videos too). */
+export function galleryIndex(tiles: GalleryTile[], tile: GalleryTile): { media: Attachment[]; index: number } {
+  return { media: tiles.map((t) => t.media), index: Math.max(0, tiles.indexOf(tile)) };
 }
 
 /** Chat title from member names: "Bob", "Bob and Carol", "Bob, Carol and 2 others". */

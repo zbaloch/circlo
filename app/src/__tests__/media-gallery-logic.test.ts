@@ -1,6 +1,7 @@
 // Owner 2026-12-10 (v1.4.1): a profile's Media tab is a list (the posts, as now) or a grid: every photo and video as
-// a square, newest first, and a photo opens the viewer where all the grid's photos swipe.
-import { galleryRows, galleryTiles, photoIndex } from '@/lib/view-logic';
+// a square, newest first, and a photo opens the viewer where all the grid's photos swipe. Owner 2026-12-11: its videos
+// are in that viewer too, so I slide through photos and videos alike.
+import { galleryIndex, galleryRows, galleryTiles } from '@/lib/view-logic';
 
 const img = (k: string) => ({ objectKey: k, url: `https://x/${k}`, type: 'image' as const, width: 1, height: 1 });
 const vid = (k: string) => ({ ...img(k), type: 'video' as const, durationMs: 3000 });
@@ -22,8 +23,10 @@ describe('the Media grid', () => {
     expect(galleryRows([])).toEqual([]);
   });
 
-  it('opens a photo at its place among the photos only (videos play on their own)', () => {
+  it('opens a photo or a video at its place among all the photos and videos', () => {
     const tiles = galleryTiles([post('p1', [img('a'), vid('b')]), post('p3', [img('c')])]);
-    expect(photoIndex(tiles, tiles[2])).toEqual({ photos: [tiles[0].media, tiles[2].media], index: 1 });
+    const media = tiles.map((t) => t.media);
+    expect(galleryIndex(tiles, tiles[2])).toEqual({ media, index: 2 });
+    expect(galleryIndex(tiles, tiles[1])).toEqual({ media, index: 1 });
   });
 });

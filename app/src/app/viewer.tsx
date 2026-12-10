@@ -8,9 +8,11 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MediaImage } from '@/components/post-media';
+import { VideoPlayer } from '@/components/video-player';
 import { viewerState } from '@/lib/feed-store';
 import type { Attachment } from '@/lib/media';
 import { Text } from '@/components/ui/text';
+import { formatTime } from '@/lib/video';
 import { clampPan, doubleTapScale, MAX_ZOOM } from '@/lib/zoom';
 
 /**
@@ -100,34 +102,70 @@ function ZoomableImage({ media, width, height, onDismiss, onZoom }: { media: Att
   );
 }
 
-/** Full-screen media viewer (PLAN.md 2A): swipe between images, pinch or double-tap to zoom and drag to look around, swipe down to dismiss. */
+/**
+ * A video among the viewer's pages (owner 2026-12-11: the Media grid slides through photos and videos alike). Only the
+ * one on screen has a player, and plays; the others show their poster, so sliding past them loads nothing.
+ */
+function VideoPage({ media, active, width, height, onScrub }: { media: Attachment; active: boolean; width: number; height: number; onScrub: (dragging: boolean) => void }) {
+  return (
+    // The page's size is measured (the viewer's own space), so it's set as a style rather than a class.
+    <View style={{ width, height }}>
+      {active ? (
+        <VideoPlayer video={media} inViewer onScrub={onScrub} />
+      ) : (
+        <View accessible accessibilityLabel={`Video, ${formatTime(media.durationMs / 1000)}`} className="flex-1 items-center justify-center">
+          <MediaImage objectKey={media.previewKey ?? media.objectKey} url={media.previewUrl ?? media.url} className="h-full w-full" fit="contain" />
+          <View className="absolute h-16 w-16 items-center justify-center rounded-full bg-black/50">
+            <Icon name="play" size={30} color="#FFFFFF" />
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Full-screen media viewer (PLAN.md 2A): swipe between images and videos, pinch or double-tap to zoom and drag to look
+ * around, swipe down to dismiss.
+ */
 export default function ViewerScreen() {
   const state = viewerState();
   // Sized to the space the viewer really has: on the web that's the app's centred column, not the browser window
   // (window-sized pages put the photo off to the side, out of view).
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [index, setIndex] = useState(state?.index ?? 0);
-  // While a photo is zoomed, sideways drags move the photo, so the list doesn't page.
+  // While a photo is zoomed, sideways drags move the photo, so the list doesn't page; nor while a video's progress bar
+  // is being dragged.
   const [zoomed, setZoomed] = useState(false);
+  const [scrubbing, setScrubbing] = useState(false);
   if (!state || state.media.length === 0) {
     router.back();
     return null;
   }
   return (
-    <View className="flex-1 bg-black" onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+    <View testID="viewer" className="flex-1 bg-black" onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <StatusBar style="light" />
       {size ? (
       <FlatList
+        testID="viewer-pages"
         data={state.media}
         horizontal
         pagingEnabled
-        scrollEnabled={!zoomed}
+        scrollEnabled={!zoomed && !scrubbing}
         initialScrollIndex={state.index}
         getItemLayout={(_, i) => ({ length: size.width, offset: size.width * i, index: i })}
         keyExtractor={(m) => m.objectKey}
         showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / size.width))}
-        renderItem={({ item }) => <ZoomableImage media={item} width={size.width} height={size.height} onDismiss={() => router.back()} onZoom={setZoomed} />}
+        // The page that's mostly on screen, as it slides (a video starts when it's reached, and stops when left).
+        scrollEventThrottle={100}
+        onScroll={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / size.width))}
+        renderItem={({ item, index: i }) =>
+          item.type === 'video' ? (
+            <VideoPage media={item} active={i === index} width={size.width} height={size.height} onScrub={setScrubbing} />
+          ) : (
+            <ZoomableImage media={item} width={size.width} height={size.height} onDismiss={() => router.back()} onZoom={setZoomed} />
+          )
+        }
       />
       ) : null}
       <SafeAreaView edges={['top']} className="absolute left-0 right-0 top-0">
