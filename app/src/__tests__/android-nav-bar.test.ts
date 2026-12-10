@@ -6,7 +6,7 @@ const { readFileSync } = jest.requireActual<{ readFileSync: (path: string, encod
 
 describe('keeping clear of the Android navigation bar', () => {
   const root = readFileSync('src/app/_layout.tsx', 'utf8');
-  const options = (name: string) => root.match(new RegExp(`<Stack\\.Screen name="${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}" options=\\{([^}]*\\}?[^}]*)\\}`))?.[1] ?? '';
+  const options = (name: string) => root.match(new RegExp(`<Stack\\.Screen name="${name.replace(/[[\]/]/g, '\\$&')}" options=\\{([^}]*\\}?[^}]*)\\}`))?.[1] ?? '';
 
   it('pads screens with the standard header by the bar’s height', () => {
     // …unless a podcast's bar sits under the screen, which keeps clear of it instead (owner 2026-12-04).

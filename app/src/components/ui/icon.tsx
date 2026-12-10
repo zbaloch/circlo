@@ -13,6 +13,8 @@ import Calendar03Icon from '@hugeicons/core-free-icons/Calendar03Icon';
 import BookOpen01Icon from '@hugeicons/core-free-icons/BookOpen01Icon';
 import Bookmark02Icon from '@hugeicons/core-free-icons/Bookmark02Icon';
 import PinIcon from '@hugeicons/core-free-icons/PinIcon';
+import GridViewIcon from '@hugeicons/core-free-icons/GridViewIcon';
+import ListViewIcon from '@hugeicons/core-free-icons/ListViewIcon';
 import PinOffIcon from '@hugeicons/core-free-icons/PinOffIcon';
 import BubbleChatIcon from '@hugeicons/core-free-icons/BubbleChatIcon';
 import Call02Icon from '@hugeicons/core-free-icons/Call02Icon';
@@ -124,6 +126,8 @@ const ICONS = {
   'book-outline': { icon: BookOpen01Icon },
   'bookmark-outline': { icon: Bookmark02Icon },
   'pin-outline': { icon: PinIcon },
+  'grid-outline': { icon: GridViewIcon },
+  'list-outline': { icon: ListViewIcon },
   'pin-off-outline': { icon: PinOffIcon },
   'book-user': { icon: ContactBookIcon },
   library: { icon: LibraryIcon },
