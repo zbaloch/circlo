@@ -13,10 +13,10 @@ export const CHAT_ENABLED = true;
 export const LIKES_ENABLED = false;
 
 /**
- * The web app's "Get Circlo for iPhone" banner (components/app-banner). Off until App Store review approves 1.1:
- * 1.0 has no chat, so sending people there from the web app would be a step down. Turn on once 1.1 is live.
+ * The web app's "Get Circlo for iPhone" / "for Android" banner (components/app-banner): on (owner 2026-12-10), since
+ * Circlo is on both stores. The web app recommends the phone app rather than being installable itself.
  */
-export const APP_BANNER_ENABLED = false;
+export const APP_BANNER_ENABLED = true;
 
 /**
  * Things on the Shelf (want, have, had): hidden for a while, back on (owner 2026-12-01). Off: the

@@ -174,7 +174,7 @@ export default function RootLayout() {
         <SessionProvider>
           {/* On the web: a centred column instead of the full browser width. Phones: full screen, unchanged. */}
           <AppFrame>
-            {/* Web app on an iPhone or iPad only: a way to the App Store (lib/app-banner). */}
+            {/* Web app on an iPhone, iPad or Android device only: a way to the store (lib/app-banner). */}
             <AppBanner />
             <Navigator />
             {/* A podcast that's playing: its bar under screens without a bottom of their own (the tabs show it above theirs). */}

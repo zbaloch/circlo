@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { AppBanner } from '@/components/app-banner';
 import { appBannerTarget } from '@/lib/app-banner';
 import { APP_BANNER_ENABLED } from '@/lib/features';
-import { APP_STORE_URL, openLink } from '@/lib/links';
+import { APP_STORE_URL, openLink, PLAY_STORE_URL } from '@/lib/links';
 
 jest.mock('@/lib/links', () => ({ ...jest.requireActual('@/lib/links'), openLink: jest.fn() }));
 
@@ -21,23 +21,28 @@ describe('app banner: who sees it', () => {
     expect(appBannerTarget({ ...web, userAgent: IPAD_AS_MAC, maxTouchPoints: 5 })).toBe('ios');
   });
 
-  it('stays hidden on a real Mac, on Android, on Windows, and in the phone apps', () => {
+  it('shows in a browser on an Android phone or tablet', () => {
+    expect(appBannerTarget({ ...web, userAgent: ANDROID, maxTouchPoints: 5 })).toBe('android');
+  });
+
+  it('stays hidden on a real Mac, on Windows, and in the phone apps', () => {
     expect(appBannerTarget({ ...web, userAgent: IPAD_AS_MAC })).toBeNull();
-    expect(appBannerTarget({ ...web, userAgent: ANDROID, maxTouchPoints: 5 })).toBeNull();
     expect(appBannerTarget({ ...web, userAgent: WINDOWS })).toBeNull();
     expect(appBannerTarget({ ...web, os: 'ios', userAgent: IPHONE })).toBeNull();
+    expect(appBannerTarget({ ...web, os: 'android', userAgent: ANDROID })).toBeNull();
   });
 
   it('stays hidden while switched off', () => {
     expect(appBannerTarget({ ...web, enabled: false, userAgent: IPHONE })).toBeNull();
   });
 
-  it('is off until App Store review approves 1.1 (1.0 has no chat)', () => {
-    expect(APP_BANNER_ENABLED).toBe(false);
+  it('is on: Circlo is on both stores', () => {
+    expect(APP_BANNER_ENABLED).toBe(true);
   });
 
-  it('links to the App Store listing without a country, so each visitor gets their own store', () => {
+  it('links to the store listings without a country, so each visitor gets their own store', () => {
     expect(APP_STORE_URL).toBe('https://apps.apple.com/app/circlo-family-friends/id6828949778');
+    expect(PLAY_STORE_URL).toBe('https://play.google.com/store/apps/details?id=com.hellocirclo.app');
   });
 });
 
@@ -60,5 +65,14 @@ describe('app banner on screen', () => {
 
     await fireEvent.press(screen.getByLabelText('Close'));
     expect(screen.queryByText('Get Circlo for iPhone')).toBeNull();
+  });
+
+  it('on Android, offers Google Play instead', async () => {
+    Object.defineProperty(globalThis, 'navigator', { value: { userAgent: ANDROID, maxTouchPoints: 5 }, configurable: true });
+    await render(<AppBanner enabled />);
+    expect(await screen.findByText('Get Circlo for Android')).toBeTruthy();
+    expect(screen.getByText('Free on Google Play')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Get'));
+    expect(openLink).toHaveBeenCalledWith(PLAY_STORE_URL);
   });
 });
