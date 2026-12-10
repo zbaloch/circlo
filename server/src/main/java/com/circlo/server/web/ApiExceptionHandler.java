@@ -46,6 +46,15 @@ public class ApiExceptionHandler {
     }
 
     /**
+     * The app closed the download (someone scrolled past a photo before it loaded): there's no one to answer, and
+     * nothing went wrong, so nothing is written or logged (owner 2026-12-10; it used to log an error and a trace).
+     */
+    @ExceptionHandler(org.springframework.web.context.request.async.AsyncRequestNotUsableException.class)
+    void clientGone(Exception e) {
+        // Nothing to do.
+    }
+
+    /**
      * Anything else (security audit 2026-12-03): exception messages can hold what was sent (a mail server refusing an
      * address names it), so only the kind of failure is logged, and the answer is a fixed code. Spring's own errors
      * (404, 405, 415, …) keep their status.
