@@ -59,8 +59,10 @@ class EngagementFlowIT extends IntegrationTest {
         TestUser b = user("ur_replier");
         TestUser c = user("ur_reader");
         TestUser d = user("ur_stranger");
-        a.befriend(b, List.of(1), List.of());
-        a.befriend(c);
+        // b and c share circle 2, so c sees b's reply on an Everyone post (owner 2026-12-11: replies stay in circles there
+        // too); the secret post went to circle 1 only, which c isn't in.
+        a.befriend(b, List.of(1, 2), List.of());
+        a.befriend(c, List.of(2), List.of());
         b.befriend(c);
         String secret = a.post("close friends", "circles", List.of(1));
         String open = a.post("everyone", "everyone", List.of());

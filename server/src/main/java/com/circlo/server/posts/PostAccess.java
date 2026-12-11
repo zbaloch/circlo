@@ -32,8 +32,8 @@ public class PostAccess {
      * True for replies `r` on posts `p` that `viewer` (a column, or "?" for a bound id) may see, once they may see the
      * post (owner decision 2026-11-06): replies stay in the circle they came from. On a circle post the viewer sees
      * their own replies, the post author's replies, and replies from people who share one of the post's circles with
-     * them, as the circles are now; the post's author sees every reply. Everyone posts are one conversation. Without
-     * this, Close Friends would learn who in Family the post also went to.
+     * them, as the circles are now; the post's author sees every reply. Everyone posts too (owner 2026-12-11), with
+     * all of the author's circles. Without this, Close Friends would learn who in Family the post also went to.
      */
     public static String replyVisibleTo(String viewer) {
         // An answer to a reply (owner request 2026-11-07) must also pass for the writer of the top reply it hangs from,
@@ -42,13 +42,17 @@ public class PostAccess {
                 + writerVisibleTo(viewer, "r.scope_author_id") + "))";
     }
 
-    /** True when `viewer` may see what `writer` says under post `p` (the rule above, for one writer). */
+    /**
+     * True when `viewer` may see what `writer` says under post `p` (the rule above, for one writer): the two share one of
+     * the author's circles, one the post went to; on an Everyone post any of them (owner decision 2026-12-11: Everyone
+     * posts keep replies in their circles too, so a friend in none of my circles sees only their own and mine).
+     */
     private static String writerVisibleTo(String viewer, String writer) {
-        return "(p.author_id = " + viewer + " OR " + writer + " = " + viewer + " OR " + writer + " = p.author_id OR p.audience = 'everyone' "
-                + "OR EXISTS (SELECT 1 FROM post_circles pc "
-                + "JOIN circle_members cv ON cv.owner_id = p.author_id AND cv.circle_id = pc.circle_id AND cv.member_id = " + viewer + " "
-                + "JOIN circle_members cr ON cr.owner_id = p.author_id AND cr.circle_id = pc.circle_id AND cr.member_id = " + writer + " "
-                + "WHERE pc.post_id = p.id))";
+        return "(p.author_id = " + viewer + " OR " + writer + " = " + viewer + " OR " + writer + " = p.author_id "
+                + "OR EXISTS (SELECT 1 FROM circle_members cv "
+                + "JOIN circle_members cr ON cr.owner_id = cv.owner_id AND cr.circle_id = cv.circle_id AND cr.member_id = " + writer + " "
+                + "WHERE cv.owner_id = p.author_id AND cv.member_id = " + viewer + " AND (p.audience = 'everyone' "
+                + "OR EXISTS (SELECT 1 FROM post_circles pc WHERE pc.post_id = p.id AND pc.circle_id = cv.circle_id))))";
     }
 
     /**

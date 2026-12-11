@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Replies stay in the circle they came from (owner decision 2026-11-06): on a post shared with several circles, a
  * reply is seen by its author, the post's author, and the people who share one of the post's circles with whoever
- * wrote it. The post's author's own replies reach everyone who can see the post. Everyone posts are one group.
+ * wrote it. The post's author's own replies reach everyone who can see the post. Everyone posts too (owner
+ * 2026-12-11): there every circle of the author's counts, and a friend in none of them sees only their own and the author's.
  */
 class ReplyCirclesIT extends IntegrationTest {
 
@@ -107,19 +108,62 @@ class ReplyCirclesIT extends IntegrationTest {
         assertThat(texts(me.get("/v1/posts/" + post + "/replies"))).contains("from family");
     }
 
+    /**
+     * Owner decision 2026-12-11: Everyone posts keep replies in their circles too. A reader sees their own replies, the
+     * post author's, and those of people who share any of the author's circles with them; a friend in none of my
+     * circles sees only their own and mine, and my answer to someone's reply stays with that reply's circles.
+     */
     @Test
-    void everyonePostsAreOneConversation() {
+    void everyonePostsKeepRepliesInTheirCircles() {
         TestUser me = user("re_author");
         TestUser maira = user("re_family");
+        TestUser cousin = user("re_cousin");
         TestUser imran = user("re_friend");
+        TestUser both = user("re_both");
+        TestUser loose = user("re_nocircle");
         me.befriend(maira, List.of(FAMILY), List.of());
-        me.befriend(imran);
+        me.befriend(cousin, List.of(FAMILY), List.of());
+        me.befriend(imran, List.of(CLOSE_FRIENDS), List.of());
+        me.befriend(both, List.of(FAMILY, CLOSE_FRIENDS), List.of());
+        me.befriend(loose);
         String post = me.post("for everyone", "everyone", List.of());
         maira.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "from family"));
-        imran.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "from a friend"));
+        cousin.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "from family too"));
+        String fromImran = (String) imran.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "from close friends"))
+                .getBody().get("replyId");
+        both.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "from both"));
+        String fromLoose = (String) loose.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "from no circle"))
+                .getBody().get("replyId");
+        me.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "from the author"));
+        me.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "answer to no circle", "parentId", fromLoose));
 
-        assertThat(texts(imran.get("/v1/posts/" + post + "/replies"))).containsExactly("from family", "from a friend");
-        assertThat(texts(maira.get("/v1/posts/" + post + "/replies"))).containsExactly("from family", "from a friend");
-        assertThat(replyCount(maira, post)).isEqualTo(2);
+        assertThat(texts(me.get("/v1/posts/" + post + "/replies"))).containsExactlyInAnyOrder("from family", "from family too",
+                "from close friends", "from both", "from no circle", "from the author", "answer to no circle");
+        assertThat(texts(maira.get("/v1/posts/" + post + "/replies")))
+                .containsExactlyInAnyOrder("from family", "from family too", "from both", "from the author");
+        assertThat(texts(imran.get("/v1/posts/" + post + "/replies")))
+                .containsExactlyInAnyOrder("from close friends", "from both", "from the author");
+        assertThat(texts(both.get("/v1/posts/" + post + "/replies")))
+                .containsExactlyInAnyOrder("from family", "from family too", "from close friends", "from both", "from the author");
+        assertThat(texts(loose.get("/v1/posts/" + post + "/replies")))
+                .containsExactlyInAnyOrder("from no circle", "from the author", "answer to no circle");
+
+        // Counts give nothing away, in the feed, on the post, and in "See what they can see".
+        assertThat(replyCount(me, post)).isEqualTo(7);
+        assertThat(replyCount(maira, post)).isEqualTo(4);
+        assertThat(replyCount(loose, post)).isEqualTo(3);
+        assertThat(loose.get("/v1/feed").get(0)).containsEntry("replyCount", 3);
+        assertThat(me.get("/v1/me/preview/" + loose.userId).get(0)).containsEntry("replyCount", 3);
+
+        // A reply from outside my circles doesn't exist for me: no liking, reporting or finding it on their profile.
+        assertThat(maira.status("PUT", "/v1/posts/" + post + "/replies/" + fromImran + "/like", null)).isEqualTo(404);
+        assertThat(maira.status("POST", "/v1/reports", Map.of("kind", "reply", "targetId", fromImran, "reason", "harassment"))).isEqualTo(404);
+        assertThat(maira.get("/v1/users/" + imran.userId + "/replies")).isEmpty();
+        assertThat(both.get("/v1/users/" + imran.userId + "/replies")).hasSize(1);
+
+        // Circles decide it now: put the loose friend in Family and they see Family's replies.
+        me.call("PUT", "/v1/friends/" + loose.userId + "/circles", Map.of("circles", List.of(FAMILY)));
+        assertThat(texts(loose.get("/v1/posts/" + post + "/replies"))).contains("from family", "from both");
+        assertThat(texts(maira.get("/v1/posts/" + post + "/replies"))).contains("from no circle", "answer to no circle");
     }
 }
