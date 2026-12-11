@@ -90,6 +90,9 @@ describe('people in the same circle see each other', () => {
   it('the profile line names only people I’m not connected with yet, and opens the full list', async () => {
     await render(<CircleMatesLine ownerId="owner" ownerName="Zaheer" />);
     const line = await screen.findByRole('link', { name: 'People you may know through Zaheer: Ali' });
+    // On Zaheer's own profile the line doesn't name him again (owner 2026-12-11, 1.4.2).
+    expect(screen.getByText(/^You may also know/)).toBeTruthy();
+    expect(screen.queryByText(/through Zaheer/)).toBeNull();
     await fireEvent.press(line);
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/mates/[id]', params: { id: 'owner' } });
   });
@@ -100,7 +103,7 @@ describe('people in the same circle see each other', () => {
     try {
       await render(<CircleMatesLine ownerId="owner" ownerName="Zaheer" />);
       await act(async () => {});
-      expect(screen.queryByText(/You may know/)).toBeNull();
+      expect(screen.queryByText(/You may (also )?know/)).toBeNull();
     } finally {
       mockMates = before;
     }

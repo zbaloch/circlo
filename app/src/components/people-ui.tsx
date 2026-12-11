@@ -300,7 +300,7 @@ export function LinkSheet({ visible, people, onPick, onClose }: { visible: boole
 
 /**
  * On a connection's profile, only for me: what my Rolodex keeps about them (a date soon, the rhythm, notes), opening
- * their page.
+ * their page. Its icon is the Rolodex's own, as in the side menu (owner 2026-12-11: the lock read as a map pin).
  */
 export function KeepInTouchCard({ entry, today }: { entry: Contact; today: Date }) {
   const palette = usePalette();
@@ -317,7 +317,7 @@ export function KeepInTouchCard({ entry, today }: { entry: Contact; today: Date 
       accessibilityLabel={`In your ${ROLODEX}: ${line}. Only you see this`}
       onPress={() => openPerson(entry)}
       className="flex-row items-center gap-3 rounded-2xl border border-border px-4 py-3 active:bg-surface-raised dark:border-border-dark dark:active:bg-surface-raised-dark">
-      <Icon name="lock-closed-outline" size={18} color={palette.muted} />
+      <Icon name="book-user" size={18} color={palette.muted} />
       <View className="flex-1">
         <Text className="font-semibold text-ink dark:text-ink-dark">In your {ROLODEX}</Text>
         <Text numberOfLines={2} className="text-muted dark:text-muted-dark">{line}</Text>
