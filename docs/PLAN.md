@@ -620,9 +620,106 @@ already handled. What changes or is left out:
 | Other people's reshared posts, check-ins, polls, tags of friends, feelings, comments, likes | — | Left out (rule 1; Circlo has no reposts) |
 | Alt text, filters, likes counts | Circlo has none | Dropped |
 
+## Version 1.5.0: Circlo Plus (pricing; owner decisions 2026-12-11, not built yet)
+
+**Decisions (owner 2026-12-11):**
+1. **Storage plans, nothing else.** Everything social (posts, replies, circles, invites, chats, voice messages, calls)
+   and the personal tools (Shelf, Rolodex, Todos, Feeds) stay free for everyone. No ads (the website argues against
+   ad-funded networks).
+2. **Over the allowance: keep everything, pause uploads.** Nothing is ever deleted. Over the limit, new photos, videos
+   and voice messages wait until the person upgrades or frees up space; text posts, replies and chat messages always
+   work, and so does changing the profile photo.
+3. **Shelf keeps its catalogues and pays for them**: TMDB's commercial licence (reported at about $149 a month for
+   companies under $1M a year; TMDB quotes on request), an IGDB partnership, and MetaBrainz's commercial support,
+   all signed **before the first sale**. Until then Circlo stays non-commercial.
+4. **Payments without third-party code in the apps** (follows the 2026-12-10 no-analytics decision): Apple's StoreKit
+   and Google Play Billing directly, checked by Circlo's server; Paddle on the web. No RevenueCat.
+
+**Usage on 2026-12-11** (production, totals only): 37 accounts, 0.23 GB between them; 20 keep nothing, 17 under
+100 MB, none over; median 0, mean 6 MB, largest 97 MB. Nobody is near 5 GB, so nothing changes for anyone now; the first
+people to need Plus will most likely be importers (an Instagram history is often several GB).
+
+### Plans (draft prices in US dollars; stores set local prices from them)
+
+| Plan | Storage | Monthly | Yearly |
+|---|---|---|---|
+| Free | 5 GB | — | — |
+| Plus | 100 GB | $3.99 | $39.99 |
+| Family | 250 GB shared by up to 6 people | $7.99 | $79.99 |
+
+- A plan bought anywhere (iPhone, Android or the web) works everywhere: the server keeps it.
+- Family: the buyer adds up to 5 of their connections, who each must accept; together they share 250 GB, and each sees
+  only their own use and the total. Leaving or being removed puts someone back on Free (and paused uploads if over 5 GB).
+  Apple's own Family Sharing is switched off for these products (Circlo's family is Circlo accounts).
+- **What it earns** (per month): Plus $3.99 leaves about $3.39 after Apple's or Google's 15% (Small Business Program,
+  subscriptions) or about $3.29 after Paddle's 5% + 50¢. A full 100 GB, kept twice in Hetzner Object Storage, costs
+  about €1.20, so the rule "every paid GB earns at least twice its cost, even when full" holds. **Fixed costs start with
+  the first sale**: TMDB alone needs about 45 Plus subscribers; with 37 accounts today, Plus will cost more than it
+  earns until Circlo grows, which is accepted (decision 3).
+
+### Server
+
+- **Plans and allowances**: new tables (new migrations only): `subscriptions` (user, plan `plus`/`family`, source
+  `apple`/`google`/`paddle`, the store's subscription id, product, status, current period end, auto-renew, times) and
+  `family_members` (a family subscription's members, invited and accepted). `billing.Plans` works out each person's
+  plan and allowance (5 GB, 100 GB, or the family's 250 GB pool, summed over its members) from these only.
+- **Every upload is checked**, not only imports: `POST /v1/media/uploads` refuses photos, videos and audio that
+  would take me over my allowance with 413 `storage_full` (avatars exempt). Used bytes are counted as in
+  `StorageController`. Older apps show their usual "couldn't upload" for it; 1.5 apps say why and offer Plus.
+- **`GET /v1/me/plan`**: plan, allowance, used, renews or ends on, where it was bought (so the app can say "Manage in
+  the App Store" or open Paddle's portal), and family members (to the buyer only; members see the buyer's name).
+- **Apple**: the app sends StoreKit 2's signed transaction (`POST /v1/billing/apple/transactions`); the server checks
+  its signature chain to Apple's root and the App Store Server API, and takes App Store Server Notifications v2 at
+  `/v1/billing/apple/notifications`. Each purchase carries an `appAccountToken` (a UUID the server gives the app per
+  account) so notifications find their account without anything else about the person.
+- **Google**: the app sends the purchase token (`POST /v1/billing/google/purchases`, with an obfuscated account id);
+  the server checks it with the Play Developer API (`purchases.subscriptionsv2`), acknowledges it (Google refunds
+  purchases not acknowledged within 3 days), and takes Real-time developer notifications (Pub/Sub push) at
+  `/v1/billing/google/notifications`.
+- **Paddle** (web): checkout opened by the web app with the account's id as custom data; webhooks at
+  `/v1/billing/paddle/notifications`, checked with Paddle's signature; the customer portal for changes and cancelling.
+- Stored and logged: only what the plan needs (no card details ever reach Circlo; no amounts, addresses or receipts
+  logged). Purchases are in the data export. Deleting an account with an active store subscription says first that it
+  keeps renewing until cancelled in the App Store or Google Play (Apple's rule); a Paddle one is cancelled with it.
+- Usage counts (NeatStats): `plans/started` and `plans/cancelled` per platform, nothing else.
+
+### App and web app
+
+- **Settings → Storage**: a bar, "1.2 GB of 5 GB", and the plans. **Plans screen** (`/plans`): Plus and Family,
+  monthly or yearly, what each gives, Restore purchases, and links to the Terms and Privacy Policy (Apple requires
+  them on the purchase screen). Family: add from my connections, see who accepted, remove; members can leave.
+- **Asking at the right moment, never nagging**: at 80% a quiet line on the Storage screen; when an upload is paused,
+  the composer and chat say so with "Get more storage"; the importer's review screen says "14 GB found; 5 GB fit for
+  free" with Plus beside it. No pop-ups, badges or emails about it.
+- **In-app purchases**: a StoreKit/Play Billing module that works with Expo SDK 58 (check `expo-iap` and
+  `react-native-iap` when building); needs a native build. iOS products in one subscription group, "Circlo Plus":
+  `plus.monthly`, `plus.yearly`, `family.monthly`, `family.yearly`; the same ids on Google Play.
+- **Web app**: Paddle.js checkout overlay; someone with an Apple or Google subscription is told to manage it there.
+- **US App Store link to the web**: Apple currently takes no commission on US link-out purchases, but only under an
+  interim court order still under appeal. Leave it out of 1.5.0; revisit when the rate is settled.
+
+### Owner setup (before the first sale)
+
+- Apple: Paid Apps Agreement, banking and tax forms, the Small Business Program (15%), the subscription group and
+  products with prices, App Store Server Notifications URL, an App Store Server API key.
+- Google: payments profile and merchant account, the subscription products, Real-time developer notifications
+  (Pub/Sub topic), a service account for the Play Developer API (the same one could later publish releases).
+- Paddle: apply and confirm onboarding works for a seller in Bahrain (Paddle sells to Bahrain; seller onboarding
+  isn't spelled out), products and prices, webhook secret.
+- Catalogue licences signed (decision 3).
+- Terms of Use: plans, auto-renewal, cancelling, refunds (by the stores, or Paddle on the web), what happens over the
+  allowance. Privacy Policy: purchase records and who handles payments. Store labels: Apple "Purchases" (linked to the
+  account, not used for tracking); Google Play data safety "Purchase history".
+
+### Tests first
+Allowance per plan and family pool; uploads over it refused (`storage_full`), text never; avatars allowed; a store
+purchase and each notification (renewed, expired, refunded, revoked, family member left) change the plan; forged or
+replayed Apple/Google/Paddle messages rejected; nobody sees another person's plan except a family's buyer seeing who's
+in it; older apps unaffected apart from the refused upload.
+
 ## Version 1.6: security (owner decision 2026-12-11; not built yet)
 
-v1.5.0 is pricing only (plans and payments). v1.6 is security: Circlo's own servers in layers, then encryption at
+v1.5.0 is pricing only (plans and payments, above). v1.6 is security: Circlo's own servers in layers, then encryption at
 rest. The details of today's server stay out of this public repo.
 
 ### Separate servers in layers
