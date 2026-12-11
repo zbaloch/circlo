@@ -2,14 +2,15 @@
  * Circlo design tokens (docs/PLAN.md section 2A): the single source for colours.
  * tailwind.config.js builds the NativeWind palette from this; navigation options that need raw values import it.
  * Primary is Tailwind sky, per the wordmark brand pack (brand/colors.json):
- * - light: sky-600 for buttons, links and accent text (white text on it is 4.1:1; sky-500 would be 2.8:1)
+ * - light: sky-700 for buttons, links and accent text (white text on it is 5.9:1; owner 2026-12-11, after an
+ *   impeccable audit: sky-600's 4.1:1 missed WCAG AA's 4.5:1)
  * - dark: sky-400 (8.5:1 on ink), with dark sky-950 text on it, since white on sky-400 is only 2.1:1
  */
 const colors = {
   primary: {
-    DEFAULT: '#0284C7', // sky-600
+    DEFAULT: '#0369A1', // sky-700
     dark: '#38BDF8', // sky-400
-    pressed: '#0369A1', // sky-700
+    pressed: '#075985', // sky-800
     'pressed-dark': '#7DD3FC', // sky-300
     soft: '#E0F2FE', // sky-100
     'soft-dark': '#082F49', // sky-950

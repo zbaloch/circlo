@@ -1,30 +1,29 @@
 import { View } from 'react-native';
 
 import { Button } from './form';
-import { Icon, type IconName } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { usePalette } from '@/theme/use-palette';
 
-type Props = { icon?: IconName; title: string; body?: string; actionLabel?: string; onAction?: () => void };
+type Props = { title: string; body?: string; actionLabel?: string; onAction?: () => void };
 
-/** Empty states have an icon that says what belongs here and a call to action (PLAN.md 2A polish). */
-export function EmptyState({ icon, title, body, actionLabel, onAction }: Props) {
-  const palette = usePalette();
+/**
+ * An empty or unavailable screen, as X draws them: a large bold heading, one plain sentence and, when there's something
+ * to do, a button, left-aligned in a narrow column. No icon in a tinted circle (owner 2026-12-11, after an impeccable
+ * audit: that template is the most recognisable generated look).
+ */
+export function EmptyState({ title, body, actionLabel, onAction }: Props) {
   return (
-    <View className="flex-1 items-center justify-center gap-3 px-10">
-      {icon ? (
-        <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-primary-soft dark:bg-primary-soft-dark">
-          {/* A soft circle behind the icon, for empty states. */}
-          <Icon name={icon} size={40} color={palette.primary} />
-        </View>
-      ) : null}
-      <Text className="text-center text-2xl font-bold text-ink dark:text-ink-dark">{title}</Text>
-      {body ? <Text className="text-center text-base text-muted dark:text-muted-dark">{body}</Text> : null}
-      {actionLabel && onAction ? (
-        <View className="mt-3">
-          <Button label={actionLabel} onPress={onAction} />
-        </View>
-      ) : null}
+    <View className="flex-1 items-center justify-center px-8">
+      <View className="w-full max-w-[340px] gap-2">
+        <Text accessibilityRole="header" className="text-[31px] font-extrabold leading-9 text-ink dark:text-ink-dark">
+          {title}
+        </Text>
+        {body ? <Text className="text-[15px] leading-5 text-muted dark:text-muted-dark">{body}</Text> : null}
+        {actionLabel && onAction ? (
+          <View className="mt-5 self-start">
+            <Button label={actionLabel} onPress={onAction} />
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }

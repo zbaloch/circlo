@@ -102,7 +102,7 @@ export default function NotificationsScreen() {
   if (connections && activity.items && incoming.length === 0 && rows.length === 0) {
     return (
       <Screen>
-        <EmptyState icon="notifications-outline" title="Nothing yet" body="Replies and new friends show up here." />
+        <EmptyState title="Nothing yet" body="Replies and new friends show up here." />
       </Screen>
     );
   }

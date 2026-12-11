@@ -8,7 +8,6 @@ export default function EnableCameraScreen() {
   const leave = useCallback(() => settleCamera(false), []);
   return (
     <PermissionPage
-      icon="videocam"
       title="Video calls"
       body="Circlo needs your camera to show you on a video call. Next, your phone asks whether that’s OK."
       points={[

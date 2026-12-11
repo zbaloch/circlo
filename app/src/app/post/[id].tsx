@@ -133,7 +133,7 @@ export default function ThreadScreen() {
       );
     return (
       <View className="flex-1 bg-surface dark:bg-surface-dark">
-        <EmptyState icon="eye-off-outline" title="Post not available" body="It may have been deleted, or it isn’t shared with you." />
+        <EmptyState title="Post not available" body="It may have been deleted, or it isn’t shared with you." />
       </View>
     );
   }

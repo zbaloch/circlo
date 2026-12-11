@@ -41,7 +41,7 @@ import Film01Icon from '@hugeicons/core-free-icons/Film01Icon';
 import Flag02Icon from '@hugeicons/core-free-icons/Flag02Icon';
 import FlaskConicalIcon from '@hugeicons/core-free-icons/FlaskConicalIcon';
 import GameController01Icon from '@hugeicons/core-free-icons/GameController01Icon';
-import GlobeIcon from '@hugeicons/core-free-icons/GlobeIcon';
+import Globe02Icon from '@hugeicons/core-free-icons/Globe02Icon';
 import HeadphonesIcon from '@hugeicons/core-free-icons/HeadphonesIcon';
 import Home01Icon from '@hugeicons/core-free-icons/Home01Icon';
 import HourglassIcon from '@hugeicons/core-free-icons/HourglassIcon';
@@ -166,7 +166,7 @@ const ICONS = {
   'eye-outline': { icon: ViewIcon },
   'eye-off-outline': { icon: ViewOffSlashIcon },
   'flask-outline': { icon: FlaskConicalIcon },
-  'globe-outline': { icon: GlobeIcon },
+  'globe-outline': { icon: Globe02Icon },
   heart: { icon: FavouriteIcon, weight: 'fill' },
   'heart-outline': { icon: FavouriteIcon },
   home: { icon: Home01Icon, weight: 'bold' },

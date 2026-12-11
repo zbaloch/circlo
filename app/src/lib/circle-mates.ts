@@ -34,11 +34,12 @@ export function matesLine(names: string[]): string {
 
 /** What switching "People in this circle can see each other" on or off means, for its confirmation and toast. Pure. */
 export function membersVisibleChange(circle: string, people: number, on: boolean) {
-  const who = people === 1 ? `The person in ${circle}` : `The ${people} people in ${circle}`;
+  // Owner 2026-12-11: only people in exactly the same circles of mine, every one of them on, see each other.
+  const who = people === 1 ? `The person in ${circle}` : `Of the ${people} people in ${circle}, those`;
   return on
     ? {
         title: `Let ${circle} see each other?`,
-        message: `${who} will see each other on your profile and can ask each other to connect. They never see the circle’s name, and nobody is told you changed this. People who hide themselves in their settings aren’t shown.`,
+        message: `${who} you’ve put in exactly the same circles will see each other on your profile and can ask each other to connect, as long as every one of those circles has this on. They never see a circle’s name, and nobody is told you changed this. People who hide themselves in their settings aren’t shown.`,
         confirm: 'Turn on',
         done: `People in ${circle} can see each other now`,
       }

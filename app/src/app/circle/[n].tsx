@@ -203,7 +203,7 @@ export default function CircleScreen() {
           <View className="flex-1 gap-0.5">
             <Text className="text-[15px] font-semibold text-ink dark:text-ink-dark">People in this circle can see each other</Text>
             <Text className="text-[13px] leading-[18px] text-muted dark:text-muted-dark">
-              They see each other on your profile and can ask each other to connect. They never see the circle’s name.
+              People you’ve put in exactly the same circles, all with this on, see each other on your profile and can ask each other to connect. They never see a circle’s name.
             </Text>
           </View>
           <Toggle accessibilityLabel="People in this circle can see each other" value={visible} disabled={!!busy} onValueChange={switchVisible} />

@@ -41,7 +41,7 @@ export default function TodoScreen() {
   if (!todo) {
     return (
       <Screen>
-        {loaded ? <EmptyState icon="list-todo" title="Not here any more" body="This to-do was ticked or deleted." /> : <Spinner className="flex-1 py-10" />}
+        {loaded ? <EmptyState title="Not here any more" body="This to-do was ticked or deleted." /> : <Spinner className="flex-1 py-10" />}
       </Screen>
     );
   }

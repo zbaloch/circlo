@@ -210,7 +210,7 @@ export default function ReadingScreen() {
   if (sources.length === 0) {
     return (
       <Screen>
-        <EmptyState icon="rss-outline" title="Feeds" body={READING_ABOUT} actionLabel="Add a source" onAction={() => router.push('/feeds/add')} />
+        <EmptyState title="Feeds" body={READING_ABOUT} actionLabel="Add a source" onAction={() => router.push('/feeds/add')} />
         {error ? <Text className="px-5 pb-6 text-center text-sm text-danger dark:text-danger-dark">{error}</Text> : null}
       </Screen>
     );
@@ -247,7 +247,7 @@ export default function ReadingScreen() {
         }
         ListEmptyComponent={
           <View className="h-[480px]">
-            <EmptyState icon="rss-outline" title={empty.title} body={empty.body} />
+            <EmptyState title={empty.title} body={empty.body} />
           </View>
         }
         ListFooterComponent={loadingMore ? <Spinner className="py-6" /> : undefined}

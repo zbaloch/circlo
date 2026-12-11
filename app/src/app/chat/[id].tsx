@@ -233,9 +233,9 @@ export function ChatScreen() {
     return (
       <View className="flex-1 bg-surface dark:bg-surface-dark">
         {status === 'error' ? (
-          <EmptyState icon="warning-outline" title="Couldn’t load this chat" body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+          <EmptyState title="Couldn’t load this chat" body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
         ) : status === 'ready' ? (
-          <EmptyState icon="eye-off-outline" title="Chat not available" body="It may have been deleted, or you’re no longer in it." />
+          <EmptyState title="Chat not available" body="It may have been deleted, or you’re no longer in it." />
         ) : (
           <View className="flex-1 justify-end">
             <ChatSkeleton />

@@ -16,12 +16,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * People in the same circle see each other (owner decision 2026-11-20). A friend's "circle mates", as I see them, are
- * the other people in any of their circles that I'm in too, where the owner has switched on "People in this circle can
- * see each other" (Family and Close Friends start on). Only accepted friends of the owner count, people who turned off
- * "Show me to others in the same circles" are left out, and so is anyone either of us blocked. The list never says
- * which circle, and it's sorted by name, so it can't be split into circles either. Circle mates may send each other a
- * friend request.
+ * People in the same circles see each other (owner decision 2026-11-20). A friend's "circle mates", as I see them, are
+ * the other people who are in exactly the same circles of theirs as I am (owner 2026-12-11: sharing one isn't enough;
+ * a friend put in Mathematics with a family member mustn't see them), where the owner has switched on "People in this
+ * circle can see each other" for every one of those circles (Family and Close Friends start on), so a circle kept
+ * closed never shows anyone. Only accepted friends of the owner count, people who turned off "Show me to others in the
+ * same circles" are left out, and so is anyone either of us blocked. The list never says which circle, and it's sorted
+ * by name, so it can't be split into circles either. Circle mates may send each other a friend request. All of it is
+ * decided here, so it holds for every app version.
  */
 @Component
 public class CircleMates {
@@ -37,7 +39,9 @@ public class CircleMates {
 
     /**
      * `me` (in circle `cm`) and someone else in the same circle (`co`, user `u`), in a circle whose owner switched it
-     * on, both friends of the owner, the other person not hidden, and no block between us.
+     * on, both friends of the owner, the other person not hidden, and no block between us; and exactly the same circles
+     * of the owner's for both of us, every one of them switched on: none of mine that's off or that they aren't in, and
+     * none of theirs that I'm not in.
      */
     private static final String SHARED = """
             FROM circle_members cm
@@ -47,6 +51,14 @@ public class CircleMates {
             JOIN users ou ON ou.id = cm.owner_id AND ou.status = 'active'
             WHERE cm.member_id = ?
               AND %s AND %s
+              AND NOT EXISTS (SELECT 1 FROM circle_members x JOIN circles xc ON xc.owner_id = x.owner_id AND xc.id = x.circle_id
+                              WHERE x.owner_id = cm.owner_id AND x.member_id = cm.member_id
+                                AND (NOT xc.members_visible OR NOT EXISTS (SELECT 1 FROM circle_members y
+                                     WHERE y.owner_id = x.owner_id AND y.circle_id = x.circle_id AND y.member_id = co.member_id)))
+              AND NOT EXISTS (SELECT 1 FROM circle_members x
+                              WHERE x.owner_id = co.owner_id AND x.member_id = co.member_id
+                                AND NOT EXISTS (SELECT 1 FROM circle_members y
+                                     WHERE y.owner_id = x.owner_id AND y.circle_id = x.circle_id AND y.member_id = cm.member_id))
               AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = cm.member_id AND b.blocked_id = co.member_id)
                                                            OR (b.blocker_id = co.member_id AND b.blocked_id = cm.member_id))
             """.formatted(accepted("cm.owner_id", "cm.member_id"), accepted("cm.owner_id", "co.member_id"));

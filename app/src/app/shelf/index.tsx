@@ -219,7 +219,7 @@ export default function ShelfScreen() {
     return (
       <Screen>
         {failed ? (
-          <EmptyState icon="library" title="Couldn’t load your Shelf" actionLabel="Try again" onAction={load} />
+          <EmptyState title="Couldn’t load your Shelf" actionLabel="Try again" onAction={load} />
         ) : (
           <Spinner className="py-10" />
         )}
@@ -231,7 +231,6 @@ export default function ShelfScreen() {
     <Screen>
       {entries.length === 0 ? (
         <EmptyState
-          icon="library"
           title="Your Shelf"
           body="Books, films, TV series, games, albums and songs you want to get to, are into now, or have finished, and links to remember. Your connections see your Shelf; mark anything Only me to keep it to yourself."
           actionLabel="Add something"

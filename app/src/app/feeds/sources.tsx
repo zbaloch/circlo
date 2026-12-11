@@ -123,7 +123,7 @@ export default function SourcesScreen() {
   return (
     <View className="flex-1 bg-surface dark:bg-surface-dark">
       {sources.length === 0 ? (
-        <EmptyState icon="rss-outline" title="No sources yet" body={READING_ABOUT} actionLabel="Add a source" onAction={() => router.push('/feeds/add')} />
+        <EmptyState title="No sources yet" body={READING_ABOUT} actionLabel="Add a source" onAction={() => router.push('/feeds/add')} />
       ) : (
         <ScrollView contentContainerClassName="pb-10">
           {error ? <Text className="px-4 py-2 text-center text-sm text-danger dark:text-danger-dark">{error}</Text> : null}

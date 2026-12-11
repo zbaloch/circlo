@@ -85,7 +85,7 @@ export function MessagesScreen() {
             <LoadFailed message="Couldn’t load your chats." onRetry={() => void pull()} />
           ) : (
             <View className="h-[520px]">
-              <EmptyState icon="chatbubble-outline" title="No messages" body="Only the people in a chat can see it. Start a chat with someone or a group." />
+              <EmptyState title="No messages" body="Only the people in a chat can see it. Start a chat with someone or a group." />
             </View>
           )
         }

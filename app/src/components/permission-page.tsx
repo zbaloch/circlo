@@ -13,8 +13,7 @@ import { usePalette } from '@/theme/use-palette';
  * notifications): what it's for and what Circlo does with it. The popup follows only the "Allow" button; "Not now"
  * (or leaving the page) leaves it unused, so the next time asks here again.
  */
-export function PermissionPage({ icon, title, body, points, allowLabel, onAnswer, onLeave }: {
-  icon: IconName;
+export function PermissionPage({ title, body, points, allowLabel, onAnswer, onLeave }: {
   title: string;
   body: string;
   points: { icon: IconName; text: string }[];
@@ -43,14 +42,10 @@ export function PermissionPage({ icon, title, body, points, allowLabel, onAnswer
   return (
     <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
       <ScrollView contentContainerClassName="flex-grow justify-center gap-8 px-6 py-6" showsVerticalScrollIndicator={false}>
-        <View accessible={false} importantForAccessibility="no-hide-descendants" className="items-center">
-          <View className="h-28 w-28 items-center justify-center rounded-full bg-primary-soft dark:bg-primary-soft-dark">
-            <Icon name={icon} size={56} color={palette.primary} />
-          </View>
-        </View>
+        {/* No icon in a tinted circle above the heading (owner 2026-12-11, impeccable audit). */}
         <View className="gap-3">
-          <Text className="text-center text-3xl font-extrabold text-ink dark:text-ink-dark">{title}</Text>
-          <Text className="text-center text-base text-muted dark:text-muted-dark">{body}</Text>
+          <Text accessibilityRole="header" className="text-[31px] font-extrabold leading-9 text-ink dark:text-ink-dark">{title}</Text>
+          <Text className="text-base text-muted dark:text-muted-dark">{body}</Text>
         </View>
         <View className="gap-3 rounded-2xl bg-surface-raised p-4 dark:bg-surface-raised-dark">
           {points.map((p) => (

@@ -52,3 +52,30 @@ describe('dialog hosts', () => {
     expect(screen.getByTestId('sheet-panel')).toContainElement(screen.getByText('Remove Project Hail Mary?'));
   });
 });
+
+// Owner 2026-12-11 (impeccable audit): a menu of several actions was a stack of filled red pills. A menu is rows, red
+// text for the destructive ones; only a confirmation (one action and Cancel) keeps a filled button.
+describe('menus and confirmations', () => {
+  afterEach(() => act(() => dismissDialog()));
+
+  it('several actions are rows, with no filled buttons', async () => {
+    await render(<DialogHost />);
+    await act(() =>
+      showAlert('Message', undefined, [
+        { text: 'Reply' },
+        { text: 'Delete for me', style: 'destructive' },
+        { text: 'Report message', style: 'destructive' },
+        { text: 'Cancel', style: 'cancel' },
+      ]),
+    );
+    expect(screen.getAllByTestId('dialog-row').map((r) => r.props.accessibilityLabel)).toEqual(['Reply', 'Delete for me', 'Report message', 'Cancel']);
+    expect(screen.queryAllByTestId('dialog-button')).toHaveLength(0);
+  });
+
+  it('one action and Cancel is a confirmation, with buttons', async () => {
+    await render(<DialogHost />);
+    await act(() => showAlert('Delete this chat?', 'Bilal still has it.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive' }]));
+    expect(screen.getAllByTestId('dialog-button')).toHaveLength(2);
+    expect(screen.queryAllByTestId('dialog-row')).toHaveLength(0);
+  });
+});

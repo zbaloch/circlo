@@ -11,7 +11,6 @@ export default function EnableMicrophoneScreen() {
   const leave = useCallback(() => settleMicrophone(false), []);
   return (
     <PermissionPage
-      icon="mic"
       title="Voice messages and calls"
       body="Circlo needs your microphone to record a voice message or talk on a call. Next, your phone asks whether that’s OK."
       points={[

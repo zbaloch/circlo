@@ -189,7 +189,7 @@ export default function TodosScreen() {
   };
 
   if (!loaded) {
-    return <Screen>{error ? <EmptyState icon="list-todo" title="Todos" body={error} /> : <Spinner className="flex-1 py-10" />}</Screen>;
+    return <Screen>{error ? <EmptyState title="Todos" body={error} /> : <Spinner className="flex-1 py-10" />}</Screen>;
   }
 
   const row: Row = (t, showList, drag) => (
@@ -258,7 +258,7 @@ function without(s: Set<string>, id: string): Set<string> {
 function Empty({ title, body }: { title: string; body: string }) {
   return (
     <View className="h-[360px]">
-      <EmptyState icon="list-todo" title={title} body={body} />
+      <EmptyState title={title} body={body} />
     </View>
   );
 }

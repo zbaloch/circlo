@@ -35,11 +35,11 @@ export default function PrivacySettingsScreen() {
       <Section title="Privacy">
         <Row
           title="No one can search for you"
-          subtitle="People connect with your invite link or QR code, or from a friend’s profile when that friend has put you both in the same circle."
+          subtitle="People connect with your invite link or QR code, or from a friend’s profile when that friend has put you both in exactly the same circles."
         />
         <Row
           title={SHOW_TITLE}
-          subtitle="When a friend puts you in a circle with other people, they see you on that friend’s profile and can ask to connect. They never see which circle. Turn this off to stay hidden.">
+          subtitle="When a friend puts you in exactly the same circles as other people, they see you on that friend’s profile and can ask to connect. They never see which circle. Turn this off to stay hidden.">
           {me ? (
             <Toggle
               accessibilityLabel={SHOW_TITLE}

@@ -69,7 +69,7 @@ export default function PersonScreen() {
   if (!entry) {
     return (
       <Screen>
-        {loaded ? <EmptyState icon="book-user" title="Not here any more" body={`This person was deleted from your ${ROLODEX}.`} /> : <Spinner className="flex-1 py-10" />}
+        {loaded ? <EmptyState title="Not here any more" body={`This person was deleted from your ${ROLODEX}.`} /> : <Spinner className="flex-1 py-10" />}
       </Screen>
     );
   }

@@ -112,8 +112,10 @@ describe('people in the same circle see each other', () => {
   it('explains both ways what the circle switch does', () => {
     const on = membersVisibleChange('Close Friends', 2, true);
     expect(on.title).toBe('Let Close Friends see each other?');
-    expect(on.message).toMatch(/2 people in Close Friends will see each other on your profile/);
-    expect(on.message).toMatch(/never see the circle’s name/);
+    // Owner 2026-12-11: only people in exactly the same circles, every one of them on, see each other.
+    expect(on.message).toMatch(/Of the 2 people in Close Friends, those you’ve put in exactly the same circles will see each other on your profile/);
+    expect(on.message).toMatch(/every one of those circles has this on/);
+    expect(on.message).toMatch(/never see a circle’s name/);
     const off = membersVisibleChange('Close Friends', 2, false);
     expect(off.title).toBe('Stop Close Friends seeing each other?');
     expect(off.message).toMatch(/stays connected/);

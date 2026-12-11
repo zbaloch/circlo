@@ -42,16 +42,12 @@ export default function SecurityAlertScreen() {
   return (
     <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
       <ScrollView contentContainerClassName="flex-grow justify-center gap-8 px-6 py-6" showsVerticalScrollIndicator={false}>
-        <View className="items-center">
-          <View className="h-20 w-20 items-center justify-center rounded-full bg-primary-soft dark:bg-primary-soft-dark">
-            <Icon name="shield-checkmark-outline" size={40} color={palette.primary} />
-          </View>
-        </View>
+        {/* No icon in a tinted circle above the heading (owner 2026-12-11, impeccable audit). */}
         <View className="gap-3">
-          <Text accessibilityRole="header" className="text-center text-3xl font-extrabold text-ink dark:text-ink-dark">
+          <Text accessibilityRole="header" className="text-[31px] font-extrabold leading-9 text-ink dark:text-ink-dark">
             New sign-in to your account
           </Text>
-          <Text className="text-center text-base text-muted dark:text-muted-dark">
+          <Text className="text-base text-muted dark:text-muted-dark">
             {signIns.length > 1 ? `Your password was used to sign in on another device ${signIns.length} times, most recently` : 'Your password was used to sign in on another device'}
             {latest ? ` at ${fullTime(Date.parse(latest.createdAt))}` : ''}. If that was you, there’s nothing to do.
           </Text>

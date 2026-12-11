@@ -15,7 +15,7 @@ import { useSession } from '@/lib/session';
 import { showToast } from '@/lib/toast';
 
 /**
- * The people I may know through a friend (owner decision 2026-11-20): the others in their circles that I'm in too,
+ * The people I may know through a friend (owner decision 2026-11-20): the others in exactly the same circles of theirs as me (owner 2026-12-11),
  * where they let people see each other. One list sorted by name; nobody sees which circle. I can ask anyone I'm not
  * connected with to connect; they're in my Everyone until I choose circles for them.
  */
@@ -82,7 +82,7 @@ export default function MatesScreen() {
   if (mates.length === 0) {
     return (
       <View className="flex-1 bg-surface dark:bg-surface-dark">
-        <EmptyState icon="people-outline" title="Nobody here yet" body={`When ${owner} puts you in a circle with other people, you’ll see them here.`} />
+        <EmptyState title="Nobody here yet" body={`When ${owner} puts you in exactly the same circles as other people, you’ll see them here.`} />
         <View className="px-5">
           <ErrorText>{error}</ErrorText>
         </View>
@@ -93,7 +93,7 @@ export default function MatesScreen() {
   return (
     <ScrollView className="flex-1 bg-surface dark:bg-surface-dark" contentContainerClassName="px-5 pb-10 pt-3">
       <Text className="pb-1 text-muted dark:text-muted-dark">
-        {owner} has put you in the same circle as these people. Nobody sees which circle.
+        {owner} has put you in the same circles as these people. Nobody sees which circles.
       </Text>
       <ErrorText>{error}</ErrorText>
       {mates.map((m) => (
