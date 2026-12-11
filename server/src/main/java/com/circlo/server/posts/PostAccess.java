@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  * Who may see a post: its author; for Everyone posts, the author's current friends; for circle posts, those of the
  * author's current friends who are in one of the chosen circles now (owner decision 2026-11-01: taking someone out of
  * a circle closes its posts to them, earlier ones too, and putting them in opens them). Replies and likes are seen only
- * by people the author put in exactly the same circles as whoever wrote them ({@link #replyVisibleTo}).
+ * by people connected with whoever wrote them, or put in exactly the same circles by the author ({@link #replyVisibleTo}).
  */
 @Component
 public class PostAccess {
@@ -31,8 +31,8 @@ public class PostAccess {
     /**
      * True for replies `r` on posts `p` that `viewer` (a column, or "?" for a bound id) may see, once they may see the
      * post (owner decisions 2026-11-06 and 2026-12-11): replies stay with the people they came from. The viewer sees
-     * their own replies, the post author's, and replies from people the author has put in exactly the same circles as
-     * them, as the circles are now; the post's author sees every reply. The same on circle posts and Everyone posts.
+     * their own replies, the post author's, and replies from people they're connected with or the author has put in
+     * exactly the same circles as them, as the circles are now; the post's author sees every reply. The same on circle posts and Everyone posts.
      * Without this, Close Friends would learn who in Family the post also went to, and someone sharing one circle
      * would meet people from the author's other circles.
      */
@@ -44,13 +44,16 @@ public class PostAccess {
     }
 
     /**
-     * True when `viewer` may see what `writer` says under post `p` (the rule above, for one writer): the author has put
-     * the two in exactly the same circles, at least one (owner 2026-12-11: sharing one circle isn't enough, as for
+     * True when `viewer` may see what `writer` says under post `p` (the rule above, for one writer): the two are
+     * connected with each other (owner 2026-12-11: they already know each other, so it introduces nobody), or the author
+     * has put them in exactly the same circles, at least one (owner 2026-12-11: sharing one circle isn't enough, as for
      * {@code CircleMates}; Bilal's Mathematics circle mustn't show his family to his friends). Someone in none of the
-     * author's circles sees only their own and the author's.
+     * author's circles, connected with nobody else there, sees only their own and the author's.
      */
     private static String writerVisibleTo(String viewer, String writer) {
         return "(p.author_id = " + viewer + " OR " + writer + " = " + viewer + " OR " + writer + " = p.author_id "
+                + "OR EXISTS (SELECT 1 FROM friendships fw WHERE fw.status = 'accepted' AND ((fw.user_a = " + viewer
+                + " AND fw.user_b = " + writer + ") OR (fw.user_a = " + writer + " AND fw.user_b = " + viewer + "))) "
                 + "OR (EXISTS (SELECT 1 FROM circle_members cv WHERE cv.owner_id = p.author_id AND cv.member_id = " + viewer + ") "
                 + "AND " + noCircleWithout(viewer, writer) + " AND " + noCircleWithout(writer, viewer) + "))";
     }

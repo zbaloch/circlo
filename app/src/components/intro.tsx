@@ -26,7 +26,7 @@ export const INTRO_PAGES: IntroPage[] = [
     art: 'circles',
     title: 'Your people, in circles',
     lead: 'Share with the right people.',
-    body: 'Put people in circles like Family, Close Friends or Work. Post to one or several, and only the people in them see it. Nobody is told which circle they’re in, and replies are seen only by people in exactly the same circles.',
+    body: 'Put people in circles like Family, Close Friends or Work. Post to one or several, and only the people in them see it. Nobody is told which circle they’re in, and replies are seen only by people who know each other or are in exactly the same circles.',
   },
   {
     art: 'invite',

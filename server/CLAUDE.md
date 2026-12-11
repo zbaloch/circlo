@@ -4,8 +4,9 @@
 - Owner decision 2026-11-01: no end-to-end encryption. The server stores accounts, posts, replies, chats and media as
   they are sent (over TLS) and **decides who may see what**. Every read goes through an access check:
   posts via `posts.PostAccess` (author; Everyone = current friends; circles = whoever is in the post's
-  circles now, from `post_circles` and `circle_members`; a reply is seen by its writer, the post's author and the
-  people the author put in exactly the same circles as its writer, on circle and Everyone posts alike, owner 2026-12-11:
+  circles now, from `post_circles` and `circle_members`; a reply is seen by its writer, the post's author, people
+  connected with its writer, and people the author put in exactly the same circles as its writer, on circle and
+  Everyone posts alike, owner 2026-12-11:
   `PostAccess.replyVisibleTo`; answers follow the reply they hang from), chats via membership, profiles via a connection (`social.People.relation`).
 - Circle names, memberships and a post's audience are returned **only to their owner**. Never add them to a view
   another user can fetch. The one exception is `social.CircleMates` (owner decision 2026-11-20): people in a circle

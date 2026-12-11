@@ -122,7 +122,8 @@ class ReplyCirclesIT extends IntegrationTest {
     /**
      * The owner's example (2026-12-11): Bilal puts Zaheer in Family and Mathematics, Noman in School and Mathematics,
      * and Ayesha and Umair in Mathematics only. On a Mathematics post, Zaheer and Noman share a circle but not all of
-     * them, so neither sees the other's reply, nor Bilal's answer to it; Ayesha and Umair see each other's.
+     * them, so neither sees the other's reply, nor Bilal's answer to it; Ayesha and Umair see each other's. People
+     * connected with each other see each other's replies too.
      */
     @Test
     void onlyPeopleInExactlyTheSameCirclesSeeEachOthersReplies() {
@@ -138,8 +139,10 @@ class ReplyCirclesIT extends IntegrationTest {
         bilal.befriend(ayesha, List.of(maths), List.of());
         bilal.befriend(umair, List.of(maths), List.of());
 
+        List<String> posts = new java.util.ArrayList<>();
         for (String audience : List.of("circles", "everyone")) {
             String post = bilal.post("zero", audience, audience.equals("circles") ? List.of(maths) : List.of());
+            posts.add(post);
             String fromNoman = (String) noman.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "noman")).getBody().get("replyId");
             zaheer.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "zaheer"));
             ayesha.call("POST", "/v1/posts/" + post + "/replies", Map.of("text", "ayesha"));
@@ -154,6 +157,19 @@ class ReplyCirclesIT extends IntegrationTest {
                     .containsExactlyInAnyOrder("ayesha", "umair", "bilal to everyone");
             assertThat(texts(bilal.get("/v1/posts/" + post + "/replies"))).as(audience).hasSize(6);
         }
+
+        // Owner 2026-12-11: people connected with each other see each other's replies whatever their circles; they
+        // already know each other. Noman, whom Zaheer doesn't know, stays hidden, with Bilal's answer to him.
+        zaheer.befriend(umair);
+        for (String post : posts) {
+            assertThat(texts(zaheer.get("/v1/posts/" + post + "/replies"))).containsExactlyInAnyOrder("zaheer", "umair", "bilal to everyone");
+            assertThat(texts(umair.get("/v1/posts/" + post + "/replies"))).containsExactlyInAnyOrder("ayesha", "umair", "zaheer", "bilal to everyone");
+            assertThat(texts(noman.get("/v1/posts/" + post + "/replies"))).containsExactlyInAnyOrder("noman", "bilal to everyone", "bilal to noman");
+            assertThat(replyCount(zaheer, post)).isEqualTo(3);
+        }
+        // Once they're no longer connected, it's the circles again.
+        assertThat(zaheer.status("DELETE", "/v1/friends/" + umair.userId, null)).isEqualTo(200);
+        assertThat(texts(zaheer.get("/v1/posts/" + posts.get(0) + "/replies"))).containsExactlyInAnyOrder("zaheer", "bilal to everyone");
     }
 
     /**

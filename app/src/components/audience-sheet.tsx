@@ -119,11 +119,11 @@ export function AudiencePicker({ book, selected, onChange }: {
         />
       ))}
       {ids.length > 0 ? (
-        // Replies are seen only by people in exactly the same circles as their writer (owner 2026-12-11).
+        // Replies are seen by the writer's connections and people in exactly the same circles as them (owner 2026-12-11).
         <View className="flex-row items-center gap-2 px-5 pt-3">
           <Icon name="chatbubble-outline" size={16} color={palette.muted} />
           <Text className="flex-1 text-sm text-muted dark:text-muted-dark">
-            Replies are seen by you and by people you’ve put in exactly the same circles as whoever wrote them.
+            Replies are seen by you, by the writer’s own connections, and by people you’ve put in exactly the same circles as the writer.
           </Text>
         </View>
       ) : null}
