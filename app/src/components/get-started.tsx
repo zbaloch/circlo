@@ -28,20 +28,27 @@ export function getStartedSteps(connections: Connection[] | null): Step[] {
   ];
 }
 
-/** The "Get started" card on an empty Home: it goes away by itself once there are posts. */
+/**
+ * "Get started" on an empty Home: it goes away by itself once there are posts. A heading and two plain rows, like the
+ * empty states, not a bordered card with numbered tinted discs (impeccable audit 2026-12-11).
+ */
 export function GetStarted({ connections }: { connections: Connection[] | null }) {
   const palette = usePalette();
   const steps = getStartedSteps(connections);
   return (
-    <View className="mx-4 my-6 gap-4 rounded-2xl border border-border p-5 dark:border-border-dark">
-      <View className="gap-1">
-        <Text accessibilityRole="header" className="text-2xl font-extrabold text-ink dark:text-ink-dark">Get started</Text>
-        <Text className="text-base text-muted dark:text-muted-dark">Two steps and Circlo is yours. Posts from your people show up here.</Text>
+    <View className="px-5 pb-6 pt-8">
+      <View className="gap-2 pb-4">
+        <Text accessibilityRole="header" className="text-[31px] font-extrabold leading-9 text-ink dark:text-ink-dark">Get started</Text>
+        <Text className="text-[15px] leading-5 text-muted dark:text-muted-dark">Two steps and Circlo is yours. Posts from your people show up here.</Text>
       </View>
       {steps.map((s, i) => (
-        <View key={s.key} className="flex-row gap-3">
-          <View className={`h-8 w-8 items-center justify-center rounded-full ${s.done ? 'bg-primary dark:bg-primary-dark' : 'bg-primary-soft dark:bg-primary-soft-dark'}`}>
-            {s.done ? <Icon name="checkmark" size={18} color={palette.onPrimary} /> : <Text className="font-bold text-primary dark:text-primary-dark">{i + 1}</Text>}
+        <View key={s.key} className="flex-row gap-3 border-t border-border py-4 dark:border-border-dark">
+          <View className="w-5 pt-0.5">
+            {s.done ? (
+              <Icon name="checkmark" size={18} color={palette.primary} />
+            ) : (
+              <Text className="text-base font-bold text-muted dark:text-muted-dark">{i + 1}</Text>
+            )}
           </View>
           <View className="flex-1 gap-1">
             <Text className={`text-base font-bold ${s.done ? 'text-muted line-through dark:text-muted-dark' : 'text-ink dark:text-ink-dark'}`}>{s.title}</Text>

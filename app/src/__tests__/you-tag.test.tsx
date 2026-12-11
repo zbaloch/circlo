@@ -50,7 +50,8 @@ describe('my own posts and replies say "(you)"', () => {
   it('can leave it out where every post is mine (my own profile)', async () => {
     await render(<PostCard post={post(true)} name="Zaheer" handle="zaheer" hideYou />);
     expect(screen.queryByText('(you)')).toBeNull();
-    expect(screen.getByText('@zaheer')).toBeTruthy();
+    // Nor my own handle, which tells me nothing and cut my name and the audience short (impeccable audit 2026-12-11).
+    expect(screen.queryByText('@zaheer')).toBeNull();
   });
 
   it('the tag on its own, for reply rows', async () => {
@@ -72,5 +73,23 @@ describe('who my post is for', () => {
     const nameLine = screen.getByText(/^· /).parent; // the row with the name and the time
     const inside = (node: typeof label | null): boolean => !!node && (node === nameLine || inside(node.parent));
     expect(inside(label)).toBe(true);
+  });
+});
+
+// Impeccable audit 2026-12-11: no row holding a lone reply icon under every post; tapping the post opens its reply box.
+describe('a post’s replies', () => {
+  it('has no reply row until someone replies, then the count', async () => {
+    const onReply = jest.fn();
+    await render(<PostCard post={post(false)} name="Maira" handle="maira" onReply={onReply} onOpen={() => {}} />);
+    expect(screen.queryByRole('button', { name: /^Reply/ })).toBeNull();
+    await render(<PostCard post={{ ...post(false), replyCount: 2 }} name="Maira" handle="maira" onReply={onReply} onOpen={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Reply, 2 replies' })).toBeTruthy();
+    expect(screen.getByText('2')).toBeTruthy();
+  });
+
+  it('in the thread, says how many with no icon (the reply box is under them)', async () => {
+    await render(<PostDetail post={{ ...post(false), replyCount: 1 }} name="Maira" handle="maira" />);
+    expect(screen.getByText(/reply$/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Reply/ })).toBeNull();
   });
 });

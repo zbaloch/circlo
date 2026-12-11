@@ -50,7 +50,7 @@ export function EditPostSheet({ account, post, onClose, onSaved }: {
           multiline
           value={text}
           onChangeText={setText}
-          placeholder="What’s happening?"
+          placeholder="What’s new with you?"
           placeholderTextColor={palette.muted}
           system={usesSystemFont(text)}
           className={`max-h-72 min-h-28 rounded-2xl bg-surface-raised px-4 py-3 text-[17px] leading-6 text-ink dark:bg-surface-raised-dark dark:text-ink-dark ${textDirection(text) === 'rtl' ? 'text-right' : ''}`}

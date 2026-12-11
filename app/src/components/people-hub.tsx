@@ -360,9 +360,7 @@ export function PeopleHub({ only }: { only?: 'invite' | 'join' } = {}) {
       accessibilityLabel={`${title}. ${line}`}
       onPress={() => router.push(href)}
       className="flex-row items-center gap-4 rounded-2xl border border-border p-5 active:opacity-60 dark:border-border-dark">
-      <View className="h-12 w-12 items-center justify-center rounded-full bg-primary-soft dark:bg-primary-soft-dark">
-        <Icon name={icon} size={24} color={palette.primary} />
-      </View>
+      <Icon name={icon} size={26} color={palette.ink} />
       <View className="flex-1 gap-1">
         <Text className="text-lg font-bold text-ink dark:text-ink-dark">{title}</Text>
         <Text className="text-muted dark:text-muted-dark">{line}</Text>

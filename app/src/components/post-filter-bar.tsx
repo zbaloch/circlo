@@ -1,4 +1,5 @@
-import { Pressable, ScrollView } from 'react-native';
+import type { ReactNode } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 
 import { audienceIcon } from '@/components/audience-icon';
 import { Icon } from '@/components/ui/icon';
@@ -40,10 +41,17 @@ export function emptyFilterText(option: FilterOption | undefined, media: boolean
  * On my own profile, shows only my posts shared with Only me, Everyone or one of my circles (owner request
  * 2026-11-20). Only I see it, as circle names are only ever shown to their owner.
  */
-export function PostFilterBar({ options, selected, onSelect }: { options: FilterOption[]; selected: string; onSelect: (o: FilterOption) => void }) {
+export function PostFilterBar({ options, selected, onSelect, leading }: { options: FilterOption[]; selected: string; onSelect: (o: FilterOption) => void; leading?: ReactNode }) {
   const palette = usePalette();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Show posts shared with" className="grow-0 border-b border-border dark:border-border-dark" contentContainerClassName="gap-2 px-4 py-2.5">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Show posts shared with" className="grow-0 border-b border-border dark:border-border-dark" contentContainerClassName="items-center gap-2 px-4 py-2.5">
+      {/* The order chip, on my own profile, so the posts don't sit under two rows of controls. */}
+      {leading ? (
+        <>
+          {leading}
+          <View className="h-5 w-px bg-border dark:bg-border-dark" />
+        </>
+      ) : null}
       {options.map((o) => {
         const on = o.key === selected;
         return (

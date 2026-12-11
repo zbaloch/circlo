@@ -295,8 +295,9 @@ export default function ThreadScreen() {
                         setAnswering(item);
                         focusBox();
                       }}
-                      className="flex-row items-center gap-1 self-start active:opacity-60">
-                      <Icon name="chatbubble-outline" size={16} color={palette.muted} />
+                      className="self-start active:opacity-60">
+                      {/* A word, not a lone icon under every reply (impeccable audit 2026-12-11). */}
+                      <Text className="text-[13px] font-semibold text-muted dark:text-muted-dark">Reply</Text>
                     </Pressable>
                     {LIKES_ENABLED ? (
                       <Pressable

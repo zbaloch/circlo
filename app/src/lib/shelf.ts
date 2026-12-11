@@ -245,6 +245,17 @@ export function shelfRows(entries: ShelfEntry[]): ShelfRow[] {
   }).filter((r) => r.total > 0);
 }
 
+/**
+ * Whether a row of the Shelf offers See all: only when it has more than fit across a phone (impeccable audit
+ * 2026-12-11: See all over one item led to the same one item). Pure.
+ */
+export function offersSeeAll(row: Pick<ShelfRow, 'total'>): boolean {
+  return row.total > SHELF_ROW_SEE_ALL;
+}
+
+/** How many covers a row shows across a phone before See all is worth it. */
+export const SHELF_ROW_SEE_ALL = 3;
+
 /** Where an item is, on its cover ("Watched", "Want to read", "Have"); null for songs, which are just heard. Pure. */
 export function coverState(e: Pick<ShelfCard, 'kind' | 'state'>): string | null {
   return statesFor(e.kind).length > 1 ? stateWords(e.kind, e.state) : null;

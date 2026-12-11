@@ -130,8 +130,9 @@ export default function NotificationsScreen() {
               key={`signIn:${row.signIn.id}`}
               isNew={false}
               avatar={
-                <View className="h-10 w-10 items-center justify-center rounded-full bg-primary-soft dark:bg-primary-soft-dark">
-                  <Icon name="shield-checkmark-outline" size={20} color={palette.primary} />
+                // The icon where a photo would be, without a tinted disc behind it (impeccable audit 2026-12-11).
+                <View className="h-10 w-10 items-center justify-center">
+                  <Icon name="shield-checkmark-outline" size={24} color={palette.ink} />
                 </View>
               }
               title="New sign-in to your account"

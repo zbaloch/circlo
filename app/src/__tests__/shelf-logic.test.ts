@@ -13,6 +13,7 @@ import {
   SHELF_KINDS,
   shelfSections,
   shelfRows,
+  offersSeeAll,
   SHELF_ROW_MAX,
   coverState,
   defaultState,
@@ -137,6 +138,10 @@ describe('Shelf sections', () => {
     expect(books.entries[0].title).toBe('Dune');
     expect(books.total).toBe(SHELF_ROW_MAX + 4);
     expect(shelfRows([])).toEqual([]);
+    // See all only where there's more than fits across a phone (impeccable audit 2026-12-11).
+    expect(offersSeeAll(books)).toBe(true);
+    expect(offersSeeAll({ total: 3 })).toBe(false);
+    expect(offersSeeAll({ total: 1 })).toBe(false);
   });
 
   it('says on a cover where it is, in its kind’s words; nothing for songs, which are just heard', () => {

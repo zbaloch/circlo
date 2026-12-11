@@ -7,7 +7,7 @@ import { GalleryRow, MediaLayoutBar, type MediaLayout } from "@/components/media
 import { usePostActions } from "@/components/post-actions";
 import { PostCard } from "@/components/post-card";
 import { emptyFilterText, filterValue, PostFilterBar, postFilterOptions } from "@/components/post-filter-bar";
-import { emptyYearText, PostOrderBar } from "@/components/post-order-bar";
+import { emptyYearText, OrderChip, PostOrderBar } from "@/components/post-order-bar";
 import { ReplyCard } from "@/components/reply-card";
 import { ShelfFilterChips, ShelfGrid } from "@/components/shelf-ui";
 import { TheirShelfSheet } from "@/components/their-shelf-sheet";
@@ -293,6 +293,18 @@ export function ProfileFeed({
               <PostFilterBar
                 options={filterOptions}
                 selected={filterOption?.key ?? "all"}
+                leading={
+                  years.length > 0 || year !== undefined ? (
+                    <OrderChip
+                      order={order}
+                      onOrder={(o) => {
+                        setOrder(o);
+                        setAuthored(null);
+                        setHasMore(false);
+                      }}
+                    />
+                  ) : undefined
+                }
                 onSelect={(o) => {
                   if (o.key === filterKey) return;
                   setFilterKey(o.key);
@@ -305,6 +317,7 @@ export function ProfileFeed({
             ) : null}
             {(tab === "posts" || tab === "media") && (years.length > 0 || year !== undefined) ? (
               <PostOrderBar
+                showOrder={!own}
                 order={order}
                 onOrder={(o) => {
                   setOrder(o);

@@ -217,7 +217,8 @@ export default function ComposeScreen() {
         <Icon name="library" size={24} color={palette.primary} />
       </Pressable>
       <View className="flex-1" />
-      <CharRing used={used} limit={MAX_POST_CHARS} />
+      {/* Only once there's something to count. */}
+      {used > 0 ? <CharRing used={used} limit={MAX_POST_CHARS} /> : null}
     </View>
   );
 
@@ -240,8 +241,8 @@ export default function ComposeScreen() {
             accessibilityState={{ disabled: !writable }}
             disabled={!writable}
             onPress={() => setStep('audience')}
-            className={`rounded-full bg-primary px-5 py-2 active:bg-primary-pressed dark:bg-primary-dark dark:active:bg-primary-pressed-dark ${writable ? '' : 'opacity-50'}`}>
-            <Text className="text-base font-bold text-on-primary dark:text-on-primary-dark">Next</Text>
+            className={`rounded-full px-5 py-2 ${writable ? 'bg-primary active:bg-primary-pressed dark:bg-primary-dark dark:active:bg-primary-pressed-dark' : 'bg-border dark:bg-border-dark'}`}>
+            <Text className={`text-base font-bold ${writable ? 'text-on-primary dark:text-on-primary-dark' : 'text-muted dark:text-muted-dark'}`}>Next</Text>
           </Pressable>
         </View>
 
@@ -253,7 +254,7 @@ export default function ComposeScreen() {
                 accessibilityLabel="Post text"
                 autoFocus
                 multiline
-                placeholder="What's happening?"
+                placeholder="What’s new with you?"
                 placeholderTextColor={palette.muted}
                 value={text}
                 onChangeText={setText}

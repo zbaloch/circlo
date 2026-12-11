@@ -90,7 +90,7 @@ const pressHeaderAdd = async () => {
 
 describe('my Shelf', () => {
   // Owner 2026-12-03: All is a row per kind with See all (Things their own row), and each cover says where it is.
-  it('shows a row per kind under All, with See all, marks what only I see and where each is, and filters by kind', async () => {
+  it('shows a row per kind under All, marks what only I see and where each is, and filters by kind', async () => {
     shelfApi().fetchShelf.mockResolvedValue([
       entry('i1', 'Project Hail Mary', 'book', 'now', { byline: 'Andy Weir', year: 2021, postId: 'p1' }),
       entry('i2', 'Elden Ring', 'game', 'want', { onlyMe: true }),
@@ -115,8 +115,9 @@ describe('my Shelf', () => {
     expect(screen.getByRole('button', { name: 'Books (1)' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Songs (0)' })).toBeTruthy();
 
-    // See all opens the kind's tab, grouped by where things are, in its words.
-    await fireEvent.press(screen.getByRole('button', { name: 'See all games' }));
+    // See all only on a row with more than fit across a phone (impeccable audit 2026-12-11); a kind's chip opens it.
+    expect(screen.queryByRole('button', { name: 'See all games' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Games (1)' }));
     expect(screen.queryByText('Project Hail Mary')).toBeNull();
     expect(screen.getByText('Elden Ring')).toBeTruthy();
     expect(screen.getAllByRole('header').map((h) => h.props.children)).toEqual(['Backlog']);

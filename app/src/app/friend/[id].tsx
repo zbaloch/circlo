@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
+import { audienceIcon } from '@/components/audience-icon';
 import { CircleBadge } from '@/components/circle-badge';
 import { CircleMatesLine } from '@/components/circle-mates-line';
 import { circlesLine, EveryoneRow, memberLine } from '@/components/circle-choice';
@@ -149,12 +150,14 @@ export default function FriendScreen() {
         accessibilityRole="button"
         accessibilityLabel={`Circles: ${circlesText}. Change`}
         onPress={() => setOpen(true)}
-        className="max-w-full flex-row items-center gap-1.5 rounded-full border border-border px-4 py-2 active:bg-surface-raised dark:border-border-dark dark:active:bg-surface-raised-dark">
-        {/* A long list of circles shortens with "…" rather than spilling over the photo (the full list is in the label). */}
-        <Text numberOfLines={1} className="shrink text-[15px] font-bold text-ink dark:text-ink-dark">
+        className="h-10 max-w-full flex-row items-center gap-1.5 rounded-full border border-border px-3.5 active:bg-surface-raised dark:border-border-dark dark:active:bg-surface-raised-dark">
+        {/* Quieter than their name (impeccable audit 2026-12-11): a setting of mine, not a headline. A long list of
+            circles shortens with "…" rather than spilling over the photo (the full list is in the label). */}
+        <Icon name={audienceIcon('circles')} size={14} color={palette.muted} />
+        <Text numberOfLines={1} className="shrink text-sm text-ink dark:text-ink-dark">
           {circlesText}
         </Text>
-        {busy ? <Spinner /> : <Icon name="chevron-down" size={16} color={palette.ink} />}
+        {busy ? <Spinner /> : <Icon name="chevron-down" size={14} color={palette.muted} />}
       </Pressable>
     ) : null;
 

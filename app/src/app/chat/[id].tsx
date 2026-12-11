@@ -148,6 +148,8 @@ export function ChatScreen() {
   // The message the next one replies to, and the one briefly highlighted after tapping a quote.
   const [replying, setReplying] = useState<ChatMessage | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  // The message under the pointer, on the web, whose "…" shows.
+  const [hovered, setHovered] = useState<string | null>(null);
   // My message whose words are in the composer to change (owner 2026-12-08), and what I'd written before, for after.
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [keptText, setKeptText] = useState('');
@@ -454,6 +456,9 @@ export function ChatScreen() {
     ]);
   };
 
+  // Phones always show a message's "…"; the web only while it is under the pointer.
+  const menuShown = (msg: ChatMessage) => Platform.OS !== 'web' || hovered === msg.messageId;
+
   return (
     <SafeAreaView edges={['bottom']} className="flex-1 bg-surface dark:bg-surface-dark">
       <PasteListener onImages={stage} />
@@ -498,9 +503,14 @@ export function ChatScreen() {
               // A visible "…" beside each bubble (on the inner side) opens the same menu as a long-press; on phones a
               // swipe to the right replies too.
               <SwipeToReply enabled={canSend} onReply={() => reply(item.msg)} color={palette.muted}>
-                <View
+                {/* On the web the "…" shows only while the pointer is over the message (impeccable audit 2026-12-11);
+                    it's still there for the keyboard and screen readers. Phones always show it. */}
+                <Pressable
+                  accessible={false}
+                  onHoverIn={() => setHovered(item.msg.messageId)}
+                  onHoverOut={() => setHovered((h) => (h === item.msg.messageId ? null : h))}
                   className={`max-w-[85%] flex-row items-center gap-1 rounded-2xl ${item.msg.mine ? 'self-end' : 'self-start'} ${flash === item.msg.messageId ? 'bg-primary-soft dark:bg-primary-soft-dark' : ''}`}>
-                  {item.msg.mine ? <MessageMenuButton onPress={() => messageMenu(item.msg)} color={palette.muted} /> : null}
+                  {item.msg.mine ? <MessageMenuButton onPress={() => messageMenu(item.msg)} color={palette.muted} shown={menuShown(item.msg)} /> : null}
                   {!item.msg.mine ? (
                     // Their photo beside the last message of each run (X style), opening their profile; a gap of the
                     // same width beside the others keeps their bubbles in line.
@@ -553,8 +563,8 @@ export function ChatScreen() {
                           className={item.msg.mine ? 'text-base text-on-primary dark:text-on-primary-dark' : 'text-base text-ink dark:text-ink-dark'}
                           linkClassName={item.msg.mine ? 'font-semibold text-on-primary dark:text-on-primary-dark' : undefined}
                         />
-                        <Text
-                          className={`ml-auto pt-1 text-[11px] ${item.msg.mine ? 'text-on-primary/80 dark:text-on-primary-dark/80' : 'text-muted dark:text-muted-dark'}`}>
+                        {/* Full strength on my blue bubbles: 80% was 4.4:1 (impeccable audit 2026-12-11). */}
+                        <Text className={`ml-auto pt-1 text-[11px] ${item.msg.mine ? 'text-on-primary dark:text-on-primary-dark' : 'text-muted dark:text-muted-dark'}`}>
                           {sentLabel(item.msg)}
                         </Text>
                       </View>
@@ -563,15 +573,16 @@ export function ChatScreen() {
                       <Text className={`px-2 pt-0.5 text-[11px] text-muted dark:text-muted-dark ${item.msg.mine ? 'text-right' : ''}`}>{sentLabel(item.msg)}</Text>
                     )}
                   </Pressable>
-                  {!item.msg.mine ? <MessageMenuButton onPress={() => messageMenu(item.msg)} color={palette.muted} /> : null}
-                </View>
+                  {!item.msg.mine ? <MessageMenuButton onPress={() => messageMenu(item.msg)} color={palette.muted} shown={menuShown(item.msg)} /> : null}
+                </Pressable>
               </SwipeToReply>
             )
           }
         />
         {editingNow ? (
           <View className="flex-row items-center gap-3 border-t border-border px-4 py-2 dark:border-border-dark">
-            <View className="flex-1 border-l-4 border-primary pl-3 dark:border-primary-dark">
+            <Icon name="pencil-outline" size={18} color={palette.muted} />
+            <View className="flex-1">
               <Text className="text-xs font-bold text-primary dark:text-primary-dark">Editing message</Text>
               <Text numberOfLines={1} system={usesSystemFont(editingNow.text)} className="text-sm text-muted dark:text-muted-dark">
                 {editingNow.text || 'Photos'}
@@ -644,8 +655,12 @@ export function ChatScreen() {
                 accessibilityLabel={editingNow ? 'Save message' : 'Send message'}
                 disabled={!canSend || nothingToSend || sending}
                 onPress={() => send()}
-                className={`h-10 w-10 items-center justify-center rounded-full bg-primary dark:bg-primary-dark ${!canSend || nothingToSend || sending ? 'opacity-50' : ''}`}>
-                {sending ? <Spinner tone="onPrimary" /> : <Icon name={editingNow ? 'checkmark' : 'arrow-up'} size={20} color={palette.onPrimary} />}
+                className={`h-10 w-10 items-center justify-center rounded-full ${!canSend || nothingToSend ? 'bg-border dark:bg-border-dark' : 'bg-primary dark:bg-primary-dark'}`}>
+                {sending ? (
+                  <Spinner tone="onPrimary" />
+                ) : (
+                  <Icon name={editingNow ? 'checkmark' : 'arrow-up'} size={20} color={!canSend || nothingToSend ? palette.muted : palette.onPrimary} />
+                )}
               </Pressable>
             )}
           </View>
@@ -774,6 +789,7 @@ function sentLabel(msg: ChatMessage): string {
 }
 
 function Quote({ quote, nameOf, mine, onPress }: { quote: ChatQuote; nameOf: (userId: string) => string; mine: boolean; onPress: () => void }) {
+  const palette = usePalette();
   const { who, what } = quoteLines(quote, nameOf);
   return (
     <Pressable
@@ -781,9 +797,18 @@ function Quote({ quote, nameOf, mine, onPress }: { quote: ChatQuote; nameOf: (us
       accessibilityLabel={who ? `Reply to ${who}: ${what}` : what}
       disabled={!quote.available}
       onPress={onPress}
-      className={`mb-0.5 rounded-xl border-l-4 border-primary bg-surface-raised px-3 py-1.5 active:opacity-70 dark:border-primary-dark dark:bg-surface-raised-dark ${mine ? 'self-end' : 'self-start'}`}>
-      {who ? <Text className="text-xs font-bold text-primary dark:text-primary-dark">{who}</Text> : null}
-      <Text numberOfLines={2} system={usesSystemFont(what)} className={`text-sm text-muted dark:text-muted-dark ${who ? '' : 'italic'}`}>
+      // A quiet line above the bubble, not a second bubble with a coloured bar (impeccable audit 2026-12-11).
+      className={`mb-0.5 max-w-full gap-0.5 px-2 pt-1 active:opacity-70 ${mine ? 'items-end self-end' : 'items-start self-start'}`}>
+      {who ? (
+        <View className="flex-row items-center gap-1">
+          <Icon name="arrow-undo-outline" size={12} color={palette.muted} />
+          <Text className="text-xs font-semibold text-muted dark:text-muted-dark">{who}</Text>
+        </View>
+      ) : null}
+      <Text
+        numberOfLines={2}
+        system={usesSystemFont(what)}
+        className={`rounded-xl bg-surface-raised px-3 py-1.5 text-sm text-muted dark:bg-surface-raised-dark dark:text-muted-dark ${who ? '' : 'italic'}`}>
         {what}
       </Text>
     </Pressable>
@@ -795,7 +820,8 @@ function ReplyingBar({ quote, nameOf, onCancel, color }: { quote: ChatQuote; nam
   const { who, what } = quoteLines(quote, nameOf);
   return (
     <View className="flex-row items-center gap-3 border-t border-border px-4 py-2 dark:border-border-dark">
-      <View className="flex-1 border-l-4 border-primary pl-3 dark:border-primary-dark">
+      <Icon name="arrow-undo-outline" size={18} color={color} />
+      <View className="flex-1">
         <Text className="text-xs font-bold text-primary dark:text-primary-dark">Replying to {who}</Text>
         <Text numberOfLines={1} system={usesSystemFont(what)} className="text-sm text-muted dark:text-muted-dark">
           {what}
@@ -808,9 +834,14 @@ function ReplyingBar({ quote, nameOf, onCancel, color }: { quote: ChatQuote; nam
   );
 }
 
-function MessageMenuButton({ onPress, color }: { onPress: () => void; color: string }) {
+function MessageMenuButton({ onPress, color, shown }: { onPress: () => void; color: string; shown: boolean }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Message options" hitSlop={10} onPress={onPress} className="px-1 py-2 active:opacity-60">
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Message options"
+      hitSlop={10}
+      onPress={onPress}
+      className={`px-1 py-2 active:opacity-60 focus:opacity-100 ${shown ? '' : 'opacity-0'}`}>
       <Icon name="ellipsis-horizontal" size={16} color={color} />
     </Pressable>
   );

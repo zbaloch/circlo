@@ -164,12 +164,18 @@ export function Intro({ mode }: { mode: 'start' | 'replay' }) {
         className="flex-1">
         {INTRO_PAGES.map((p) => (
           // Each page is the pager's measured width (as in the photo viewer): it can't be a class, the web frame varies.
-          <View key={p.title} className="flex-1 items-center justify-center gap-6 px-8" style={width ? { width } : undefined}>
-            <IntroArt art={p.art} />
-            <View className="gap-3">
-              <Text accessibilityRole="header" className="text-center text-3xl font-extrabold text-ink dark:text-ink-dark">{p.title}</Text>
-              <Text className="text-center text-lg font-semibold text-ink dark:text-ink-dark">{p.lead}</Text>
-              <Text className="text-center text-base leading-6 text-muted dark:text-muted-dark">{p.body}</Text>
+          // Left-aligned in a reading column, like the rest of the app, rather than a centred stack (impeccable
+          // audit 2026-12-11); the drawing sits with the words.
+          <View key={p.title} className="flex-1 items-center justify-center px-8" style={width ? { width } : undefined}>
+            <View className="w-full max-w-[400px] gap-6">
+              <View className="self-start">
+                <IntroArt art={p.art} />
+              </View>
+              <View className="gap-3">
+                <Text accessibilityRole="header" className="text-[34px] font-extrabold leading-10 text-ink dark:text-ink-dark">{p.title}</Text>
+                <Text className="text-lg font-semibold leading-6 text-ink dark:text-ink-dark">{p.lead}</Text>
+                <Text className="text-base leading-6 text-muted dark:text-muted-dark">{p.body}</Text>
+              </View>
             </View>
           </View>
         ))}

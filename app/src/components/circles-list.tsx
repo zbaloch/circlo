@@ -18,9 +18,10 @@ const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 export function CirclesList({ book }: { book: AddressBook }) {
   const palette = usePalette();
   const canAdd = nextCircleId(book) !== null;
-  const row = 'flex-row items-center gap-3 rounded-xl border border-border p-4 dark:border-border-dark';
+  // Plain rows with a line between them, not a stack of bordered cards (impeccable audit 2026-12-11).
+  const row = 'flex-row items-center gap-3 border-b border-border py-3.5 dark:border-border-dark';
   return (
-    <View className="gap-2">
+    <View>
       <Text className="pb-2 text-muted dark:text-muted-dark">
         Posts to a circle are seen only by the people in it. Put someone in as many circles as you like; changes are
         silent: nobody is told, and Circlo can’t see them either.
@@ -39,7 +40,7 @@ export function CirclesList({ book }: { book: AddressBook }) {
           <Text className="text-muted dark:text-muted-dark">All your people · {people(Object.values(book.contacts).filter((c) => c.status === 'accepted').length)}</Text>
         </View>
       </View>
-      <Text className="pt-4 text-xs font-semibold uppercase text-muted dark:text-muted-dark">Your circles</Text>
+      <Text className="pb-1 pt-6 text-xs font-semibold uppercase text-muted dark:text-muted-dark">Your circles</Text>
       {circleDefs(book).map((c) => (
         <Pressable
           key={c.id}
@@ -59,11 +60,14 @@ export function CirclesList({ book }: { book: AddressBook }) {
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push({ pathname: '/circle/[n]', params: { n: 'new' } })}
-          className="items-center rounded-xl border border-dashed border-border p-4 active:opacity-60 dark:border-border-dark">
-          <Text className="font-bold text-primary dark:text-primary-dark">New circle</Text>
+          className="flex-row items-center gap-3 py-3.5 active:opacity-60">
+          <View className="h-9 w-9 items-center justify-center">
+            <Icon name="add" size={22} color={palette.primary} />
+          </View>
+          <Text className="text-base font-bold text-primary dark:text-primary-dark">New circle</Text>
         </Pressable>
       ) : (
-        <Text className="text-center text-muted dark:text-muted-dark">You can have up to {MAX_CIRCLES} circles.</Text>
+        <Text className="pt-3 text-muted dark:text-muted-dark">You can have up to {MAX_CIRCLES} circles.</Text>
       )}
     </View>
   );

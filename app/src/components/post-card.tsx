@@ -85,7 +85,7 @@ export function PostText({ text, className }: { text: string; className: string 
 export function PostDetail({ post, name, handle, avatarUrl, audience, onReply, onLike, onMore, onMediaPress, onAuthor }: Props) {
   const palette = usePalette();
   return (
-    <View className="gap-3 border-b border-border px-4 pb-1 pt-3 dark:border-border-dark">
+    <View className="gap-3 border-b border-border px-4 pt-3 dark:border-border-dark">
       <View className="flex-row items-center gap-3">
         <Pressable accessibilityRole="button" accessibilityLabel={`${name}'s profile`} onPress={onAuthor} disabled={!onAuthor} className="flex-1 flex-row items-center gap-3 active:opacity-70">
           <Avatar size="post" id={post.authorId} name={name} uri={avatarUrl} />
@@ -119,12 +119,19 @@ export function PostDetail({ post, name, handle, avatarUrl, audience, onReply, o
           </View>
         ) : null}
       </View>
-      <View className="flex-row items-center gap-10 border-t border-border py-3 dark:border-border-dark">
-        <Action icon="chatbubble-outline" label={`Reply, ${post.replyCount} replies`} count={post.replyCount} onPress={onReply} />
-        {LIKES_ENABLED ? (
+      {LIKES_ENABLED ? (
+        <View className="flex-row items-center gap-10 border-t border-border py-3 dark:border-border-dark">
+          <Action icon="chatbubble-outline" label={`Reply, ${post.replyCount} replies`} count={post.replyCount} onPress={onReply} />
           <Action icon={post.likedByMe ? 'heart' : 'heart-outline'} label={post.likedByMe ? 'Unlike' : 'Like'} count={post.likeCount} active={post.likedByMe} onPress={onLike} />
-        ) : null}
-      </View>
+        </View>
+      ) : post.replyCount ? (
+        // The reply box is right under the replies, so no lone reply icon here; the count says how many there are.
+        <Text className="border-t border-border py-3 text-[15px] text-muted dark:border-border-dark dark:text-muted-dark">
+          <Text className="font-bold text-ink dark:text-ink-dark">{post.replyCount}</Text> {post.replyCount === 1 ? 'reply' : 'replies'}
+        </Text>
+      ) : (
+        <View className="pb-0.5" />
+      )}
     </View>
   );
 }
@@ -141,11 +148,13 @@ export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onRe
         {/* The name line and the text sit close together; photos and actions get more room. */}
         <View className="gap-0.5">
           <View className="flex-row items-center gap-1">
-            <Text numberOfLines={1} onPress={onAuthor} className="shrink text-[15px] font-bold text-ink dark:text-ink-dark">
+            {/* With an audience after the time, my name keeps its room (up to 60%) and the audience is what's shortened. */}
+            <Text numberOfLines={1} onPress={onAuthor} className={`text-[15px] font-bold text-ink dark:text-ink-dark ${audience ? 'max-w-[60%] shrink-0' : 'shrink'}`}>
               {name}
             </Text>
-            {post.mine && !hideYou ? (
-              <YouTag />
+            {post.mine ? (
+              // My own handle tells me nothing: "(you)" instead, or nothing where every post is mine.
+              hideYou ? null : <YouTag />
             ) : handle ? (
               <Text numberOfLines={1} className="shrink text-[15px] text-muted dark:text-muted-dark">
                 @{handle}
@@ -155,8 +164,9 @@ export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onRe
             {post.editedAtMs ? <Text className="shrink-0 text-[15px] text-muted dark:text-muted-dark">· Edited</Text> : null}
             {post.importedFrom ? <ImportedFromMark from={post.importedFrom} /> : null}
             {audience ? (
-              // Who it's for, after the time (only ever on my own posts), so it doesn't take a line of its own.
-              <View className="shrink flex-row items-center gap-1">
+              // Who it's for, after the time (only ever on my own posts), so it doesn't take a line of its own. My own
+              // handle is left out for it, and it's the one to shorten when the line is full, not my name.
+              <View className="min-w-0 shrink flex-row items-center gap-1">
                 <Text className="text-[15px] text-muted dark:text-muted-dark">·</Text>
                 <Icon name={audienceIcon(post.audience?.kind)} size={12} color={palette.muted} />
                 <Text numberOfLines={1} className="shrink text-[15px] text-muted dark:text-muted-dark">
@@ -175,9 +185,15 @@ export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onRe
         </View>
         {post.shelf ? <ShelfPostCard card={post.shelf} /> : null}
         {post.media.length ? <MediaGrid media={post.media} onPress={onMediaPress} /> : null}
-        {onReply || (LIKES_ENABLED && onLike) ? (
+        {/* No row of lone icons on every post (impeccable audit 2026-12-11): the replies' count when there are some,
+            and a like button only when likes are on. Tapping the post opens it with its reply box. */}
+        {(onReply && post.replyCount > 0) || (LIKES_ENABLED && onLike) ? (
           <View className="flex-row items-center gap-10 pt-1">
-            <Action icon="chatbubble-outline" label={`Reply, ${post.replyCount} replies`} count={post.replyCount} onPress={onReply} />
+            {post.replyCount > 0 ? (
+              <Action icon="chatbubble-outline" label={`Reply, ${post.replyCount} replies`} count={post.replyCount} onPress={onReply} />
+            ) : LIKES_ENABLED ? (
+              <Action icon="chatbubble-outline" label="Reply" onPress={onReply} />
+            ) : null}
             {LIKES_ENABLED ? (
               <Action icon={post.likedByMe ? 'heart' : 'heart-outline'} label={post.likedByMe ? 'Unlike' : 'Like'} count={post.likeCount} active={post.likedByMe} onPress={onLike} />
             ) : null}

@@ -12,7 +12,9 @@ type Props = { title: string; body?: string; actionLabel?: string; onAction?: ()
  */
 export function EmptyState({ title, body, actionLabel, onAction }: Props) {
   return (
-    <View className="flex-1 items-center justify-center px-8">
+    // A third of the way down, not centred: centred, it floated low under the header (impeccable audit 2026-12-11).
+    <View className="flex-1 items-center px-8 pt-10">
+      <View className="flex-[0.5]" />
       <View className="w-full max-w-[340px] gap-2">
         <Text accessibilityRole="header" className="text-[31px] font-extrabold leading-9 text-ink dark:text-ink-dark">
           {title}
@@ -24,6 +26,7 @@ export function EmptyState({ title, body, actionLabel, onAction }: Props) {
           </View>
         ) : null}
       </View>
+      <View className="flex-1" />
     </View>
   );
 }

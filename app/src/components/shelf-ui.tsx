@@ -33,6 +33,7 @@ import {
   type ShelfKind,
   type ShelfState,
   type ShelfStateFilter,
+  offersSeeAll,
 } from '@/lib/shelf';
 import { usePalette } from '@/theme/use-palette';
 
@@ -95,16 +96,30 @@ export function CoverCredit({ credit }: { credit?: string | null }) {
 }
 
 /**
- * A cover, or (without one, or until it loads) a tinted tile with the kind's icon. `fill`: as wide as its box, in the
- * kind's shape (the Shelf grid).
+ * A cover, or (without one, or until it loads) a plain one: on the Shelf's grid, its title set in type like a book's
+ * jacket with the kind's icon small at the foot; smaller, just the icon. Grey, not tinted blue (impeccable audit
+ * 2026-12-11: a pale tile with an icon in the middle read as a template). `fill`: as wide as its box, in the kind's
+ * shape (the Shelf grid).
  */
-export function ShelfCover({ card, size = 'md' }: { card: Pick<ShelfCard, 'kind' | 'cover'>; size?: keyof typeof SIZES | 'fill' }) {
+export function ShelfCover({ card, size = 'md' }: { card: Pick<ShelfCard, 'kind' | 'cover'> & { title?: string }; size?: keyof typeof SIZES | 'fill' }) {
   const palette = usePalette();
   const info = kindInfo(card.kind);
   const box = size === 'fill' ? `w-full rounded-lg ${aspect(card.kind)}` : SIZES[size];
+  const typeset = size === 'fill' && !!card.title;
   return (
-    <View className={`items-center justify-center overflow-hidden bg-primary-soft dark:bg-primary-soft-dark ${box}`}>
-      <Icon name={info.icon} size={size === 'sm' ? 18 : size === 'md' ? 24 : 32} color={palette.primary} />
+    <View
+      className={`overflow-hidden border border-border bg-surface-raised dark:border-border-dark dark:bg-surface-raised-dark ${typeset ? 'p-2.5' : 'items-center justify-center'} ${box}`}>
+      {typeset ? (
+        // Decoration: the tile's label and caption already say the title.
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="flex-1 justify-between">
+          <Text numberOfLines={4} className="text-[15px] font-bold leading-5 text-ink dark:text-ink-dark">
+            {card.title}
+          </Text>
+          <Icon name={info.icon} size={16} color={palette.muted} />
+        </View>
+      ) : (
+        <Icon name={info.icon} size={size === 'sm' ? 18 : size === 'md' ? 22 : 28} color={palette.muted} />
+      )}
       {card.cover ? (
         <Image
           source={{ uri: card.cover }}
@@ -389,7 +404,7 @@ function ShelfRows({ entries, own, onPress, onMore, onSeeAll, empty }: {
             <Text accessibilityRole="header" className="text-lg font-bold text-ink dark:text-ink-dark">
               {r.title}
             </Text>
-            {onSeeAll ? (
+            {onSeeAll && offersSeeAll(r) ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`See all ${kindInfo(r.kind).plural}`} hitSlop={8} onPress={() => onSeeAll(r.kind)} className="active:opacity-60">
                 <Text className="text-sm font-semibold text-primary dark:text-primary-dark">See all</Text>
               </Pressable>

@@ -151,7 +151,7 @@ describe('bookmarks on my Shelf', () => {
       entry('i1', 'Arrival', 'film', 'finished'),
     ]);
     await render(<ShelfScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'See all bookmarks' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Bookmarks (2)' }));
     expect(screen.queryByText('Arrival')).toBeNull();
     expect(screen.queryByText(/https?:/)).toBeNull();
 
@@ -186,7 +186,7 @@ describe('bookmarks on my Shelf', () => {
       bookmark(itemId, 'Oldest', 'https://c.example/', [], pinned ? { pinnedAtMs: 2000 } : {}),
     );
     await render(<ShelfScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'See all bookmarks' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Bookmarks (3)' }));
     const order = () => screen.getAllByRole('button', { name: /Opens the link$/ }).map((b) => b.props.accessibilityLabel as string);
     expect(order()).toEqual(['Older, pinned bookmark. Opens the link', 'Newest, bookmark. Opens the link', 'Oldest, bookmark. Opens the link']);
     expect(screen.getAllByTestId('shelf-pinned')).toHaveLength(1);

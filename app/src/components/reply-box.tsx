@@ -77,8 +77,17 @@ export function ReplyBox({ me, text, onChangeText, answering, onStopAnswering, e
           accessibilityState={{ disabled: blocked }}
           disabled={blocked}
           onPress={onSend}
-          className={`h-10 justify-center rounded-full bg-primary px-4 active:bg-primary-pressed dark:bg-primary-dark dark:active:bg-primary-pressed-dark ${blocked ? 'opacity-50' : ''}`}>
-          {sending ? <Spinner tone="onPrimary" /> : <Text className="text-[15px] font-bold text-on-primary dark:text-on-primary-dark">{editing ? 'Save' : 'Reply'}</Text>}
+          // Nothing to send yet: solid grey, not a faded blue that looks like it's loading (impeccable audit 2026-12-11).
+          className={`h-10 justify-center rounded-full px-4 ${
+            blocked && !sending
+              ? 'bg-border dark:bg-border-dark'
+              : 'bg-primary active:bg-primary-pressed dark:bg-primary-dark dark:active:bg-primary-pressed-dark'
+          }`}>
+          {sending ? (
+            <Spinner tone="onPrimary" />
+          ) : (
+            <Text className={`text-[15px] font-bold ${blocked ? 'text-muted dark:text-muted-dark' : 'text-on-primary dark:text-on-primary-dark'}`}>{editing ? 'Save' : 'Reply'}</Text>
+          )}
         </Pressable>
       </View>
     </View>
