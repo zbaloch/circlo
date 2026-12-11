@@ -34,6 +34,7 @@ import { VoiceMessage } from '@/components/voice-message';
 import { VoiceRecorderBar } from '@/components/voice-recorder';
 import { canEditMessage } from '@/lib/edits';
 import {
+  deleteForMe,
   deleteMessage,
   editMessage,
   loadOlder,
@@ -144,7 +145,6 @@ export function ChatScreen() {
   const [members, setMembers] = useState(false);
   // ⋯ in the header: People (a group), and deleting, clearing or leaving the chat (owner 2026-12-03).
   const [sheet, setSheet] = useState<SheetAction[] | null>(null);
-  const [hidden, setHidden] = useState<Set<number>>(new Set());
   // The message the next one replies to, and the one briefly highlighted after tapping a quote.
   const [replying, setReplying] = useState<ChatMessage | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -248,7 +248,7 @@ export function ChatScreen() {
   const rows: Row[] = [];
   let lastDay = '';
   let lastSender = '';
-  const shown = visibleMessages(conv.messages, blocked).filter((m) => !hidden.has(m.seq));
+  const shown = visibleMessages(conv.messages, blocked);
   for (const [i, m] of shown.entries()) {
     const day = dayLabel(m.createdAtMs);
     if (day !== lastDay) {
@@ -261,7 +261,7 @@ export function ChatScreen() {
   }
   // Newest first: the list is inverted, so it starts at the bottom and older messages come in at the top.
   const data = rows.reverse();
-  // A reply to a message that has since been deleted or hidden is dropped.
+  // A reply to a message that has since been deleted (for everyone, or for me) is dropped.
   const replyingTo = replying && shown.some((m) => m.seq === replying.seq) ? replying : null;
   // So is editing one; its newest words (another device may have changed them) are the ones on screen.
   const editingNow = editing ? (shown.find((m) => m.messageId === editing.messageId) ?? null) : null;
@@ -431,7 +431,8 @@ export function ChatScreen() {
     setStaged(staged.filter((_, i) => i !== index));
   };
 
-  // Long press: delete my own message for everyone, or hide someone else's here; report it or block them.
+  // Long press: delete a message for me (anyone's, owner 2026-12-11), or my own for everyone; report it or block them.
+  const couldntDelete = () => showAlert('Couldn’t delete', 'Check your connection and try again.');
   const messageMenu = (msg: ChatMessage) => {
     const name = memberName(conv, msg.senderUser, account);
     const person = conv.people[msg.senderUser];
@@ -443,9 +444,8 @@ export function ChatScreen() {
     showAlert('Message', undefined, [
       ...(canSend ? [{ text: 'Reply', onPress: () => reply(msg) }] : []),
       ...(canSend && canEditMessage(msg) ? [{ text: 'Edit', onPress: () => startEditing(msg) }] : []),
-      msg.mine
-        ? { text: 'Delete for everyone', style: 'destructive', onPress: () => deleteMessage(conv.groupId, msg).catch(() => showAlert('Couldn’t delete', 'Check your connection and try again.')) }
-        : { text: 'Hide here', style: 'destructive', onPress: () => setHidden(new Set([...hidden, msg.seq])) },
+      { text: 'Delete for me', style: 'destructive' as const, onPress: () => deleteForMe(conv.groupId, msg).catch(couldntDelete) },
+      ...(msg.mine ? [{ text: 'Delete for everyone', style: 'destructive' as const, onPress: () => deleteMessage(conv.groupId, msg).catch(couldntDelete) }] : []),
       ...(!msg.mine
         ? [{ text: 'Report message', style: 'destructive' as const, onPress: () => router.push({ pathname: '/report/[id]', params: { id: msg.messageId, kind: 'message', chat: conv.groupId } }) }]
         : []),

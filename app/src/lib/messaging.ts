@@ -391,6 +391,16 @@ export async function deleteMessage(groupId: string, message: ChatMessage): Prom
   notify();
 }
 
+/**
+ * Deletes a message for me only, mine or anyone's (owner 2026-12-11): gone for me on every device; the others keep it.
+ */
+export async function deleteForMe(groupId: string, message: ChatMessage): Promise<void> {
+  ok(await api.POST('/v1/chats/{chatId}/messages/{messageId}/delete-for-me', { params: { path: { chatId: groupId, messageId: message.messageId } } }));
+  const conv = conversations[groupId];
+  if (conv) put({ ...conv, messages: conv.messages.filter((m) => m.seq !== message.seq) });
+  notify();
+}
+
 /** Marks the chat read up to its newest message (on every device). */
 export async function markRead(groupId: string): Promise<void> {
   const conv = conversations[groupId];

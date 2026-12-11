@@ -53,6 +53,7 @@ jest.mock('@/lib/blocks', () => ({
 
 const mockSend = jest.fn(async () => {});
 const mockEditMessage = jest.fn(async () => {});
+const mockDeleteForMe = jest.fn(async () => {});
 let mockConv: Conversation;
 jest.mock('@/lib/messaging', () => ({
   ...jest.requireActual('@/lib/messaging'),
@@ -61,6 +62,7 @@ jest.mock('@/lib/messaging', () => ({
   markRead: jest.fn(),
   sendMessage: (...args: unknown[]) => mockSend(...(args as [])),
   editMessage: (...args: unknown[]) => mockEditMessage(...(args as [])),
+  deleteForMe: (...args: unknown[]) => mockDeleteForMe(...(args as [])),
 }));
 const mockEditPost = jest.fn();
 jest.mock('@/lib/posts', () => ({
@@ -193,5 +195,31 @@ describe('editing what I wrote, on screen', () => {
       await fireEvent.press(b);
       expect((mockAlert.mock.calls.at(-1)[2] as Btn[]).map((x) => x.text)).not.toContain('Edit');
     }
+  });
+});
+
+// Owner 2026-12-11: "Hide here" lasted only while the chat was open; "Delete for me" stays, on every device.
+describe('deleting a message for me', () => {
+  const menu = async (index: number) => {
+    await fireEvent.press(screen.getAllByLabelText('Message options')[index]);
+    return mockAlert.mock.calls.at(-1)[2] as Btn[];
+  };
+
+  it('someone else’s message: Delete for me, and no Hide here', async () => {
+    mockConv = conversation([message(1, 'me', 'hi'), message(2, 'bo', 'something rude')]);
+    await render(<ChatScreen />);
+    // Newest first, as the inverted list draws them.
+    const buttons = await menu(0);
+    expect(buttons.map((b) => b.text)).not.toContain('Hide here');
+    expect(buttons.map((b) => b.text)).not.toContain('Delete for everyone');
+    await act(async () => buttons.find((b) => b.text === 'Delete for me')!.onPress!());
+    expect(mockDeleteForMe).toHaveBeenCalledWith('g1', mockConv.messages[1]);
+  });
+
+  it('my own message: Delete for me or for everyone', async () => {
+    mockConv = conversation([message(1, 'me', 'hi')]);
+    await render(<ChatScreen />);
+    const texts = (await menu(0)).map((b) => b.text);
+    expect(texts).toEqual(expect.arrayContaining(['Delete for me', 'Delete for everyone']));
   });
 });

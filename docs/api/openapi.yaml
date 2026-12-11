@@ -1538,6 +1538,19 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Status" }
         "404": { $ref: "#/components/responses/Error" }
+  /v1/chats/{chatId}/messages/{messageId}/delete-for-me:
+    post:
+      summary: Delete a message for me only (owner 2026-12-11)
+      description: >-
+        Mine or anyone's: it's gone for me in every read, quote, unread count and my export, on all my devices;
+        everyone else in the chat keeps it. Again is fine. A message I can't see (not in the chat, cleared, or from
+        someone blocked) is 404.
+      parameters:
+        - { $ref: "#/components/parameters/ChatId" }
+        - { name: messageId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "404": { $ref: "#/components/responses/Error" }
   /v1/chats/{chatId}/messages/{messageId}/text:
     put:
       summary: Change the words of one of my messages, for everyone in the chat (owner 2026-12-08)

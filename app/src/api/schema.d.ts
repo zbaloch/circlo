@@ -3618,6 +3618,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chats/{chatId}/messages/{messageId}/delete-for-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a message for me only (owner 2026-12-11)
+         * @description Mine or anyone's: it's gone for me in every read, quote, unread count and my export, on all my devices; everyone else in the chat keeps it. Again is fine. A message I can't see (not in the chat, cleared, or from someone blocked) is 404.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    chatId: components["parameters"]["ChatId"];
+                    messageId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Status"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chats/{chatId}/messages/{messageId}/text": {
         parameters: {
             query?: never;
@@ -4892,7 +4927,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Move my item to another state, and/or change who sees it (audience; older apps onlyMe), or its photo. At least one. Error nothing_to_change (400) */
+        /** Move my item to another state, and/or change who sees it (audience; older apps onlyMe), its photo, its tags or whether it is pinned. At least one. Error nothing_to_change (400) */
         patch: {
             parameters: {
                 query?: never;

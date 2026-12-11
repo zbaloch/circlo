@@ -179,7 +179,8 @@ public class ActivityController {
                         + "AND l.created_at > ? AND l.liker_id" + notBlocked, me, me, t, me),
                 count("SELECT COUNT(*) FROM chat_messages m JOIN chat_members c ON c.chat_id = m.chat_id AND c.user_id = ? "
                         + "WHERE m.sender_id <> ? AND m.seq > c.read_seq AND m.created_at > ? "
-                        + "AND (m.call_outcome IS NULL OR m.call_outcome <> 'answered') AND m.sender_id" + notBlocked, me, me, t, me),
+                        + "AND (m.call_outcome IS NULL OR m.call_outcome <> 'answered') "
+                        + "AND m.id NOT IN (SELECT message_id FROM chat_hidden WHERE user_id = ?) AND m.sender_id" + notBlocked, me, me, t, me, me),
                 count("SELECT COUNT(*) FROM security_events WHERE user_id = ? AND created_at > ?", me, t));
     }
 

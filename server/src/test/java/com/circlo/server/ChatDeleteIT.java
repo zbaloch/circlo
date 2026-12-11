@@ -62,6 +62,54 @@ class ChatDeleteIT extends IntegrationTest {
         assertThat(export).doesNotContain("hi ana").contains("you there?");
     }
 
+    /**
+     * "Delete for me" (owner 2026-12-11, replacing "Hide here", which lasted only while the chat was open): any message,
+     * mine or theirs, gone for me in every read on every device, in quotes, my inbox's last message, unread counts and my
+     * export; everyone else keeps it.
+     */
+    @Test
+    void deleteForMeIsForMeOnlyAndStays() {
+        TestUser a = user("dfm_ana");
+        TestUser b = user("dfm_ben");
+        a.befriend(b);
+        String chat = chatId(a, Map.of("userIds", List.of(b.userId.toString())));
+        String hello = send(a, chat, "hello");
+        String rude = send(b, chat, "something rude");
+        String path = "/v1/chats/" + chat + "/messages/";
+
+        assertThat(a.call("POST", path + rude + "/delete-for-me", null).getBody()).containsEntry("status", "deleted");
+        assertThat(texts(a, chat)).containsExactly("hello");
+        assertThat(texts(b, chat)).containsExactly("hello", "something rude");
+        // Again is fine; my own message too, leaving Ben's copy.
+        assertThat(a.status("POST", path + rude + "/delete-for-me", null)).isEqualTo(200);
+        assertThat(a.status("POST", path + hello + "/delete-for-me", null)).isEqualTo(200);
+        assertThat(texts(a, chat)).isEmpty();
+        assertThat(texts(b, chat)).containsExactly("hello", "something rude");
+        assertThat(a.get("/v1/chats").get(0).get("lastMessage")).isNull();
+
+        // A reply to it doesn't show it to me; Ben still sees what he answered.
+        b.call("POST", "/v1/chats/" + chat + "/messages", Map.of("text", "sorry", "replyTo", rude));
+        List<Map<String, Object>> mine = a.get("/v1/chats/" + chat + "/messages");
+        assertThat(mine).extracting(m -> m.get("text")).containsExactly("sorry");
+        assertThat(mine.get(0).get("replyTo")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP).containsEntry("available", false);
+        assertThat(b.get("/v1/chats/" + chat + "/messages").get(2).get("replyTo"))
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP).containsEntry("available", true);
+        assertThat(a.get("/v1/chats").get(0)).containsEntry("unread", 1);
+        assertThat(a.get("/v1/chats").get(0).get("lastMessage")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("text", "sorry");
+
+        // My data export leaves it out; Ben's keeps it.
+        assertThat(a.call("GET", "/v1/me/export", null).getBody().toString()).doesNotContain("something rude").contains("sorry");
+        assertThat(b.call("GET", "/v1/me/export", null).getBody().toString()).contains("something rude");
+
+        // Not in the chat, or a message that isn't in it: 404.
+        TestUser c = user("dfm_cy");
+        assertThat(c.status("POST", path + hello + "/delete-for-me", null)).isEqualTo(404);
+        String other = chatId(b, Map.of("userIds", List.of(a.userId.toString())));
+        assertThat(other).isEqualTo(chat);
+        assertThat(a.status("POST", path + java.util.UUID.randomUUID() + "/delete-for-me", null)).isEqualTo(404);
+    }
+
     @Test
     void aGroupsOwnerDeletesItForEveryone() {
         TestUser a = user("own_ana");
