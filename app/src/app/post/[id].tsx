@@ -285,7 +285,7 @@ export default function ThreadScreen() {
                   ) : null}
                   <ContentText text={item.text} className="text-base text-ink dark:text-ink-dark" />
                   <View className="mt-1 flex-row items-center gap-6">
-                    {/* Answer this reply: the answer stays in this reply's circle (the server decides). */}
+                    {/* Answer this reply: the answer is seen only by those who can see this reply (the server decides). */}
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Reply to ${name}`}

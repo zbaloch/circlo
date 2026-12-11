@@ -9,8 +9,8 @@ import org.springframework.stereotype.Component;
 /**
  * Who may see a post: its author; for Everyone posts, the author's current friends; for circle posts, those of the
  * author's current friends who are in one of the chosen circles now (owner decision 2026-11-01: taking someone out of
- * a circle closes its posts to them, earlier ones too, and putting them in opens them). Likes follow the post; replies
- * also stay in the circle they came from ({@link #replyVisibleTo}).
+ * a circle closes its posts to them, earlier ones too, and putting them in opens them). Replies and likes are seen only
+ * by people the author put in exactly the same circles as whoever wrote them ({@link #replyVisibleTo}).
  */
 @Component
 public class PostAccess {
@@ -30,10 +30,11 @@ public class PostAccess {
 
     /**
      * True for replies `r` on posts `p` that `viewer` (a column, or "?" for a bound id) may see, once they may see the
-     * post (owner decision 2026-11-06): replies stay in the circle they came from. On a circle post the viewer sees
-     * their own replies, the post author's replies, and replies from people who share one of the post's circles with
-     * them, as the circles are now; the post's author sees every reply. Everyone posts too (owner 2026-12-11), with
-     * all of the author's circles. Without this, Close Friends would learn who in Family the post also went to.
+     * post (owner decisions 2026-11-06 and 2026-12-11): replies stay with the people they came from. The viewer sees
+     * their own replies, the post author's, and replies from people the author has put in exactly the same circles as
+     * them, as the circles are now; the post's author sees every reply. The same on circle posts and Everyone posts.
+     * Without this, Close Friends would learn who in Family the post also went to, and someone sharing one circle
+     * would meet people from the author's other circles.
      */
     public static String replyVisibleTo(String viewer) {
         // An answer to a reply (owner request 2026-11-07) must also pass for the writer of the top reply it hangs from,
@@ -43,16 +44,22 @@ public class PostAccess {
     }
 
     /**
-     * True when `viewer` may see what `writer` says under post `p` (the rule above, for one writer): the two share one of
-     * the author's circles, one the post went to; on an Everyone post any of them (owner decision 2026-12-11: Everyone
-     * posts keep replies in their circles too, so a friend in none of my circles sees only their own and mine).
+     * True when `viewer` may see what `writer` says under post `p` (the rule above, for one writer): the author has put
+     * the two in exactly the same circles, at least one (owner 2026-12-11: sharing one circle isn't enough, as for
+     * {@code CircleMates}; Bilal's Mathematics circle mustn't show his family to his friends). Someone in none of the
+     * author's circles sees only their own and the author's.
      */
     private static String writerVisibleTo(String viewer, String writer) {
         return "(p.author_id = " + viewer + " OR " + writer + " = " + viewer + " OR " + writer + " = p.author_id "
-                + "OR EXISTS (SELECT 1 FROM circle_members cv "
-                + "JOIN circle_members cr ON cr.owner_id = cv.owner_id AND cr.circle_id = cv.circle_id AND cr.member_id = " + writer + " "
-                + "WHERE cv.owner_id = p.author_id AND cv.member_id = " + viewer + " AND (p.audience = 'everyone' "
-                + "OR EXISTS (SELECT 1 FROM post_circles pc WHERE pc.post_id = p.id AND pc.circle_id = cv.circle_id))))";
+                + "OR (EXISTS (SELECT 1 FROM circle_members cv WHERE cv.owner_id = p.author_id AND cv.member_id = " + viewer + ") "
+                + "AND " + noCircleWithout(viewer, writer) + " AND " + noCircleWithout(writer, viewer) + "))";
+    }
+
+    /** True when every circle of post `p`'s author that `a` is in has `b` in it too. */
+    private static String noCircleWithout(String a, String b) {
+        return "NOT EXISTS (SELECT 1 FROM circle_members xa WHERE xa.owner_id = p.author_id AND xa.member_id = " + a + " "
+                + "AND NOT EXISTS (SELECT 1 FROM circle_members xb WHERE xb.owner_id = xa.owner_id AND xb.circle_id = xa.circle_id "
+                + "AND xb.member_id = " + b + "))";
     }
 
     /**
@@ -75,8 +82,13 @@ public class PostAccess {
     /** {@link #replyVisibleTo} for a bound viewer; bind with {@link #replyVisibleArgs}. */
     public static final String REPLY_VISIBLE = replyVisibleTo("?");
 
+    /** How many times {@link #REPLY_VISIBLE} binds the viewer. */
+    private static final int REPLY_VISIBLE_PARAMS = (int) REPLY_VISIBLE.chars().filter(c -> c == '?').count();
+
     public static Object[] replyVisibleArgs(byte[] viewer) {
-        return new Object[] {viewer, viewer, viewer, viewer, viewer, viewer};
+        Object[] args = new Object[REPLY_VISIBLE_PARAMS];
+        java.util.Arrays.fill(args, viewer);
+        return args;
     }
 
     /** `first`, then the viewer's {@link #replyVisibleArgs}, then `rest`: for queries with REPLY_VISIBLE in the middle. */

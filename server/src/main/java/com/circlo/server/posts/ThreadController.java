@@ -38,7 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Replies and likes, on posts and on replies. Anyone who can see a post can add replies and likes, and nobody else.
- * Replies stay in the circle they came from (PostAccess.replyVisibleTo), and replies from people I blocked are left out
+ * Replies are seen only by people in exactly the same circles as their writer (PostAccess.replyVisibleTo), and replies from people I blocked are left out
  * for me. A person's replies are listed only where I could see them on the post.
  */
 @RestController

@@ -195,7 +195,7 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
 - **The Shelf page** (`/shelf`, side menu after Profile, `library` icon): kind chips (All, Books, Films, TV, Games,
   Albums, Songs; the picker's are Book, Film, TV, Game, Album, Song), then **Now**, **Want to**, **Finished** (newest change first), each a **grid of covers** three across (owner
   2026-12-01: covers first, text second): the cover (posters for books, films, TV and games; square for albums and
-  songs; a tinted tile with the kind's icon when there's none), the title and byline · year in small type under it,
+  songs; a grey jacket with the title set in type and the kind's icon small at its foot when there's none (impeccable audit 2026-12-11)), the title and byline · year in small type under it,
   and a lock on Only me items. **All** (owner 2026-12-03) is a row per kind instead (Books, Films, TV, Games,
   Albums, Songs, then Things: a thing is just had, so it never mixes in with what's being read or watched), each
   newest first, scrolling sideways, with **See all** at the right of its heading opening that kind's tab; no Now /
