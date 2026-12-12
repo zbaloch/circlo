@@ -50,13 +50,13 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - uses: actions/setup-java@v6.1.0
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
           java-version: "17"
@@ -65,12 +65,12 @@ jobs:
       # architectures, kept between runs. Only first-party actions and Ubuntu's ccache: this job holds the signing keys.
       # Nothing secret is cached: signing uses -P properties, and Gradle's configuration cache (which would keep them)
       # stays off. Caches are written only from main.
-      - uses: gradle/actions/setup-gradle@v6.4.1
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Install ccache
         run: sudo apt-get install -y --no-install-recommends ccache
-      - uses: actions/cache@v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-android-${{ github.run_id }}
@@ -123,7 +123,7 @@ jobs:
               --symmetric --cipher-algo AES256 -o "$f.gpg" "$f"
             rm "$f"
           done
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: circlo-android-${{ github.run_number }}
           path: out/*.gpg
@@ -141,8 +141,8 @@ jobs:
       CIRCLO_PIN_SHA256: ${{ secrets.CIRCLO_PIN_SHA256 }}
       CIRCLO_ALLOW_UNPINNED: ${{ vars.CIRCLO_ALLOW_UNPINNED }}
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
           cache: npm
@@ -234,7 +234,7 @@ jobs:
       - name: Remove the API key
         if: always()
         run: rm -rf ~/.appstoreconnect
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: circlo-ios-${{ github.run_number }}
           path: out/*.gpg

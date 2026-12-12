@@ -37,7 +37,7 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Start MinIO (CI only) with the circlo-media-test bucket
         run: |
           docker run -d --name circlo-minio -p 9000:9000 \
@@ -46,7 +46,7 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:9000/minio/health/live && break; sleep 1; done
           docker exec -e MC_HOST_local=http://test-only-not-a-secret:test-only-not-a-secret@localhost:9000 \
             circlo-minio mc mb --ignore-existing local/circlo-media-test
-      - uses: actions/setup-java@v6.1.0
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
           java-version: "21"
