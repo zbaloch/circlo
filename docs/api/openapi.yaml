@@ -1956,7 +1956,7 @@ paths:
   /v1/shelf/search:
     get:
       summary: >-
-        Search a catalogue for Shelf (books Open Library, films and TV series TMDB, albums and songs MusicBrainz, games IGDB, things Wikidata with Commons photos), asked by
+        Search a catalogue for Shelf (books Open Library, films Wikidata (sourceId film:Q…, posters from Commons where free) and TV series TVmaze (owner 2026-12-12), albums and songs MusicBrainz, games IGDB, things Wikidata with Commons photos), asked by
         the server and cached for a day. searchable is false when that catalogue has no key or did not answer (add by
         name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400)
       parameters:
@@ -1979,8 +1979,10 @@ paths:
     get:
       summary: >-
         Facts about a Shelf catalogue entry (owner 2026-12-02), asked by the server and cached for a day: a film's or
-        series' age rating in country (else the US one; ratingCountry says whose) and TMDB audience score, Open Library
-        readers' rating for a book, and whether Deezer marks an album or song explicit (looked up by title and byline).
+        series' age rating in country (else the US one; ratingCountry says whose) and its IMDb and Rotten Tomatoes scores
+        (from Wikidata, owner 2026-12-12; TVmaze's users' rating for a series Wikidata has no IMDb score for) in scores,
+        Open Library readers' rating for a book in score, and whether Deezer marks an album or song explicit (looked up
+        by title and byline).
         Any field null when the catalogue doesn't say or didn't answer. The country is never sent to a catalogue. 120 a
         minute. Errors invalid_source, invalid_request (400)
       parameters:
@@ -2000,15 +2002,14 @@ paths:
                   ageRating: { type: string, nullable: true, description: "As the country rates it: PG-13, 12A, TV-MA, FSK 16…" }
                   ratingCountry: { type: string, nullable: true }
                   score:
-                    type: object
+                    description: A book's readers' rating (Open Library). Films' and series' scores are in scores.
+                    allOf: [{ $ref: "#/components/schemas/ShelfScore" }]
                     nullable: true
-                    required: [value, outOf, votes, source]
-                    properties:
-                      value: { type: number }
-                      outOf: { type: integer, description: 10 for TMDB, 5 for Open Library }
-                      votes: { type: integer }
-                      source: { type: string, enum: [tmdb, openlibrary] }
                   explicit: { type: boolean, nullable: true }
+                  scores:
+                    type: array
+                    description: A film's or series' scores, IMDb first, then Rotten Tomatoes, then TVmaze's
+                    items: { $ref: "#/components/schemas/ShelfScore" }
         "400": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
   /v1/shelf/bookmarks/preview:
@@ -2763,7 +2764,15 @@ components:
       enum: [book, film, series, album, song, game, thing, bookmark]
       description: "bookmark (owner 2026-12-09): a saved link; only apps that send bookmarks in X-Circlo-Features get them"
     ShelfState: { type: string, enum: [want, now, finished, dropped] }
-    ShelfSource: { type: string, enum: [openlibrary, tmdb, musicbrainz, igdb, wikidata] }
+    ShelfSource: { type: string, enum: [openlibrary, musicbrainz, igdb, wikidata, tvmaze] }
+    ShelfScore:
+      type: object
+      required: [value, outOf, votes, source]
+      properties:
+        value: { type: number }
+        outOf: { type: integer, description: "10 for IMDb and TVmaze, 100 for Rotten Tomatoes (the share of critics' reviews that are positive), 5 for Open Library" }
+        votes: { type: integer, description: People or reviews it comes from; 0 when the catalogue doesn't say }
+        source: { type: string, enum: [openlibrary, imdb, rottentomatoes, tvmaze] }
     ShelfCard:
       type: object
       required: [kind, state, title]

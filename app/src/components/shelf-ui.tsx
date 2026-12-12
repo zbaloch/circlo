@@ -71,9 +71,9 @@ export function ShelfFactsRow({ entry, className = '' }: { entry: FactsFor; clas
           key={b.key}
           accessible
           accessibilityLabel={b.label}
-          className={b.key === 'score' ? 'flex-row items-center gap-1' : 'rounded border border-muted px-1.5 py-px dark:border-muted-dark'}>
+          className={b.key.startsWith('score') ? 'flex-row items-center gap-1' : 'rounded border border-muted px-1.5 py-px dark:border-muted-dark'}>
           {b.star ? <Icon name="star" size={13} color={palette.primary} /> : null}
-          <Text className={`text-xs text-muted dark:text-muted-dark ${b.key === 'score' ? '' : 'font-bold'}`}>{b.text}</Text>
+          <Text className={`text-xs text-muted dark:text-muted-dark ${b.key.startsWith('score') ? '' : 'font-bold'}`}>{b.text}</Text>
         </View>
       ))}
     </View>

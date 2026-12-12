@@ -60,7 +60,7 @@ describe('compose screen', () => {
     loadAddressBook.mockResolvedValue(book(['Family']));
     searchShelf.mockResolvedValue({
       searchable: true,
-      results: [{ source: 'tmdb', sourceId: 'movie:1', title: 'Arrival', byline: null, year: 2016, cover: null }],
+      results: [{ source: 'wikidata', sourceId: 'film:Q1', title: 'Arrival', byline: null, year: 2016, cover: null }],
     });
     await render(<ComposeScreen />);
     await open();
@@ -81,7 +81,7 @@ describe('compose screen', () => {
       text: '',
       media: [],
       audience: { kind: 'circles', ids: [1] },
-      shelf: { pick: { kind: 'film', source: 'tmdb', sourceId: 'movie:1', title: 'Arrival', byline: null, year: 2016, cover: null }, state: 'finished' },
+      shelf: { pick: { kind: 'film', source: 'wikidata', sourceId: 'film:Q1', title: 'Arrival', byline: null, year: 2016, cover: null }, state: 'finished' },
     });
   });
 

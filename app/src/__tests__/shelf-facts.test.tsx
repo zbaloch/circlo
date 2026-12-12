@@ -5,7 +5,8 @@ import { compactCount, factBadges, fetchShelfFacts, type ShelfFacts } from '@/li
 
 // Owner 2026-12-02: "show the rating like PG, PG13, 18+… imdb ratings and rotten tomato ratings… for music can there be
 // explicit indicator… for books… some sort of ratings to show if people have generally liked it". Decided: TMDB's age
-// rating (my country, else the US one) and audience score, Open Library readers' ratings, Deezer's explicit flag.
+// rating (my country, else the US one) and audience score, Open Library readers' ratings, Deezer's explicit flag. Since
+// 2026-12-12 films' and series' ratings and IMDb and Rotten Tomatoes scores come from Wikidata, not TMDB.
 
 const mockGet = jest.fn();
 jest.mock('@/api/client', () => ({
@@ -33,11 +34,26 @@ describe('Shelf facts', () => {
     expect(factBadges({ ...none, ageRating: 'PG-13', ratingCountry: 'US' }, 'PK')).toEqual([{ key: 'rating', text: 'PG-13 (US)', label: 'Rated PG-13 in the US' }]);
   });
 
-  it('says how much people liked it, and where', () => {
-    const [film] = factBadges({ ...none, score: { value: 8.24, outOf: 10, votes: 1200, source: 'tmdb' } }, 'GB');
-    expect(film).toEqual({ key: 'score', star: true, text: '8.2/10 · 1.2k ratings on TMDB', label: '8.2 out of 10 from 1200 ratings on TMDB' });
+  // Owner 2026-12-12: "would i get ratings like pg and the rotten tomatoes or imdb as well? … from free resources".
+  it('says how much people liked it, and where: IMDb and Rotten Tomatoes for films, readers for books', () => {
+    const film = factBadges({
+      ...none,
+      scores: [
+        { value: 8.8, outOf: 10, votes: 2_800_000, source: 'imdb' },
+        { value: 87, outOf: 100, votes: 364, source: 'rottentomatoes' },
+      ],
+    }, 'GB');
+    expect(film).toEqual([
+      { key: 'score-imdb', star: true, text: '8.8/10 · 2.8M ratings on IMDb', label: '8.8 out of 10 from 2800000 ratings on IMDb' },
+      { key: 'score-rottentomatoes', star: false, text: '87% · 364 reviews on Rotten Tomatoes', label: '87% of 364 critics’ reviews positive on Rotten Tomatoes' },
+    ]);
     const [book] = factBadges({ ...none, score: { value: 4.4, outOf: 5, votes: 310, source: 'openlibrary' } }, 'GB');
     expect(book.text).toBe('4.4/5 · 310 readers on Open Library');
+    // TVmaze doesn't say from how many.
+    const [series] = factBadges({ ...none, scores: [{ value: 7.7, outOf: 10, votes: 0, source: 'tvmaze' }] }, 'GB');
+    expect(series).toEqual({ key: 'score-tvmaze', star: true, text: '7.7/10 on TVmaze', label: '7.7 out of 10 on TVmaze' });
+    // A source this app doesn't know is left out rather than named wrongly.
+    expect(factBadges({ ...none, scores: [{ value: 9, outOf: 10, votes: 5, source: 'letterboxd' as 'imdb' }] }, 'GB')).toEqual([]);
   });
 
   it('marks explicit music, and says nothing about clean or unknown', () => {
@@ -48,15 +64,15 @@ describe('Shelf facts', () => {
   });
 
   it('asks the server with my country; music by its title and artist; never for typed entries or games', async () => {
-    mockGet.mockResolvedValue({ data: { ageRating: 'PG-13', ratingCountry: 'US', score: null, explicit: null } });
-    await fetchShelfFacts({ kind: 'film', source: 'tmdb', sourceId: 'movie:1', title: 'Heat', byline: null });
-    expect(mockGet).toHaveBeenLastCalledWith('/v1/shelf/facts', { params: { query: { source: 'tmdb', sourceId: 'movie:1', country: 'GB' } } });
+    mockGet.mockResolvedValue({ data: { ageRating: 'PG-13', ratingCountry: 'US', score: null, explicit: null, scores: [] } });
+    await fetchShelfFacts({ kind: 'film', source: 'wikidata', sourceId: 'film:Q1', title: 'Heat', byline: null });
+    expect(mockGet).toHaveBeenLastCalledWith('/v1/shelf/facts', { params: { query: { source: 'wikidata', sourceId: 'film:Q1', country: 'GB' } } });
     await fetchShelfFacts({ kind: 'song', source: 'musicbrainz', sourceId: 'recording:x', title: 'Something', byline: 'The Beatles' });
     expect(mockGet).toHaveBeenLastCalledWith('/v1/shelf/facts', {
       params: { query: { source: 'musicbrainz', sourceId: 'recording:x', title: 'Something', byline: 'The Beatles', country: 'GB' } },
     });
     // Asked once per entry while the app runs.
-    await fetchShelfFacts({ kind: 'film', source: 'tmdb', sourceId: 'movie:1', title: 'Heat', byline: null });
+    await fetchShelfFacts({ kind: 'film', source: 'wikidata', sourceId: 'film:Q1', title: 'Heat', byline: null });
     expect(mockGet).toHaveBeenCalledTimes(2);
 
     expect(await fetchShelfFacts({ kind: 'book', title: 'Typed by hand', byline: null })).toBeNull();
@@ -65,10 +81,22 @@ describe('Shelf facts', () => {
   });
 
   it('shows the badges under an entry once they come, and nothing when there are none', async () => {
-    mockGet.mockResolvedValueOnce({ data: { ageRating: 'TV-MA', ratingCountry: 'US', score: { value: 9.1, outOf: 10, votes: 24_000, source: 'tmdb' }, explicit: null } });
-    await render(<ShelfFactsRow entry={{ kind: 'series', source: 'tmdb', sourceId: 'tv:1399', title: 'Game of Thrones' }} />);
-    expect(await screen.findByLabelText('Rated TV-MA in the US')).toBeTruthy();
-    expect(screen.getByText('9.1/10 · 24k ratings on TMDB')).toBeTruthy();
+    mockGet.mockResolvedValueOnce({
+      data: {
+        ageRating: '15',
+        ratingCountry: 'GB',
+        score: null,
+        explicit: null,
+        scores: [
+          { value: 9.2, outOf: 10, votes: 24_000, source: 'imdb' },
+          { value: 89, outOf: 100, votes: 0, source: 'rottentomatoes' },
+        ],
+      },
+    });
+    await render(<ShelfFactsRow entry={{ kind: 'series', source: 'tvmaze', sourceId: '82', title: 'Game of Thrones' }} />);
+    expect(await screen.findByLabelText('Rated 15')).toBeTruthy();
+    expect(screen.getByText('9.2/10 · 24k ratings on IMDb')).toBeTruthy();
+    expect(screen.getByText('89% on Rotten Tomatoes')).toBeTruthy();
 
     mockGet.mockResolvedValueOnce({ data: { ageRating: null, ratingCountry: null, score: null, explicit: false } });
     await render(<ShelfFactsRow entry={{ kind: 'album', source: 'musicbrainz', sourceId: 'rg-abbey', title: 'Abbey Road', byline: 'The Beatles' }} />);

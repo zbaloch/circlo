@@ -33,19 +33,80 @@ class ShelfCatalogsTest {
                 new ShelfCatalogs.Found("book", "openlibrary", "OL1W", "No cover", "A, B", null, null));
     }
 
+    // Owner 2026-12-12: films and series from free catalogues (Wikidata, TVmaze) instead of TMDB.
+
     @Test
-    void readsTmdbFilmsAndSeries() {
-        assertThat(ShelfCatalogs.tmdb(json("""
-                {"results": [
-                  {"id": 687163, "title": "Project Hail Mary", "release_date": "2026-03-20", "poster_path": "/abc.jpg"},
-                  {"id": 2, "title": "Undated", "release_date": "", "poster_path": null}
-                ]}"""), "film")).containsExactly(
-                new ShelfCatalogs.Found("film", "tmdb", "movie:687163", "Project Hail Mary", null, 2026, "https://image.tmdb.org/t/p/w342/abc.jpg"),
-                new ShelfCatalogs.Found("film", "tmdb", "movie:2", "Undated", null, null, null));
-        assertThat(ShelfCatalogs.tmdb(json("""
-                {"results": [{"id": 1399, "name": "Game of Thrones", "first_air_date": "2011-04-17", "poster_path": "/got.jpg"}]}"""), "series"))
-                .containsExactly(new ShelfCatalogs.Found("series", "tmdb", "tv:1399", "Game of Thrones", null, 2011,
-                        "https://image.tmdb.org/t/p/w342/got.jpg"));
+    void readsTvmazeSeriesWithWhoShowsThem() {
+        assertThat(ShelfCatalogs.tvmaze(json("""
+                [{"score": 0.9, "show": {"id": 82, "name": "Game of Thrones", "premiered": "2011-04-17", "network": {"name": "HBO"},
+                   "image": {"medium": "https://static.tvmaze.com/uploads/images/medium_portrait/498/1245274.jpg"}}},
+                 {"score": 0.8, "show": {"id": 44933, "name": "Severance", "premiered": "2022-02-18", "network": null,
+                   "webChannel": {"name": "Apple TV"}, "image": {"medium": "http://elsewhere.example/x.jpg"}}},
+                 {"score": 0.1, "show": {"name": "No id is skipped"}}]""")))
+                .containsExactly(
+                        new ShelfCatalogs.Found("series", "tvmaze", "82", "Game of Thrones", "HBO", 2011,
+                                "https://static.tvmaze.com/uploads/images/medium_portrait/498/1245274.jpg"),
+                        // Only TVmaze's own image addresses are kept.
+                        new ShelfCatalogs.Found("series", "tvmaze", "44933", "Severance", "Apple TV", 2022, null));
+    }
+
+    @Test
+    void picksFilmsFromAWikidataSearchByTheirDescriptions() {
+        assertThat(ShelfCatalogs.filmCandidates(json("""
+                {"search": [
+                  {"id": "Q47703", "label": "The Godfather", "description": "1972 film directed by Francis Ford Coppola"},
+                  {"id": "Q1", "label": "The Godfather", "description": "novel by Mario Puzo"},
+                  {"id": "Q2", "label": "The Godfather", "description": "film series"},
+                  {"id": "Q3", "label": "Godfather Soundtrack", "description": "film score soundtrack"},
+                  {"id": "Q4", "label": "No description"},
+                  {"id": "Q20382729", "label": "Spirited Away", "description": "2001 anime film directed by Hayao Miyazaki"}
+                ]}"""))).extracting(c -> c[0] + " " + c[1]).containsExactly("Q47703 The Godfather", "Q20382729 Spirited Away");
+    }
+
+    @Test
+    void readsFilmsDetailsFromWikidataInEnglishFirst() {
+        Map<String, ShelfCatalogs.FilmDetails> d = ShelfCatalogs.filmDetails(json("""
+                {"results": {"bindings": [
+                  {"item": {"value": "http://www.wikidata.org/entity/Q83495"}, "tmdb": {"value": "603"},
+                   "date": {"value": "1999-03-31T00:00:00Z"}, "dir": {"value": "http://www.wikidata.org/entity/Q9545711"},
+                   "dirName": {"value": "Lana Wachowski", "xml:lang": "en"}, "label": {"value": "The Matrix", "xml:lang": "mul"}},
+                  {"item": {"value": "http://www.wikidata.org/entity/Q83495"}, "date": {"value": "1999-06-11T00:00:00Z"},
+                   "dir": {"value": "http://www.wikidata.org/entity/Q9545711"}, "dirName": {"value": "Lana W.", "xml:lang": "mul"},
+                   "label": {"value": "The Matrix", "xml:lang": "en"}},
+                  {"item": {"value": "http://www.wikidata.org/entity/Q83495"}, "dir": {"value": "http://www.wikidata.org/entity/Q1"},
+                   "dirName": {"value": "Lilly Wachowski", "xml:lang": "en"}},
+                  {"item": {"value": "http://www.wikidata.org/entity/Q151904"}, "date": {"value": "1925-01-01T00:00:00Z"},
+                   "dir": {"value": "http://www.wikidata.org/entity/Q2"}, "dirName": {"value": "Sergei Eisenstein", "xml:lang": "en"},
+                   "poster": {"value": "http://commons.wikimedia.org/wiki/Special:FilePath/Battleship%20Potemkin%20poster.jpg"},
+                   "label": {"value": "Battleship Potemkin", "xml:lang": "en"}},
+                  {"item": {"value": "http://www.wikidata.org/entity/Q24856"}, "label": {"value": "Film series", "xml:lang": "en"}}
+                ]}}"""));
+        assertThat(d.get("Q83495")).isEqualTo(new ShelfCatalogs.FilmDetails("The Matrix", 1999, List.of("Lana Wachowski", "Lilly Wachowski"), null, true));
+        assertThat(d.get("Q151904")).isEqualTo(new ShelfCatalogs.FilmDetails("Battleship Potemkin", 1925, List.of("Sergei Eisenstein"),
+                "Battleship Potemkin poster.jpg", true));
+        // Neither a TMDB film id nor a director and a date: not a film.
+        assertThat(d.get("Q24856").film()).isFalse();
+
+        ShelfCatalogs.Found potemkin = ShelfCatalogs.film("Q151904", "Battleship Potemkin", d.get("Q151904"),
+                Map.of("Battleship Potemkin poster.jpg", "Photo: Goskino, Public domain (Wikimedia Commons)"));
+        assertThat(potemkin).isEqualTo(new ShelfCatalogs.Found("film", "wikidata", "film:Q151904", "Battleship Potemkin", "Sergei Eisenstein",
+                1925, "https://commons.wikimedia.org/wiki/Special:FilePath/Battleship_Potemkin_poster.jpg?width=400",
+                "Photo: Goskino, Public domain (Wikimedia Commons)"));
+    }
+
+    @Test
+    void findsWhereTmdbEntriesAreNow() {
+        String query = ShelfCatalogs.tmdbQuery(List.of("movie:603", "tv:1399"));
+        assertThat(query).contains("VALUES ?tmdb { \"603\" } ?item wdt:P4947").contains("VALUES ?tmdb { \"1399\" } ?item wdt:P4983");
+        assertThat(ShelfCatalogs.tmdbMatches(json("""
+                {"results": {"bindings": [
+                  {"kind": {"value": "movie"}, "tmdb": {"value": "603"}, "item": {"value": "http://www.wikidata.org/entity/Q83495"}},
+                  {"kind": {"value": "tv"}, "tmdb": {"value": "1399"}, "item": {"value": "http://www.wikidata.org/entity/Q23572"},
+                   "tvmaze": {"value": "82"}, "imdb": {"value": "tt0944947"}}
+                ]}}"""))).satisfies(m -> {
+                    assertThat(m.get("movie:603")).containsExactly("Q83495", null, null);
+                    assertThat(m.get("tv:1399")).containsExactly("Q23572", "82", "tt0944947");
+                });
     }
 
     @Test
@@ -129,31 +190,77 @@ class ShelfCatalogsTest {
     // Owner 2026-12-02: "show the rating like PG, PG13, 18+… for music can there be explicit indicator… for books…
     // some sort of ratings to show if people have generally liked it".
 
+    // Owner 2026-12-12: "would i get ratings like pg and the rotten tomatoes or imdb as well? ensure those ratings are
+    // shown too from free resources." Wikidata (CC0) has both, and each country's age ratings.
+
     @Test
-    void readsAFilmsAgeRatingsAndAudienceScore() {
-        ShelfCatalogs.Screen s = ShelfCatalogs.tmdbFacts(json("""
-                {"vote_average": 8.234, "vote_count": 2104, "release_dates": {"results": [
-                  {"iso_3166_1": "US", "release_dates": [{"certification": "", "type": 1}, {"certification": "PG-13", "type": 3}]},
-                  {"iso_3166_1": "GB", "release_dates": [{"certification": "12A", "type": 3}, {"certification": "12", "type": 5}]},
-                  {"iso_3166_1": "DE", "release_dates": [{"certification": "", "type": 3}]}
-                ]}}"""), true);
-        assertThat(s.ratings()).isEqualTo(Map.of("US", "PG-13", "GB", "12A"));
-        assertThat(s.score()).isEqualTo(new ShelfCatalogs.Score(8.2, 10, 2104, "tmdb"));
+    void readsAFilmsAgeRatingsAndReviewScoresFromWikidata() {
+        ShelfCatalogs.Screen s = ShelfCatalogs.wikidataScreen(json("""
+                {"results": {"bindings": [
+                  {"country": {"value": "US"}, "rating": {"value": "PG-13", "xml:lang": "en"}},
+                  {"country": {"value": "GB"}, "rating": {"value": "12A certificate", "xml:lang": "en"}},
+                  {"country": {"value": "GB"}, "rating": {"value": "12 certificate", "xml:lang": "en"}},
+                  {"country": {"value": "DE"}, "rating": {"value": "FSK 12", "xml:lang": "mul"}},
+                  {"country": {"value": "ES"}, "rating": {"value": "not recommended for children under 12", "xml:lang": "en"}},
+                  {"country": {"value": "FR"}, "rating": {"value": "warning", "xml:lang": "en"}},
+                  {"country": {"value": "IE"}, "rating": {"value": "18", "xml:lang": "en"}, "since": {"value": "1987-11-30T00:00:00Z"}},
+                  {"country": {"value": "IE"}, "rating": {"value": "15A", "xml:lang": "en"}, "since": {"value": "2008-02-06T00:00:00Z"}},
+                  {"score": {"value": "8.7/10"}, "by": {"value": "http://www.wikidata.org/entity/Q37312"}, "when": {"value": "2025-01-01T00:00:00Z"},
+                   "n": {"value": "2000000"}},
+                  {"score": {"value": "8.8/10"}, "by": {"value": "http://www.wikidata.org/entity/Q37312"}, "when": {"value": "2026-02-21T00:00:00Z"},
+                   "n": {"value": "+2800000"}},
+                  {"score": {"value": "8.1/10"}, "by": {"value": "http://www.wikidata.org/entity/Q105584"}, "when": {"value": "2021-09-04T00:00:00Z"}},
+                  {"score": {"value": "87%"}, "by": {"value": "http://www.wikidata.org/entity/Q105584"}, "when": {"value": "2022-11-29T00:00:00Z"},
+                   "n": {"value": "364"}},
+                  {"score": {"value": "74/100"}, "by": {"value": "http://www.wikidata.org/entity/Q150248"}}
+                ]}}"""));
+        // The latest rating given (IE); the cinema certificate over the home one; a description made short; what isn't
+        // an age left out.
+        assertThat(s.ratings()).isEqualTo(Map.of("US", "PG-13", "GB", "12A", "DE", "FSK 12", "ES", "12+", "IE", "15A"));
+        // IMDb's latest score, then Rotten Tomatoes' Tomatometer (not its average rating); Metacritic isn't shown.
+        assertThat(s.scores()).containsExactly(new ShelfCatalogs.Score(8.8, 10, 2_800_000, "imdb"),
+                new ShelfCatalogs.Score(87, 100, 364, "rottentomatoes"));
         // Mine when there is one, else the US one, saying whose it is.
         assertThat(ShelfCatalogs.ratingFor(s.ratings(), "gb")).containsExactly("12A", "GB");
-        assertThat(ShelfCatalogs.ratingFor(s.ratings(), "DE")).containsExactly("PG-13", "US");
+        assertThat(ShelfCatalogs.ratingFor(s.ratings(), "PK")).containsExactly("PG-13", "US");
         assertThat(ShelfCatalogs.ratingFor(s.ratings(), null)).containsExactly("PG-13", "US");
         assertThat(ShelfCatalogs.ratingFor(Map.of("GB", "15"), "FR")).containsExactly(null, null);
     }
 
     @Test
-    void readsASeriesRatingsAndLeavesOutAScoreFromAFewVotes() {
-        ShelfCatalogs.Screen s = ShelfCatalogs.tmdbFacts(json("""
-                {"vote_average": 9.9, "vote_count": 4, "content_ratings": {"results": [
-                  {"iso_3166_1": "US", "rating": "TV-MA"}, {"iso_3166_1": "AU", "rating": "MA 15+"}
-                ]}}"""), false);
-        assertThat(s.ratings()).isEqualTo(Map.of("US", "TV-MA", "AU", "MA 15+"));
-        assertThat(s.score()).isNull();
+    void shortensRatingsTheWayPeopleSayThem() {
+        assertThat(ShelfCatalogs.shortRating("R")).isEqualTo("R");
+        assertThat(ShelfCatalogs.shortRating("MA 15+")).isEqualTo("MA 15+");
+        assertThat(ShelfCatalogs.shortRating("15 certificate")).isEqualTo("15");
+        assertThat(ShelfCatalogs.shortRating("For ages 15 and up")).isEqualTo("15+");
+        assertThat(ShelfCatalogs.shortRating("no minors under twelve")).isEqualTo("12+");
+        assertThat(ShelfCatalogs.shortRating("free for all ages")).isEqualTo("All ages");
+        assertThat(ShelfCatalogs.shortRating("general audiences")).isEqualTo("All ages");
+        assertThat(ShelfCatalogs.shortRating("Suitable for a general audience, but not recommended for children under 7")).isEqualTo("7+");
+        assertThat(ShelfCatalogs.shortRating("Some long description with no age")).isNull();
+    }
+
+    @Test
+    void leavesOutScoresFromAFewAndUsesTvmazesOnlyWithoutImdbs() {
+        assertThat(ShelfCatalogs.score("imdb", "9.9/10", "4")).isNull();
+        assertThat(ShelfCatalogs.score("rottentomatoes", "100%", "3")).isNull();
+        assertThat(ShelfCatalogs.score("rottentomatoes", "89%", null)).isEqualTo(new ShelfCatalogs.Score(89, 100, 0, "rottentomatoes"));
+        assertThat(ShelfCatalogs.score("imdb", "B+", null)).isNull();
+
+        JsonNode show = json("""
+                {"rating": {"average": 7.66}, "externals": {"imdb": "tt11280740"}}""");
+        assertThat(ShelfCatalogs.withTvmazeScore(ShelfCatalogs.Screen.NONE, show).scores())
+                .containsExactly(new ShelfCatalogs.Score(7.7, 10, 0, "tvmaze"));
+        ShelfCatalogs.Screen withImdb = new ShelfCatalogs.Screen(Map.of(), List.of(new ShelfCatalogs.Score(8.7, 10, 1_000, "imdb")));
+        assertThat(ShelfCatalogs.withTvmazeScore(withImdb, show)).isEqualTo(withImdb);
+    }
+
+    @Test
+    void asksWikidataOnlyAboutCheckedIds() {
+        assertThat(ShelfCatalogs.screenQuery("Q25188", null)).contains("VALUES ?item { wd:Q25188 }").contains("(p:P1657 ps:P1657 \"US\")")
+                .contains("wd:Q37312, wd:Q105584");
+        assertThat(ShelfCatalogs.screenQuery(null, "tt0944947")).contains("?item wdt:P345 \"tt0944947\" .");
+        assertThat(ShelfCatalogs.filmQuery(List.of("Q1", "Q2"))).contains("VALUES ?item { wd:Q1 wd:Q2 }");
     }
 
     @Test
@@ -221,9 +328,13 @@ class ShelfCatalogsTest {
     @Test
     void sourcesBelongToOneKind() {
         assertThat(ShelfCatalogs.kindOf("openlibrary", "OL1W")).isEqualTo("book");
-        assertThat(ShelfCatalogs.kindOf("tmdb", "movie:1")).isEqualTo("film");
-        assertThat(ShelfCatalogs.kindOf("tmdb", "tv:1")).isEqualTo("series");
-        assertThat(ShelfCatalogs.kindOf("tmdb", "person:1")).isNull();
+        assertThat(ShelfCatalogs.kindOf("wikidata", "film:Q25188")).isEqualTo("film");
+        assertThat(ShelfCatalogs.kindOf("wikidata", "Q25188")).isEqualTo("thing");
+        assertThat(ShelfCatalogs.kindOf("wikidata", "film:25188")).isNull();
+        assertThat(ShelfCatalogs.kindOf("tvmaze", "82")).isEqualTo("series");
+        assertThat(ShelfCatalogs.kindOf("tvmaze", "tv:82")).isNull();
+        // TMDB entries are moved off (ShelfTmdbMove); none is taken any more.
+        assertThat(ShelfCatalogs.kindOf("tmdb", "movie:1")).isNull();
         assertThat(ShelfCatalogs.kindOf("musicbrainz", "x")).isEqualTo("album");
         assertThat(ShelfCatalogs.kindOf("musicbrainz", "recording:x")).isEqualTo("song");
         assertThat(ShelfCatalogs.kindOf("igdb", "1")).isEqualTo("game");

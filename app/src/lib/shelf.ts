@@ -518,12 +518,43 @@ export type ShelfFacts = {
   ageRating: string | null;
   /** Whose rating it is: mine, or the US one when my country has none. */
   ratingCountry: string | null;
-  score: { value: number; outOf: number; votes: number; source: 'tmdb' | 'openlibrary' } | null;
+  /** A book's readers' rating (Open Library). */
+  score: ShelfScore | null;
   explicit: boolean | null;
+  /** A film's or series' scores (owner 2026-12-12, from Wikidata): IMDb, Rotten Tomatoes, else TVmaze's users'. */
+  scores?: ShelfScore[];
 };
 
-/** One badge under an entry: the words shown, and what a screen reader says. */
-export type FactBadge = { key: 'rating' | 'score' | 'explicit'; text: string; label: string; star?: boolean };
+/** A rating out of `outOf` from `votes` people or reviews (0 when the catalogue doesn't say). */
+export type ShelfScore = { value: number; outOf: number; votes: number; source: 'openlibrary' | 'imdb' | 'rottentomatoes' | 'tvmaze' };
+
+/** One badge under an entry: the words shown, and what a screen reader says. Scores are plain text, the rest boxed. */
+export type FactBadge = { key: 'rating' | 'explicit' | `score-${string}`; text: string; label: string; star?: boolean };
+
+/** Where each score comes from, and who gave it. */
+const SCORE_FROM: Record<ShelfScore['source'], { where: string; who: string }> = {
+  openlibrary: { where: 'Open Library', who: 'readers' },
+  imdb: { where: 'IMDb', who: 'ratings' },
+  rottentomatoes: { where: 'Rotten Tomatoes', who: 'reviews' },
+  tvmaze: { where: 'TVmaze', who: 'ratings' },
+};
+
+/** "8.8/10 · 2.8M ratings on IMDb", "94% · 441 reviews on Rotten Tomatoes" (the share of critics' reviews that are positive). */
+function scoreBadge({ value, outOf, votes, source }: ShelfScore): FactBadge | null {
+  const from = SCORE_FROM[source];
+  if (!from) return null; // a catalogue this app doesn't know: said nothing rather than wrongly
+  const percent = source === 'rottentomatoes';
+  const shown = percent ? `${Math.round(value)}%` : `${value.toFixed(1)}/${outOf}`;
+  const many = votes > 0 ? ` · ${compactCount(votes)} ${from.who}` : '';
+  return {
+    key: `score-${source}`,
+    star: !percent,
+    text: `${shown}${many} on ${from.where}`,
+    label: percent
+      ? `${Math.round(value)}% of ${votes > 0 ? `${votes} ` : ''}critics’ reviews positive on Rotten Tomatoes`
+      : `${value.toFixed(1)} out of ${outOf}${votes > 0 ? ` from ${votes} ${from.who}` : ''} on ${from.where}`,
+  };
+}
 
 /** 1200 → "1.2k", 2_400_000 → "2.4M" (pure). */
 export function compactCount(n: number): string {
@@ -534,7 +565,8 @@ export function compactCount(n: number): string {
 
 /**
  * The badges for an entry's facts (pure): its age rating ("PG-13", with "(US)" when it isn't my country's), how much
- * people liked it ("★ 8.2/10 · TMDB"), and "Explicit". Nothing is said about a clean album: only explicit is marked.
+ * people liked it ("★ 8.8/10 · 2.8M ratings on IMDb", "94% · 441 reviews on Rotten Tomatoes"), and "Explicit". Nothing
+ * is said about a clean album: only explicit is marked.
  */
 export function factBadges(f: ShelfFacts | null | undefined, myCountry: string | null): FactBadge[] {
   if (!f) return [];
@@ -547,16 +579,9 @@ export function factBadges(f: ShelfFacts | null | undefined, myCountry: string |
       label: `Rated ${f.ageRating}${elsewhere ? ` in ${elsewhere === 'US' ? 'the US' : elsewhere}` : ''}`,
     });
   }
-  if (f.score) {
-    const { value, outOf, votes, source } = f.score;
-    const where = source === 'tmdb' ? 'TMDB' : 'Open Library';
-    const who = source === 'tmdb' ? 'ratings' : 'readers';
-    out.push({
-      key: 'score',
-      star: true,
-      text: `${value.toFixed(1)}/${outOf} · ${compactCount(votes)} ${who} on ${where}`,
-      label: `${value.toFixed(1)} out of ${outOf} from ${votes} ${who} on ${where}`,
-    });
+  for (const s of [...(f.score ? [f.score] : []), ...(f.scores ?? [])]) {
+    const badge = scoreBadge(s);
+    if (badge && !out.some((b) => b.key === badge.key)) out.push(badge);
   }
   if (f.explicit) out.push({ key: 'explicit', text: 'Explicit', label: 'Explicit' });
   return out;
@@ -598,7 +623,7 @@ export async function fetchShelfFacts(entry: FactsFor): Promise<ShelfFacts | nul
       },
     }),
   );
-  const facts: ShelfFacts = { ageRating: r.ageRating ?? null, ratingCountry: r.ratingCountry ?? null, score: r.score ?? null, explicit: r.explicit ?? null };
+  const facts: ShelfFacts = { ageRating: r.ageRating ?? null, ratingCountry: r.ratingCountry ?? null, score: r.score ?? null, explicit: r.explicit ?? null, scores: r.scores ?? [] };
   knownFacts.set(key, facts);
   return facts;
 }

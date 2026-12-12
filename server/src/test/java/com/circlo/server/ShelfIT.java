@@ -50,22 +50,28 @@ class ShelfIT extends IntegrationTest {
                 case "/search.json" -> """
                         {"docs": [{"key": "/works/OL21745884W", "title": "Project Hail Mary", "author_name": ["Andy Weir"],
                           "first_publish_year": 2021, "cover_i": 11200092}]}""";
-                case "/3/search/movie" -> "Bearer test-tmdb-token".equals(ex.getRequestHeaders().getFirst("Authorization"))
-                        ? """
-                        {"results": [{"id": 687163, "title": "Project Hail Mary", "release_date": "2026-03-20", "poster_path": "/phm.jpg"}]}"""
-                        : null;
-                case "/3/search/tv" -> """
-                        {"results": [{"id": 1399, "name": "Game of Thrones", "first_air_date": "2011-04-17", "poster_path": "/got.jpg"}]}""";
+                // Series (owner 2026-12-12): TVmaze's search, one show, and its IMDb lookup (answered with a redirect).
+                case "/search/shows" -> """
+                        [{"score": 0.9, "show": {"id": 82, "name": "Game of Thrones", "premiered": "2011-04-17", "network": {"name": "HBO"},
+                          "image": {"medium": "https://static.tvmaze.com/uploads/images/medium_portrait/498/1245274.jpg"}}}]""";
+                case "/shows/82" -> """
+                        {"id": 82, "name": "Game of Thrones", "premiered": "2011-04-17", "network": {"name": "HBO"},
+                         "image": {"medium": "https://static.tvmaze.com/uploads/images/medium_portrait/498/1245274.jpg"},
+                         "rating": {"average": 8.9}, "externals": {"imdb": "tt0944947"}}""";
+                case "/lookup/shows" -> {
+                    ex.getResponseHeaders().set("Location", "http://127.0.0.1:" + CATALOGS.getAddress().getPort() + "/shows/82");
+                    ex.sendResponseHeaders(301, -1);
+                    ex.close();
+                    yield "";
+                }
                 // Wikidata and Commons share /w/api.php; the action says which.
                 case "/w/api.php" -> wikimedia(ex.getRequestURI().getRawQuery());
+                // Films (owner 2026-12-12): the Wikidata Query Service, for details, facts and where TMDB entries went.
+                case "/sparql" -> sparql(URLDecoder.decode(ex.getRequestURI().getRawQuery(), StandardCharsets.UTF_8));
                 case "/ws/2/recording" -> """
                         {"recordings": [{"id": "rec-something", "title": "Something", "first-release-date": "1969-09-26",
                           "artist-credit": [{"name": "The Beatles"}], "releases": [{"release-group": {"id": "rg-abbey"}}]}]}""";
-                // Facts (owner 2026-12-02): a film's ratings for every country, a book's readers, Deezer's explicit flag.
-                case "/3/movie/687163" -> """
-                        {"vote_average": 8.24, "vote_count": 1200, "release_dates": {"results": [
-                          {"iso_3166_1": "US", "release_dates": [{"certification": "PG-13", "type": 3}]},
-                          {"iso_3166_1": "GB", "release_dates": [{"certification": "12A", "type": 3}]}]}}""";
+                // Facts (owner 2026-12-02): a book's readers, Deezer's explicit flag.
                 case "/works/OL21745884W/ratings.json" -> """
                         {"summary": {"average": 4.38, "count": 310}}""";
                 case "/search/album" -> """
@@ -77,6 +83,9 @@ class ShelfIT extends IntegrationTest {
                           "artist-credit": [{"name": "The Beatles"}]}]}""";
                 default -> null;
             };
+            if (body != null && body.isEmpty()) {
+                return; // answered above
+            }
             if (body == null) {
                 ex.sendResponseHeaders(401, -1);
                 ex.close();
@@ -95,17 +104,22 @@ class ShelfIT extends IntegrationTest {
     static void catalogs(DynamicPropertyRegistry registry) {
         String base = "http://127.0.0.1:" + CATALOGS.getAddress().getPort();
         registry.add("circlo.shelf.open-library-url", () -> base);
-        registry.add("circlo.shelf.tmdb-url", () -> base);
-        registry.add("circlo.shelf.tmdb-token", () -> "test-tmdb-token");
+        registry.add("circlo.shelf.tvmaze-url", () -> base);
         registry.add("circlo.shelf.music-brainz-url", () -> base);
         registry.add("circlo.shelf.igdb-client-id", () -> "");
         registry.add("circlo.shelf.wikidata-url", () -> base);
+        registry.add("circlo.shelf.wikidata-query-url", () -> base);
         registry.add("circlo.shelf.commons-url", () -> base);
         registry.add("circlo.shelf.deezer-url", () -> base);
         registry.add("circlo.shelf.igdb-client-secret", () -> "");
     }
 
     private static String wikimedia(String query) {
+        if (query.contains("action=wbsearchentities") && query.contains("search=hail")) {
+            return """
+                    {"search": [{"id": "Q100", "label": "Project Hail Mary", "description": "2026 film directed by Phil Lord and Christopher Miller"},
+                      {"id": "Q101", "label": "Project Hail Mary", "description": "2021 novel by Andy Weir"}]}""";
+        }
         if (query.contains("action=wbsearchentities")) {
             return """
                     {"search": [{"id": "Q1", "label": "Leica M6", "description": "35 mm rangefinder camera"}]}""";
@@ -117,6 +131,43 @@ class ShelfIT extends IntegrationTest {
         return """
                 {"query": {"pages": {"-1": {"title": "File:Leica M6.jpg", "imageinfo": [{"extmetadata": {
                   "Artist": {"value": "Jane Doe"}, "LicenseShortName": {"value": "CC BY 4.0"}}}]}}}}""";
+    }
+
+    /** What the Wikidata Query Service answers each of Circlo's questions with. */
+    private static String sparql(String query) {
+        if (query.contains("BIND(\"movie\" AS ?kind)")) { // where TMDB entries went
+            return """
+                    {"results": {"bindings": [
+                      {"kind": {"value": "movie"}, "tmdb": {"value": "687163"}, "item": {"value": "http://www.wikidata.org/entity/Q100"}},
+                      {"kind": {"value": "tv"}, "tmdb": {"value": "1399"}, "item": {"value": "http://www.wikidata.org/entity/Q23572"},
+                       "tvmaze": {"value": "82"}, "imdb": {"value": "tt0944947"}},
+                      {"kind": {"value": "tv"}, "tmdb": {"value": "1400"}, "item": {"value": "http://www.wikidata.org/entity/Q23573"},
+                       "imdb": {"value": "tt0944947"}}]}}""";
+        }
+        if (query.contains("?dirName")) { // films' details
+            return """
+                    {"results": {"bindings": [
+                      {"item": {"value": "http://www.wikidata.org/entity/Q100"}, "tmdb": {"value": "687163"}, "date": {"value": "2026-03-20T00:00:00Z"},
+                       "dir": {"value": "http://www.wikidata.org/entity/Q7"}, "dirName": {"value": "Phil Lord", "xml:lang": "en"},
+                       "label": {"value": "Project Hail Mary", "xml:lang": "en"}},
+                      {"item": {"value": "http://www.wikidata.org/entity/Q100"}, "dir": {"value": "http://www.wikidata.org/entity/Q8"},
+                       "dirName": {"value": "Christopher Miller", "xml:lang": "en"}}]}}""";
+        }
+        if (query.contains("wd:Q100")) { // the film's ratings and scores
+            return """
+                    {"results": {"bindings": [
+                      {"country": {"value": "US"}, "rating": {"value": "PG-13", "xml:lang": "en"}},
+                      {"country": {"value": "GB"}, "rating": {"value": "12A certificate", "xml:lang": "en"}},
+                      {"score": {"value": "8.2/10"}, "by": {"value": "http://www.wikidata.org/entity/Q37312"}, "n": {"value": "1200"}},
+                      {"score": {"value": "95%"}, "by": {"value": "http://www.wikidata.org/entity/Q105584"}, "n": {"value": "200"}}]}}""";
+        }
+        if (query.contains("\"tt0944947\"")) { // the series': Rotten Tomatoes only
+            return """
+                    {"results": {"bindings": [
+                      {"score": {"value": "89%"}, "by": {"value": "http://www.wikidata.org/entity/Q105584"}, "n": {"value": "100"}}]}}""";
+        }
+        return """
+                {"results": {"bindings": []}}""";
     }
 
     @AfterAll
@@ -159,23 +210,31 @@ class ShelfIT extends IntegrationTest {
     @Test
     void factsSayTheAgeRatingHowLikedAndWhetherExplicit() {
         TestUser me = user("sh_facts");
-        // My country's rating when the catalogue has one, else the US one, saying whose.
-        assertThat(facts(me, "source=tmdb&sourceId=movie:687163&country=gb")).containsEntry("ageRating", "12A").containsEntry("ratingCountry", "GB")
-                .containsEntry("score", Map.of("value", 8.2, "outOf", 10, "votes", 1200, "source", "tmdb"));
-        assertThat(facts(me, "source=tmdb&sourceId=movie:687163&country=PK")).containsEntry("ageRating", "PG-13").containsEntry("ratingCountry", "US");
-        // TMDB was asked once for every country; my country was never sent to it.
-        assertThat(HITS.get("/3/movie/687163").get()).isEqualTo(1);
+        // My country's rating when the catalogue has one, else the US one, saying whose; IMDb's and Rotten Tomatoes'
+        // scores from Wikidata (owner 2026-12-12), in `scores`, so apps from before never take them for a book's.
+        int asked = HITS.getOrDefault("/sparql", new AtomicInteger()).get();
+        assertThat(facts(me, "source=wikidata&sourceId=film:Q100&country=gb")).containsEntry("ageRating", "12A").containsEntry("ratingCountry", "GB")
+                .containsEntry("score", null).containsEntry("scores", List.of(Map.of("value", 8.2, "outOf", 10, "votes", 1200, "source", "imdb"),
+                        Map.of("value", 95.0, "outOf", 100, "votes", 200, "source", "rottentomatoes")));
+        assertThat(facts(me, "source=wikidata&sourceId=film:Q100&country=PK")).containsEntry("ageRating", "PG-13").containsEntry("ratingCountry", "US");
+        // Wikidata was asked once for every country; my country was never sent to it.
+        assertThat(HITS.get("/sparql").get()).isEqualTo(asked + 1);
+        // A series: TVmaze gives its IMDb id, Wikidata its Rotten Tomatoes score; with no IMDb score there, TVmaze's own.
+        assertThat(facts(me, "source=tvmaze&sourceId=82&country=US")).containsEntry("ageRating", null)
+                .containsEntry("scores", List.of(Map.of("value", 89.0, "outOf", 100, "votes", 100, "source", "rottentomatoes"),
+                        Map.of("value", 8.9, "outOf", 10, "votes", 0, "source", "tvmaze")));
         assertThat(facts(me, "source=openlibrary&sourceId=OL21745884W"))
                 .containsEntry("score", Map.of("value", 4.4, "outOf", 5, "votes", 310, "source", "openlibrary"));
         Map<String, Object> album = facts(me, "source=musicbrainz&sourceId=rg-abbey&title=Abbey Road&byline=The Beatles");
         assertThat(album).containsEntry("explicit", false);
         assertThat(facts(me, "source=musicbrainz&sourceId=recording:rec-something&title=Something&byline=The Beatles"))
                 .containsEntry("explicit", true);
-        // A catalogue that doesn't answer (none for this series here): nothing, not an error.
-        assertThat(facts(me, "source=tmdb&sourceId=tv:1399")).containsEntry("ageRating", null).containsEntry("score", null);
-        // Not a Shelf catalogue entry, or not a country.
-        assertThat(me.status("GET", "/v1/shelf/facts?source=tmdb&sourceId=person:1", null)).isEqualTo(400);
-        assertThat(me.status("GET", "/v1/shelf/facts?source=tmdb&sourceId=movie:687163&country=GBR", null)).isEqualTo(400);
+        // A catalogue that doesn't answer (TVmaze has no show 83 here): nothing, not an error.
+        assertThat(facts(me, "source=tvmaze&sourceId=83")).containsEntry("ageRating", null).containsEntry("scores", List.of());
+        // Not a Shelf catalogue entry (TMDB's no longer are), or not a country.
+        assertThat(me.status("GET", "/v1/shelf/facts?source=tvmaze&sourceId=tv:82", null)).isEqualTo(400);
+        assertThat(me.status("GET", "/v1/shelf/facts?source=tmdb&sourceId=movie:687163", null)).isEqualTo(400);
+        assertThat(me.status("GET", "/v1/shelf/facts?source=wikidata&sourceId=film:Q100&country=GBR", null)).isEqualTo(400);
     }
 
     private static Map<String, Object> body(Object... kv) {
@@ -260,10 +319,15 @@ class ShelfIT extends IntegrationTest {
         // Covers come through Circlo's signed image links, so the catalogue never sees who looks.
         assertThat(coverAddress(book.get("cover"))).isEqualTo("https://covers.openlibrary.org/b/id/11200092-M.jpg");
 
-        Map<String, Object> film = results(search(me, "film", "hail mary")).get(0);
-        assertThat(film).containsEntry("sourceId", "movie:687163").containsEntry("year", 2026);
-        assertThat(coverAddress(film.get("cover"))).isEqualTo("https://image.tmdb.org/t/p/w342/phm.jpg");
-        assertThat(results(search(me, "series", "thrones")).get(0)).containsEntry("sourceId", "tv:1399");
+        // Films from Wikidata: only what its description calls a film (not the novel), by its directors; no free poster
+        // here, so no cover. Series from TVmaze, with who shows it and its poster.
+        List<Map<String, Object>> films = results(search(me, "film", "hail mary"));
+        assertThat(films).hasSize(1);
+        assertThat(films.get(0)).containsEntry("source", "wikidata").containsEntry("sourceId", "film:Q100").containsEntry("year", 2026)
+                .containsEntry("byline", "Christopher Miller, Phil Lord").containsEntry("cover", null);
+        Map<String, Object> series = results(search(me, "series", "thrones")).get(0);
+        assertThat(series).containsEntry("source", "tvmaze").containsEntry("sourceId", "82").containsEntry("byline", "HBO").containsEntry("year", 2011);
+        assertThat(coverAddress(series.get("cover"))).isEqualTo("https://static.tvmaze.com/uploads/images/medium_portrait/498/1245274.jpg");
         assertThat(results(search(me, "album", "abbey road")).get(0)).containsEntry("byline", "The Beatles").containsEntry("year", 1969);
         Map<String, Object> song = results(search(me, "song", "something")).get(0);
         assertThat(song).containsEntry("sourceId", "recording:rec-something").containsEntry("title", "Something");
@@ -280,6 +344,63 @@ class ShelfIT extends IntegrationTest {
 
         assertThat(me.status("GET", "/v1/shelf/search?kind=podcast&q=abc", null)).isEqualTo(400);
         assertThat(me.status("GET", "/v1/shelf/search?kind=book&q=a", null)).isEqualTo(400);
+    }
+
+    @Autowired
+    private com.circlo.server.shelf.ShelfTmdbMove tmdbMove;
+
+    /** Makes a typed item into what a TMDB search added before 2026-12-12. */
+    private void wasFromTmdb(Object itemId, String sourceId, String cover) {
+        jdbc.update("UPDATE shelf_items SET source = 'tmdb', source_id = ?, cover_url = ? WHERE id = ?", sourceId, cover,
+                com.circlo.server.web.Ids.bytes(java.util.UUID.fromString((String) itemId)));
+    }
+
+    @Test
+    void filmsAndSeriesFromTmdbMoveToTheFreeCatalogues() {
+        TestUser me = user("sh_tmdb");
+        TestUser friend = user("sh_tmdb_friend");
+        me.befriend(friend);
+        Map<String, Object> film = add(me, body("kind", "film", "state", "finished", "title", "Project Hail Mary"));
+        wasFromTmdb(film.get("itemId"), "movie:687163", "https://image.tmdb.org/t/p/w342/phm.jpg");
+        Map<String, Object> series = add(me, body("kind", "series", "state", "now", "title", "Game of Thrones"));
+        wasFromTmdb(series.get("itemId"), "tv:1399", "https://image.tmdb.org/t/p/w342/got.jpg");
+        Map<String, Object> unknown = add(me, body("kind", "film", "state", "want", "title", "A Film Nobody Else Has", "year", 1999));
+        wasFromTmdb(unknown.get("itemId"), "movie:999", "https://image.tmdb.org/t/p/w342/x.jpg");
+        // A series Wikidata knows only by its IMDb id: TVmaze finds it from that.
+        Map<String, Object> theirs = add(friend, body("kind", "series", "state", "want", "title", "Game of Thrones"));
+        wasFromTmdb(theirs.get("itemId"), "tv:1400", "https://image.tmdb.org/t/p/w342/got.jpg");
+        String filmPost = postAbout(me, "Loved it", body("itemId", film.get("itemId"), "state", "finished"), "everyone", List.of());
+        String seriesPost = postAbout(me, "", body("itemId", series.get("itemId"), "state", "now"), "everyone", List.of());
+        jdbc.update("UPDATE post_shelf SET cover_url = 'https://image.tmdb.org/t/p/w342/old.jpg' WHERE post_id IN (?, ?)",
+                com.circlo.server.web.Ids.bytes(java.util.UUID.fromString(filmPost)), com.circlo.server.web.Ids.bytes(java.util.UUID.fromString(seriesPost)));
+
+        assertThat(tmdbMove.moveAll()).isPositive();
+
+        Map<String, Map<String, Object>> mine = new HashMap<>();
+        shelf(me, me).forEach(i -> mine.put((String) i.get("itemId"), i));
+        assertThat(mine.get(film.get("itemId"))).containsEntry("source", "wikidata").containsEntry("sourceId", "film:Q100")
+                .containsEntry("title", "Project Hail Mary").containsEntry("byline", "Christopher Miller, Phil Lord").containsEntry("year", 2026)
+                .containsEntry("cover", null).containsEntry("state", "finished");
+        assertThat(mine.get(series.get("itemId"))).containsEntry("source", "tvmaze").containsEntry("sourceId", "82").containsEntry("byline", "HBO");
+        assertThat(coverAddress(mine.get(series.get("itemId")).get("cover")))
+                .isEqualTo("https://static.tvmaze.com/uploads/images/medium_portrait/498/1245274.jpg");
+        // Not on the free catalogues: kept as typed (so its details can be edited), without TMDB's poster.
+        assertThat(mine.get(unknown.get("itemId"))).containsEntry("source", null).containsEntry("sourceId", null)
+                .containsEntry("title", "A Film Nobody Else Has").containsEntry("year", 1999).containsEntry("cover", null);
+        assertThat(shelf(friend, friend).get(0)).containsEntry("source", "tvmaze").containsEntry("sourceId", "82");
+
+        // Posts show the new cover, or none: never TMDB's.
+        @SuppressWarnings("unchecked")
+        Map<String, Object> filmCard = (Map<String, Object>) newApp(friend, "GET", "/v1/posts/" + filmPost, null).getBody().get("shelf");
+        assertThat(filmCard).containsEntry("cover", null);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> seriesCard = (Map<String, Object>) newApp(friend, "GET", "/v1/posts/" + seriesPost, null).getBody().get("shelf");
+        assertThat(coverAddress(seriesCard.get("cover"))).isEqualTo("https://static.tvmaze.com/uploads/images/medium_portrait/498/1245274.jpg");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shelf_items WHERE source = 'tmdb' OR cover_url LIKE '%tmdb.org%'", Integer.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM post_shelf WHERE cover_url LIKE '%tmdb.org%'", Integer.class)).isZero();
+        // Once done, there's nothing left to move.
+        assertThat(tmdbMove.moveAll()).isZero();
     }
 
     @Test
@@ -413,23 +534,23 @@ class ShelfIT extends IntegrationTest {
         TestUser friend = user("sh_copy_friend");
         TestUser stranger = user("sh_copy_stranger");
         me.befriend(friend);
-        search(me, "film", "hail mary");
-        add(me, body("kind", "film", "state", "finished", "source", "tmdb", "sourceId", "movie:687163", "title", "Project Hail Mary"));
+        search(me, "series", "thrones");
+        add(me, body("kind", "series", "state", "finished", "source", "tvmaze", "sourceId", "82", "title", "Game of Thrones"));
         add(me, body("kind", "book", "state", "now", "title", "Grandma's Recipes", "byline", "Grandma"));
         Map<String, Object> secret = add(me, body("kind", "game", "state", "want", "title", "Secret", "onlyMe", true));
 
-        // What my friend sees of my film: enough to add it to theirs.
-        Map<String, Object> film = shelf(friend, me).stream().filter(i -> "film".equals(i.get("kind"))).findFirst().orElseThrow();
-        assertThat(film).containsEntry("source", "tmdb").containsEntry("sourceId", "movie:687163").containsKey("itemId");
+        // What my friend sees of my series: enough to add it to theirs.
+        Map<String, Object> film = shelf(friend, me).stream().filter(i -> "series".equals(i.get("kind"))).findFirst().orElseThrow();
+        assertThat(film).containsEntry("source", "tvmaze").containsEntry("sourceId", "82").containsKey("itemId");
 
         // Their copy is theirs (as Want to), with my item's cover; the catalogue isn't asked again.
-        Map<String, Object> copied = add(friend, body("kind", "film", "state", "want", "copyOf", film.get("itemId")));
-        assertThat(copied).containsEntry("title", "Project Hail Mary").containsEntry("state", "want").containsEntry("source", "tmdb")
-                .containsEntry("sourceId", "movie:687163").containsEntry("onlyMe", false);
+        Map<String, Object> copied = add(friend, body("kind", "series", "state", "want", "copyOf", film.get("itemId")));
+        assertThat(copied).containsEntry("title", "Game of Thrones").containsEntry("state", "want").containsEntry("source", "tvmaze")
+                .containsEntry("sourceId", "82").containsEntry("onlyMe", false);
         assertThat(copied.get("itemId")).isNotEqualTo(film.get("itemId"));
-        assertThat(coverAddress(copied.get("cover"))).isEqualTo("https://image.tmdb.org/t/p/w342/phm.jpg");
+        assertThat(coverAddress(copied.get("cover"))).isEqualTo("https://static.tvmaze.com/uploads/images/medium_portrait/498/1245274.jpg");
         // Adding it again moves theirs rather than adding a second.
-        add(friend, body("kind", "film", "state", "now", "copyOf", film.get("itemId")));
+        add(friend, body("kind", "series", "state", "now", "copyOf", film.get("itemId")));
         assertThat(shelf(friend, friend)).hasSize(1);
         assertThat(shelf(friend, friend).get(0)).containsEntry("state", "now");
 
@@ -440,7 +561,7 @@ class ShelfIT extends IntegrationTest {
 
         // Not what I keep to myself, and nothing for someone I'm not connected with.
         assertThat(friend.status("POST", "/v1/shelf", body("kind", "game", "state", "want", "copyOf", secret.get("itemId")))).isEqualTo(404);
-        assertThat(stranger.status("POST", "/v1/shelf", body("kind", "film", "state", "want", "copyOf", film.get("itemId")))).isEqualTo(404);
+        assertThat(stranger.status("POST", "/v1/shelf", body("kind", "series", "state", "want", "copyOf", film.get("itemId")))).isEqualTo(404);
         assertThat(shelf(me, me)).hasSize(3);
     }
 
@@ -475,7 +596,7 @@ class ShelfIT extends IntegrationTest {
 
         assertThat(me.status("POST", "/v1/shelf", body("kind", "book", "state", "now"))).isEqualTo(400); // no title
         assertThat(me.status("POST", "/v1/shelf", body("kind", "book", "state", "later", "title", "X"))).isEqualTo(400);
-        assertThat(me.status("POST", "/v1/shelf", body("kind", "book", "state", "now", "source", "tmdb", "sourceId", "movie:1",
+        assertThat(me.status("POST", "/v1/shelf", body("kind", "book", "state", "now", "source", "wikidata", "sourceId", "film:Q1",
                 "title", "Wrong kind"))).isEqualTo(400);
 
         assertThat(me.status("DELETE", "/v1/shelf/" + film, null)).isEqualTo(200);
