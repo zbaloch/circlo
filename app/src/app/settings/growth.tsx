@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { ErrorText } from '@/components/form';
+import { GrowthChart } from '@/components/growth-chart';
 import { Section } from '@/components/settings-ui';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
@@ -12,8 +13,8 @@ import { change, fetchGrowth, lastTwoWeeks, METRICS, shortDate, type Growth } fr
 const n = (v: number) => v.toLocaleString('en');
 
 /**
- * Growth (admins only; owner request 2026-11-20): totals, this week against last, and each of the last 30 days. Only
- * counts, never who. Days are UTC.
+ * Growth (admins only; owner request 2026-11-20): totals, the last 30 days as a chart (owner 2026-12-12), this week
+ * against last, and each of the last 30 days. Only counts, never who. Days are UTC.
  */
 export default function GrowthScreen() {
   const [growth, setGrowth] = useState<Growth | null>(null);
@@ -53,6 +54,9 @@ export default function GrowthScreen() {
           </View>
         ))}
       </View>
+
+      <Text className="px-4 pb-2 pt-6 text-xs font-semibold uppercase text-muted dark:text-muted-dark">Last 30 days</Text>
+      <GrowthChart days={growth.days} />
 
       <Text className="px-4 pb-1 pt-6 text-xs font-semibold uppercase text-muted dark:text-muted-dark">Last 7 days</Text>
       <Section>

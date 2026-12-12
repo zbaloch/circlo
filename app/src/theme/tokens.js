@@ -29,6 +29,16 @@ const colors = {
   // Logo colours (brand pack): gray-900 letters and ring with a sky-500 dot on light; white with a sky-400 dot on
   // dark. Icons and splash sit on white, or gray-950 in dark mode; sky is never a background.
   brand: { ink: '#101828', accent: '#0EA5E9', 'accent-dark': '#38BDF8', background: '#FFFFFF', 'background-dark': '#030712' },
+  // Lines in a chart (the Growth page), in this fixed order: blue, orange, aqua, yellow, magenta, with their own steps
+  // for the dark surfaces. Checked for colour-blind separation in both themes (Dark and Dim too); the light steps are
+  // under 3:1 on white, so every chart also has a legend and its numbers in a table.
+  chart: {
+    '1': '#257DE0', '1-dark': '#338CED',
+    '2': '#F47230', '2-dark': '#E76624',
+    '3': '#00B894', '3-dark': '#00A888',
+    '4': '#F2A600', '4-dark': '#D28E05',
+    '5': '#EE7FAC', '5-dark': '#E24D8B',
+  },
   // Letter avatars (components/avatar.tsx): one pair per person, picked from their user id. Light: Tailwind 100
   // background with a 700/800 letter; dark: 950 background with a 300 letter. Every pair is at least 4.5:1.
   avatar: {

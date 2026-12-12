@@ -33,6 +33,35 @@ export function change(thisWeek: number, lastWeek: number): string {
   return d === 0 ? 'same' : d > 0 ? `+${d}` : `−${-d}`;
 }
 
+/** Pure: a metric's daily counts, oldest day first (the server sends newest first), for drawing left to right. */
+export function oldestFirst(days: GrowthDay[], key: Metric): number[] {
+  return days.map((d) => d[key]).reverse();
+}
+
+/**
+ * Pure: the chart's y-axis ticks for counts up to `max`: from 0 in whole steps of 1, 2 or 5 × 10ⁿ, at most four steps,
+ * the last at or above `max`. 0 → [0, 1], so an empty month still has a scale.
+ */
+export function yTicks(max: number): number[] {
+  let step = 1;
+  for (let p = 1; max / step > 4; p *= 10) step = [1, 2, 5, 10].map((m) => m * p).find((s) => max / s <= 4) ?? 10 * p;
+  const top = Math.max(step, Math.ceil(max / step) * step);
+  return Array.from({ length: top / step + 1 }, (_, i) => i * step);
+}
+
+/** Pure: an SVG path through `values`, spread across `width`, with 0 at the bottom of `height` and `max` at the top. */
+export function linePath(values: number[], max: number, width: number, height: number): string {
+  const dx = values.length > 1 ? width / (values.length - 1) : 0;
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return values.map((v, i) => `${i ? 'L' : 'M'}${r(i * dx)},${r(height - (v / max) * height)}`).join('');
+}
+
+/** Pure: which of `count` days is nearest to `x` across a plot `width` wide (for touching the chart). */
+export function dayAt(x: number, count: number, width: number): number {
+  if (count < 2) return 0;
+  return Math.min(count - 1, Math.max(0, Math.round((x / width) * (count - 1))));
+}
+
 /** Pure: "20 Nov" for a UTC date like 2026-11-20. */
 export function shortDate(date: string): string {
   const [y, m, d] = date.split('-').map(Number);

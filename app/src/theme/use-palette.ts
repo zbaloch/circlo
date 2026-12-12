@@ -20,5 +20,7 @@ export function usePalette() {
     border: dark ? night.border : colors.border.DEFAULT,
     danger: dark ? colors.danger.dark : colors.danger.DEFAULT,
     success: dark ? colors.success.dark : colors.success.DEFAULT,
+    /** Chart lines, in their fixed order (tokens.js `chart`). */
+    chart: (['1', '2', '3', '4', '5'] as const).map((k) => (dark ? colors.chart[`${k}-dark`] : colors.chart[k])),
   };
 }
