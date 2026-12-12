@@ -27,6 +27,9 @@ circlo:
   notify:
     # Tests send the weekly notifications themselves (IntegrationTest.sendWeekly).
     daily-scheduled: false
+  paddle:
+    # Never reach the real Paddle from tests, even if server/.env has a key (PaddleCatalogTest uses a fake one).
+    api-key: ""
   usage:
     # Never send counts to the real NeatStats from tests, even if server/.env has a key (UsageCountsIT uses a fake one).
     neatstats-key: ""

@@ -104,6 +104,10 @@
   change only the author's own words (anyone else 404), set `edited_at` and keep no old words. A message edit bumps
   `chats.edit_seq` and stamps the message with it; apps catch up with `GET .../messages?edited=n`. `PUT /v1/chats/{id}/name`
   is the group owner's only.
+- Billing (`billing.*`, owner 2026-12-12, v1.5.0): `Plans` is the one list of plans and prices; `PaddleCatalog` creates
+  what Paddle lacks at start-up (found by `custom_data.circlo`), never deletes. The key comes only from
+  `CIRCLO_PADDLE_API_KEY`; log only counts and Paddle's error codes, never customers, emails or bodies. Tests never
+  reach Paddle (`application-test.yml` blanks the key; `PaddleCatalogTest` uses a fake).
 - The web app calls the API from the browser: allowed origins in `CIRCLO_CORS_ORIGINS`.
 - Endpoints under `/dev/**` exist only in profile `local`.
 - API contract: `docs/api/openapi.yaml`, kept in sync with controllers.
