@@ -145,7 +145,7 @@ describe('Send via Chat', () => {
 // Share via… along the bottom until someone is picked.
 describe('Share on phones', () => {
   it('has Copy Link and Share via… along the bottom', async () => {
-    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
     const onClose = jest.fn();
     await render(<SharePostSheet account={account} post={post()} onClose={onClose} />);
     await screen.findByText('Ana');
