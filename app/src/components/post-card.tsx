@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { audienceIcon } from '@/components/audience-icon';
 import { Avatar } from '@/components/avatar';
 import { MediaGrid } from '@/components/post-media';
+import { ShareButton, type Anchor } from '@/components/share-button';
 import { ShelfPostCard } from '@/components/shelf-ui';
 import type { OutboxItem } from '@/lib/outbox';
 import { IMPORTED_FROM, type ImportedFrom } from '@/lib/imported-from';
@@ -31,6 +32,8 @@ type Props = {
   onReply?: () => void;
   onLike?: () => void;
   onMore?: () => void;
+  /** Send via Chat or Copy link (X's share icon); `anchor` is where the icon is, for the menu on a computer. */
+  onShare?: (anchor?: Anchor) => void;
   onMediaPress?: (index: number) => void;
   /** Opens the author's profile (avatar or name). */
   onAuthor?: () => void;
@@ -82,7 +85,7 @@ export function PostText({ text, className }: { text: string; className: string 
 }
 
 /** The thread's main post, X style: author row, full-width text and media, the full time, then actions. */
-export function PostDetail({ post, name, handle, avatarUrl, audience, onReply, onLike, onMore, onMediaPress, onAuthor }: Props) {
+export function PostDetail({ post, name, handle, avatarUrl, audience, onReply, onLike, onMore, onShare, onMediaPress, onAuthor }: Props) {
   const palette = usePalette();
   return (
     <View className="gap-3 border-b border-border px-4 pt-3 dark:border-border-dark">
@@ -123,12 +126,21 @@ export function PostDetail({ post, name, handle, avatarUrl, audience, onReply, o
         <View className="flex-row items-center gap-10 border-t border-border py-3 dark:border-border-dark">
           <Action icon="chatbubble-outline" label={`Reply, ${post.replyCount} replies`} count={post.replyCount} onPress={onReply} />
           <Action icon={post.likedByMe ? 'heart' : 'heart-outline'} label={post.likedByMe ? 'Unlike' : 'Like'} count={post.likeCount} active={post.likedByMe} onPress={onLike} />
+          <View className="flex-1" />
+          {onShare ? <ShareButton onPress={onShare} /> : null}
         </View>
-      ) : post.replyCount ? (
+      ) : post.replyCount || onShare ? (
         // The reply box is right under the replies, so no lone reply icon here; the count says how many there are.
-        <Text className="border-t border-border py-3 text-[15px] text-muted dark:border-border-dark dark:text-muted-dark">
-          <Text className="font-bold text-ink dark:text-ink-dark">{post.replyCount}</Text> {post.replyCount === 1 ? 'reply' : 'replies'}
-        </Text>
+        <View className="flex-row items-center border-t border-border py-3 dark:border-border-dark">
+          <Text className="flex-1 text-[15px] text-muted dark:text-muted-dark">
+            {post.replyCount ? (
+              <>
+                <Text className="font-bold text-ink dark:text-ink-dark">{post.replyCount}</Text> {post.replyCount === 1 ? 'reply' : 'replies'}
+              </>
+            ) : null}
+          </Text>
+          {onShare ? <ShareButton onPress={onShare} /> : null}
+        </View>
       ) : (
         <View className="pb-0.5" />
       )}
@@ -136,7 +148,7 @@ export function PostDetail({ post, name, handle, avatarUrl, audience, onReply, o
   );
 }
 
-export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onReply, onLike, onMore, onMediaPress, onAuthor, hideYou }: Props) {
+export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onReply, onLike, onMore, onShare, onMediaPress, onAuthor, hideYou }: Props) {
   const now = useNow();
   const palette = usePalette();
   return (
@@ -186,8 +198,9 @@ export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onRe
         {post.shelf ? <ShelfPostCard card={post.shelf} /> : null}
         {post.media.length ? <MediaGrid media={post.media} onPress={onMediaPress} /> : null}
         {/* No row of lone icons on every post (impeccable audit 2026-12-11): the replies' count when there are some,
-            and a like button only when likes are on. Tapping the post opens it with its reply box. */}
-        {(onReply && post.replyCount > 0) || (LIKES_ENABLED && onLike) ? (
+            a like button only when likes are on, and the share icon at the end (owner 2026-12-12, X style). Tapping
+            the post opens it with its reply box. */}
+        {(onReply && post.replyCount > 0) || (LIKES_ENABLED && onLike) || onShare ? (
           <View className="flex-row items-center gap-10 pt-1">
             {post.replyCount > 0 ? (
               <Action icon="chatbubble-outline" label={`Reply, ${post.replyCount} replies`} count={post.replyCount} onPress={onReply} />
@@ -197,6 +210,8 @@ export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onRe
             {LIKES_ENABLED ? (
               <Action icon={post.likedByMe ? 'heart' : 'heart-outline'} label={post.likedByMe ? 'Unlike' : 'Like'} count={post.likeCount} active={post.likedByMe} onPress={onLike} />
             ) : null}
+            <View className="flex-1" />
+            {onShare ? <ShareButton onPress={onShare} /> : null}
           </View>
         ) : null}
       </View>

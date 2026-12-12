@@ -19,6 +19,8 @@ import { chatMenu } from '@/components/chat-menu';
 import { ChatTitle } from '@/components/chat-title';
 import { openProfile } from '@/components/post-actions';
 import { MediaGrid } from '@/components/post-media';
+import { SharedPostCard } from '@/components/shared-post-card';
+import { sharedPostId } from '@/lib/share-post';
 import { SwipeToReply } from '@/components/swipe-to-reply';
 import { PasteImageButton, PasteListener } from '@/components/paste-image';
 import { addPasted } from '@/lib/paste-logic';
@@ -542,6 +544,11 @@ export function ChatScreen() {
                           mine={item.msg.mine}
                         />
                       </View>
+                    ) : sharedPost(item.msg) ? (
+                      // A post sent with Send via Chat: its card, as I may see it.
+                      <View className="mb-1">
+                        <SharedPostCard account={account} postId={sharedPost(item.msg)!} mine={item.msg.mine} />
+                      </View>
                     ) : item.msg.media.length ? (
                       <View className="mb-1 w-64">
                         <MediaGrid
@@ -780,7 +787,12 @@ export function ChatScreen() {
 /** The quoted message above a reply: who wrote it and its first lines; tapping it shows that message. */
 /** Whether a message has words to show in a bubble (a call's message is drawn as its own row). */
 function textBubble(msg: ChatMessage): boolean {
-  return !!msg.text && !msg.call;
+  return !!msg.text && !msg.call && !sharedPost(msg);
+}
+
+/** The post a message shares, when it's only a post's link (Send via Chat). */
+function sharedPost(msg: ChatMessage): string | null {
+  return msg.call || msg.media.length ? null : sharedPostId(msg.text);
 }
 
 /** "9:41 AM", or "Edited 9:41 AM" (the time it was sent). */

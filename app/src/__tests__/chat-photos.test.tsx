@@ -4,6 +4,9 @@ import { ChatTitle } from '@/components/chat-title';
 import type { Conversation } from '@/lib/messaging';
 import { NewMessageScreen } from '@/app/new-message';
 
+// Post actions open the Share sheet, whose comment box rises with the keyboard (native only).
+jest.mock('@/components/keyboard-spacer', () => ({ KeyboardSpacer: () => null }));
+
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: (p: unknown) => mockPush(p), replace: jest.fn(), back: jest.fn() },

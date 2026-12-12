@@ -1,13 +1,22 @@
 import * as Linking from 'expo-linking';
+import { router, type Href } from 'expo-router';
 import { View } from 'react-native';
 
 import { Text } from '@/components/ui/text';
 import { runs, type Run } from '@/lib/script';
+import { appPath } from '@/lib/share-post';
 import { linkParts } from '@/lib/view-logic';
 
 /** Pure: the classes for one run: right-aligned when right to left. Exported for tests. */
 export function runClass(className: string, run: Run): string {
   return run.dir === 'rtl' ? `${className} text-right` : className;
+}
+
+/** A link opens in Circlo when it's to one of its own screens (a shared post), else in the browser. */
+function openUrl(url: string) {
+  const path = appPath(url);
+  if (path) router.push(path as Href);
+  else void Linking.openURL(url);
 }
 
 /**
@@ -30,7 +39,7 @@ export function ContentText({ text, className, links = true, numberOfLines, link
     return links
       ? linkParts(t).map((part, i) =>
           part.url ? (
-            <Text key={i} accessibilityRole="link" onPress={() => Linking.openURL(part.url!)} className={`underline ${linkClassName}`}>
+            <Text key={i} accessibilityRole="link" onPress={() => openUrl(part.url!)} className={`underline ${linkClassName}`}>
               {part.text}
             </Text>
           ) : (

@@ -1,5 +1,8 @@
 import { replyTarget } from '@/components/post-actions';
 
+// Post actions open the Share sheet, whose comment box rises with the keyboard (native only).
+jest.mock('@/components/keyboard-spacer', () => ({ KeyboardSpacer: () => null }));
+
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/api/client', () => ({}));
 

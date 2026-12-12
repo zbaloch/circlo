@@ -4,6 +4,9 @@ import { ApiError } from '@/api/client';
 import { NewMessageScreen } from '@/app/new-message';
 import type { AddressBook } from '@/lib/addressbook';
 
+// Post actions open the Share sheet, whose comment box rises with the keyboard (native only).
+jest.mock('@/components/keyboard-spacer', () => ({ KeyboardSpacer: () => null }));
+
 let mockParams: { group?: string; exclude?: string } = {};
 const mockReplace = jest.fn();
 const mockBack = jest.fn();

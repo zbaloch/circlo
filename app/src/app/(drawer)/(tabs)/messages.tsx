@@ -14,6 +14,7 @@ import { Fab } from '@/components/fab';
 import { Screen } from '@/components/screen';
 import { refreshBlocked, useBlocked, visibleConversations } from '@/lib/blocks';
 import { mediaWord, memberName, syncMessaging, unreadCount, useConversations, type Conversation } from '@/lib/messaging';
+import { sharedPostId } from '@/lib/share-post';
 import { useSession } from '@/lib/session';
 import { relativeTime } from '@/lib/time';
 import { useNow } from '@/lib/use-now';
@@ -22,6 +23,12 @@ import { Text } from '@/components/ui/text';
 
 /** Messages inbox (PLAN.md 2A): conversations newest first, with unread counts. */
 /** Behind lib/features' CHAT_ENABLED: when chat is switched off, a direct link lands on Home. */
+/** A chat's last message in a line: its words, "Shared a post" for a post sent with Send via Chat, or what it is. */
+function messagePreview(m: { text: string; media: { type: string }[]; call?: unknown }): string {
+  if (!m.call && !m.media.length && sharedPostId(m.text)) return 'Shared a post';
+  return m.text || mediaWord(m.media[0]?.type) || 'Photo';
+}
+
 export default function MessagesScreenRoute() {
   return CHAT_ENABLED ? <MessagesScreen /> : <Redirect href="/" />;
 }
@@ -111,7 +118,7 @@ export function MessagesScreen() {
                   {last ? <Text className="text-sm text-muted dark:text-muted-dark">{relativeTime(last.createdAtMs, now)}</Text> : null}
                 </View>
                 <Text numberOfLines={1} className={unread ? 'text-ink dark:text-ink-dark' : 'text-muted dark:text-muted-dark'}>
-                  {!item.active ? 'You’re no longer in this chat' : last ? `${last.mine ? 'You: ' : ''}${last.text || mediaWord(last.media[0]?.type) || 'Photo'}` : 'No messages yet'}
+                  {!item.active ? 'You’re no longer in this chat' : last ? `${last.mine ? 'You: ' : ''}${messagePreview(last)}` : 'No messages yet'}
                 </Text>
               </View>
               {unread ? (

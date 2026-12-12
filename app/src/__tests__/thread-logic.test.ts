@@ -6,6 +6,9 @@ import type { FeedPost } from '@/lib/posts';
 import { toggledLike, validateReply } from '@/lib/thread';
 import { likersLine, linkParts, postsForTab, profileTabs, shownActivity } from '@/lib/view-logic';
 
+// Post actions open the Share sheet, whose comment box rises with the keyboard (native only).
+jest.mock('@/components/keyboard-spacer', () => ({ KeyboardSpacer: () => null }));
+
 // Native modules and navigation don't load under jest; these tests cover the pure logic only.
 jest.mock('expo-file-system', () => ({}));
 jest.mock('expo-image-manipulator', () => ({}));

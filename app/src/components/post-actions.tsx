@@ -3,7 +3,9 @@ import { useState } from 'react';
 
 import { ChangeAudienceSheet } from '@/components/change-audience-sheet';
 import { EditPostSheet } from '@/components/edit-post-sheet';
+import { copyPostLink, SharePostSheet, ShareMenu, type Anchor } from '@/components/share-post';
 import { showToast } from '@/lib/toast';
+import { CHAT_ENABLED } from '@/lib/features';
 
 import { type AddressBook } from '@/lib/addressbook';
 import { audienceLabel } from '@/lib/circles';
@@ -49,6 +51,9 @@ export function usePostActions(account: StoredAccount | null, book: AddressBook 
   const [editing, setEditing] = useState<FeedPost | null>(null);
   // My post whose words I'm changing, if any.
   const [rewriting, setRewriting] = useState<FeedPost | null>(null);
+  // The post whose share menu is open (and where its icon is), and the post being sent in a chat.
+  const [sharing, setSharing] = useState<{ post: FeedPost; anchor?: Anchor } | null>(null);
+  const [sendingInChat, setSendingInChat] = useState<FeedPost | null>(null);
   const like = async (post: FeedPost) => {
     const next = toggledLike(post);
     putPost(next);
@@ -92,7 +97,7 @@ export function usePostActions(account: StoredAccount | null, book: AddressBook 
     ]);
   };
 
-  const sheet = rewriting && account ? (
+  const editSheet = rewriting && account ? (
     <EditPostSheet
       account={account}
       post={getPost(rewriting.postId) ?? rewriting}
@@ -120,6 +125,24 @@ export function usePostActions(account: StoredAccount | null, book: AddressBook 
       />
     ) : null;
 
+  const sheet = (
+    <>
+      {editSheet}
+      {account ? (
+        <>
+          <ShareMenu
+            open={!!sharing}
+            anchor={sharing?.anchor}
+            onClose={() => setSharing(null)}
+            onChat={() => sharing && setSendingInChat(sharing.post)}
+            onCopy={() => sharing && void copyPostLink(sharing.post.postId)}
+          />
+          <SharePostSheet account={account} post={sendingInChat} onClose={() => setSendingInChat(null)} />
+        </>
+      ) : null}
+    </>
+  );
+
   const cardProps = (post: FeedPost) => {
     const open = () => router.push({ pathname: '/post/[id]', params: { id: post.postId } });
     return {
@@ -132,6 +155,8 @@ export function usePostActions(account: StoredAccount | null, book: AddressBook 
       onAuthor: () => openProfile(account, post.authorId),
       onLike: () => like(post),
       onMore: () => more(post),
+      // On a computer a menu beside the icon (it knows where the icon is); on phones the Share sheet straight away, as X.
+      onShare: (anchor?: Anchor) => (anchor || !CHAT_ENABLED ? setSharing({ post, anchor }) : setSendingInChat(post)),
       onMediaPress: (index: number) => {
         openViewer(post.media.filter((m) => m.type === 'image'), index);
         router.push('/viewer');

@@ -8,6 +8,7 @@ import { forgetMayKnow } from './circle-mates';
 import { resetAddressBookCache } from './addressbook';
 import { stopLocally as stopBackgroundChecks } from './background-check';
 import { clearFeed } from './feed-store';
+import { clearSharedPosts } from './shared-posts';
 import { clearAccount, loadAccount, updateRefreshToken, type StoredAccount } from './keystore';
 import { refreshMe, setMe } from './me';
 import { clearMediaCache } from './media';
@@ -45,6 +46,7 @@ async function wipeDevice() {
   resetAddressBookCache();
   clearOutbox();
   clearFeed();
+  clearSharedPosts();
   clearMessaging();
   // A playing episode stops, and where I stopped in each one is forgotten.
   await stopPodcast().catch(() => undefined);
