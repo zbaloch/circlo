@@ -2,6 +2,7 @@
 // WebAssembly compilation for the QR scanner's barcode reader; data goes over https/wss to hosts that aren't named
 // here (this repo is public), and the page can't be framed, post forms or be reached through a popup's opener.
 declare function require(name: string): unknown;
+declare const __dirname: string;
 
 type Rule = { source: string; headers: { key: string; value: string }[] };
 const vercel = require('../../vercel.json') as { headers: Rule[] };
@@ -60,6 +61,16 @@ describe('web app headers', () => {
       payment: '()',
       usb: '()',
     });
+  });
+
+  // Owner 2026-12-12: the web app stays out of search results (it's a sign-in screen to a search engine; the public
+  // site is www.hellocirclo.com). Every response says noindex. No robots.txt may block it: a crawler that isn't
+  // allowed to fetch a page never sees its noindex and can still list the bare address.
+  it('asks search engines not to list any page of the web app', () => {
+    expect(header('X-Robots-Tag')).toBe('noindex, nofollow');
+    const fs = require('fs') as { existsSync(p: string): boolean; readFileSync(p: string, enc: 'utf8'): string };
+    const robots = `${__dirname}/../../public/robots.txt`;
+    if (fs.existsSync(robots)) expect(fs.readFileSync(robots, 'utf8')).not.toMatch(/^\s*Disallow:\s*\/\s*$/m);
   });
 
   it('keeps the other protections', () => {
