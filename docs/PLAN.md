@@ -836,6 +836,29 @@ its code); importing and exporting happen on the device.
 Google's passkeys support it on current iOS, Android, Chrome and Safari); how the web app would hold keys; an estimate
 for step 1 alone. Size: months for all three steps, so a 2.0, not a point release.
 
+### Idea: the Vault (owner 2026-12-12; an idea, not decided or planned into a version)
+
+A paid feature: a private vault of photos and videos, end-to-end encrypted, that the person can share with people
+they choose. Unlike everything else in Circlo, its content is **not recoverable by Circlo, even on the server**: the
+server keeps only encrypted files and can't open them, so if the person loses every way back, the vault is gone, and
+nobody, Circlo included, can get it back. That is the point of it, and the app says so plainly before anything goes in.
+
+How it could work, using the pieces above:
+
+- **Encrypted on the phone** before upload: each photo and video gets its own key, locked with the vault's key, which
+  is locked with the person's account key (the "ways back" above: devices, passkey, password-derived key, trusted
+  people; or, if the owner wants it strictly unrecoverable, only their devices and passkey).
+- **Sharing with chosen people**: each person they pick gets the vault's key (or one album's key) locked to that
+  person's own device key, so the server passes along keys it can't read. Taking someone out makes a new key for what's
+  added from then on; they keep anything already opened, and the server refuses them anything new.
+- **Separate from posts and circles**: nothing else in Circlo changes, so it could ship before, or instead of, the full
+  end-to-end plan above. It's the smallest real end-to-end feature, and it pays for itself.
+
+To decide before building: which ways back the Vault allows (every one above, or deliberately fewer); whether it
+counts towards the storage plans or is its own paid tier; how the web app holds keys; and how reports work when the
+server can't see the content (the reporter's device sends what it shows, as above). Building it replaces the
+2026-11-01 "no end-to-end encryption" decision for the Vault only, so it needs the owner's go-ahead first (CLAUDE.md).
+
 ---
 
 # Original plan (2026-10-25)
