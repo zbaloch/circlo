@@ -72,8 +72,8 @@ The person's download from Instagram, Facebook or Snapchat is read in the browse
 - **The sites you follow in Feeds** (YouTube included) see one Circlo server fetching their feed, their logo and the pictures in
   their articles, never who follows or reads them. When you tap through to the original you're on their site, so they see your IP address and their own cookies apply, as with any link. When you play a podcast episode, your phone streams it from the podcast's own server, which sees your IP address as with any podcast app (so creators' download counts stay right). Where you stopped in each episode is kept only on your phone and forgotten when you sign out. Links
   lose their tracking parameters first.
-- **Shelf's catalogues** (Open Library for books, Wikidata and Wikimedia Commons for films and things, TVmaze for
-  series, MusicBrainz and the Cover Art Archive for albums and songs, IGDB for games) see one Circlo server searching them and fetching covers: the words searched, never who
+- **Shelf's catalogues** (Open Library for books, TVmaze for series, Wikidata and Wikimedia Commons for films, games,
+  albums, songs and things) see one Circlo server searching them and fetching covers: the words searched, never who
   searched, added or looked. Searches are kept a day and shared by everyone; covers are fetched by Circlo when shown
   and kept in memory for an hour, never stored. Nothing searched is logged.
 - **NeatStats** (Neatnik LLC, Finland) gets anonymous usage counts from the server (`usage.UsageCounter`, owner

@@ -25,14 +25,15 @@ export default function AboutScreen() {
         <LinkRow title="Help and support" url={LINKS.support} />
       </Section>
       {/* Every credit in one place. Shelf's catalogues ask to be credited; TVmaze's licence (CC BY-SA) asks for a link
-          back to it (owner 2026-12-12: films and TV from free catalogues instead of TMDB). */}
+          back to it (owner 2026-12-12: films, games and music from Wikidata and TV from TVmaze instead of TMDB, IGDB
+          and MusicBrainz, all free for any use). */}
       <Section title="Attributions">
         <Text className="px-4 pt-2 text-[15px] font-semibold text-ink dark:text-ink-dark">Shelf</Text>
         <Text className="px-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">
-          Books from Open Library, films and things from Wikidata, TV series from TVmaze (CC BY-SA), albums and songs
-          from MusicBrainz and the Cover Art Archive, and games from IGDB. Photos and film posters from Wikimedia
-          Commons are credited beside them. Covers belong to their owners. Age ratings and IMDb and Rotten Tomatoes
-          scores come from Wikidata, readers’ ratings from Open Library, and whether music is explicit from Deezer.
+          Books from Open Library, TV series from TVmaze (CC BY-SA), and films, games, albums, songs and things from
+          Wikidata. Photos and film posters from Wikimedia Commons are credited beside them. Covers belong to their
+          owners. Age ratings and IMDb, Rotten Tomatoes and Metacritic scores come from Wikidata, and readers’ ratings
+          from Open Library.
         </Text>
         <View className="pt-2">
           <LinkRow title="TV series data from TVmaze" url="https://www.tvmaze.com" />

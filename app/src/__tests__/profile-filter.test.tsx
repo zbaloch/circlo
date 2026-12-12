@@ -131,7 +131,7 @@ describe('adding from someone else’s Shelf', () => {
   it('says when it’s on my Shelf already, and otherwise adds it in the state I choose', async () => {
     mockFetch.mockResolvedValue({ posts: [], hasMore: false });
     const dune = item('Dune', 'book', 'now', { source: 'openlibrary', sourceId: 'OL1W' });
-    const ring = item('Elden Ring', 'game', 'want', { source: 'igdb', sourceId: '119133' });
+    const ring = item('Elden Ring', 'game', 'want', { source: 'wikidata', sourceId: 'game:Q64826862' });
     mockShelf.mockImplementation(async (_a: unknown, who: string) =>
       who === 'imran' ? [dune, ring] : [item('Dune', 'book', 'finished', { itemId: 'mine-1', source: 'openlibrary', sourceId: 'OL1W' })]);
     // As the server does: my own copy of their item, the same catalogue entry.

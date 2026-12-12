@@ -33,8 +33,6 @@ class ShelfCatalogsTest {
                 new ShelfCatalogs.Found("book", "openlibrary", "OL1W", "No cover", "A, B", null, null));
     }
 
-    // Owner 2026-12-12: films and series from free catalogues (Wikidata, TVmaze) instead of TMDB.
-
     @Test
     void readsTvmazeSeriesWithWhoShowsThem() {
         assertThat(ShelfCatalogs.tvmaze(json("""
@@ -50,93 +48,132 @@ class ShelfCatalogsTest {
                         new ShelfCatalogs.Found("series", "tvmaze", "44933", "Severance", "Apple TV", 2022, null));
     }
 
+    // Owner 2026-12-12: films, games, albums and songs from Wikidata (CC0) instead of TMDB, IGDB and MusicBrainz.
+
     @Test
-    void picksFilmsFromAWikidataSearchByTheirDescriptions() {
-        assertThat(ShelfCatalogs.filmCandidates(json("""
+    void picksEachKindFromAWikidataSearchByItsDescription() {
+        assertThat(ShelfCatalogs.candidates(json("""
                 {"search": [
                   {"id": "Q47703", "label": "The Godfather", "description": "1972 film directed by Francis Ford Coppola"},
                   {"id": "Q1", "label": "The Godfather", "description": "novel by Mario Puzo"},
                   {"id": "Q2", "label": "The Godfather", "description": "film series"},
                   {"id": "Q3", "label": "Godfather Soundtrack", "description": "film score soundtrack"},
                   {"id": "Q4", "label": "No description"},
+                  {"id": "Q4051101", "label": "The Godfather", "description": "1991 video game based on the Godfather movie trilogy"},
                   {"id": "Q20382729", "label": "Spirited Away", "description": "2001 anime film directed by Hayao Miyazaki"}
-                ]}"""))).extracting(c -> c[0] + " " + c[1]).containsExactly("Q47703 The Godfather", "Q20382729 Spirited Away");
+                ]}"""), ShelfCatalogs.WikiKind.FILM)).extracting(c -> c[0] + " " + c[1])
+                .containsExactly("Q47703 The Godfather", "Q20382729 Spirited Away");
+        assertThat(ShelfCatalogs.candidates(json("""
+                {"search": [
+                  {"id": "Q64826862", "label": "Elden Ring", "description": "2022 video game developed by FromSoftware"},
+                  {"id": "Q5", "label": "Elden Ring", "description": "video game franchise"},
+                  {"id": "Q6", "label": "Elden Ring: Nightreign", "description": "2025 action role-playing video game"},
+                  {"id": "Q7", "label": "Elden Ring", "description": "board game based on the video game"}
+                ]}"""), ShelfCatalogs.WikiKind.GAME)).extracting(c -> c[0]).containsExactly("Q64826862", "Q6");
+        JsonNode music = json("""
+                {"search": [
+                  {"id": "Q173643", "label": "Abbey Road", "description": "1969 studio album by the Beatles"},
+                  {"id": "Q8", "label": "Abbey Road", "description": "street in London"},
+                  {"id": "Q9", "label": "Something", "description": "1969 single by the Beatles"},
+                  {"id": "Q10", "label": "Hey Ya!", "description": "2003 song by OutKast"},
+                  {"id": "Q11", "label": "The Beatles discography", "description": "discography of albums and singles"},
+                  {"id": "Q12", "label": "Live EP", "description": "EP by a band"}
+                ]}""");
+        assertThat(ShelfCatalogs.candidates(music, ShelfCatalogs.WikiKind.ALBUM)).extracting(c -> c[0]).containsExactly("Q173643", "Q12");
+        assertThat(ShelfCatalogs.candidates(music, ShelfCatalogs.WikiKind.SONG)).extracting(c -> c[0]).containsExactly("Q9", "Q10");
     }
 
     @Test
-    void readsFilmsDetailsFromWikidataInEnglishFirst() {
-        Map<String, ShelfCatalogs.FilmDetails> d = ShelfCatalogs.filmDetails(json("""
+    void readsDetailsFromWikidataInEnglishFirst() {
+        Map<String, ShelfCatalogs.Details> d = ShelfCatalogs.details(json("""
                 {"results": {"bindings": [
-                  {"item": {"value": "http://www.wikidata.org/entity/Q83495"}, "tmdb": {"value": "603"},
-                   "date": {"value": "1999-03-31T00:00:00Z"}, "dir": {"value": "http://www.wikidata.org/entity/Q9545711"},
-                   "dirName": {"value": "Lana Wachowski", "xml:lang": "en"}, "label": {"value": "The Matrix", "xml:lang": "mul"}},
+                  {"item": {"value": "http://www.wikidata.org/entity/Q83495"}, "mark": {"value": "603"},
+                   "date": {"value": "1999-03-31T00:00:00Z"}, "by": {"value": "http://www.wikidata.org/entity/Q9545711"},
+                   "byName": {"value": "Lana Wachowski", "xml:lang": "en"}, "label": {"value": "The Matrix", "xml:lang": "mul"}},
                   {"item": {"value": "http://www.wikidata.org/entity/Q83495"}, "date": {"value": "1999-06-11T00:00:00Z"},
-                   "dir": {"value": "http://www.wikidata.org/entity/Q9545711"}, "dirName": {"value": "Lana W.", "xml:lang": "mul"},
+                   "by": {"value": "http://www.wikidata.org/entity/Q9545711"}, "byName": {"value": "Lana W.", "xml:lang": "mul"},
                    "label": {"value": "The Matrix", "xml:lang": "en"}},
-                  {"item": {"value": "http://www.wikidata.org/entity/Q83495"}, "dir": {"value": "http://www.wikidata.org/entity/Q1"},
-                   "dirName": {"value": "Lilly Wachowski", "xml:lang": "en"}},
+                  {"item": {"value": "http://www.wikidata.org/entity/Q83495"}, "by": {"value": "http://www.wikidata.org/entity/Q1"},
+                   "byName": {"value": "Lilly Wachowski", "xml:lang": "en"}},
                   {"item": {"value": "http://www.wikidata.org/entity/Q151904"}, "date": {"value": "1925-01-01T00:00:00Z"},
-                   "dir": {"value": "http://www.wikidata.org/entity/Q2"}, "dirName": {"value": "Sergei Eisenstein", "xml:lang": "en"},
+                   "by": {"value": "http://www.wikidata.org/entity/Q2"}, "byName": {"value": "Sergei Eisenstein", "xml:lang": "en"},
                    "poster": {"value": "http://commons.wikimedia.org/wiki/Special:FilePath/Battleship%20Potemkin%20poster.jpg"},
                    "label": {"value": "Battleship Potemkin", "xml:lang": "en"}},
                   {"item": {"value": "http://www.wikidata.org/entity/Q24856"}, "label": {"value": "Film series", "xml:lang": "en"}}
                 ]}}"""));
-        assertThat(d.get("Q83495")).isEqualTo(new ShelfCatalogs.FilmDetails("The Matrix", 1999, List.of("Lana Wachowski", "Lilly Wachowski"), null, true));
-        assertThat(d.get("Q151904")).isEqualTo(new ShelfCatalogs.FilmDetails("Battleship Potemkin", 1925, List.of("Sergei Eisenstein"),
+        assertThat(d.get("Q83495")).isEqualTo(new ShelfCatalogs.Details("The Matrix", 1999, List.of("Lana Wachowski", "Lilly Wachowski"), null, true));
+        assertThat(d.get("Q151904")).isEqualTo(new ShelfCatalogs.Details("Battleship Potemkin", 1925, List.of("Sergei Eisenstein"),
                 "Battleship Potemkin poster.jpg", true));
-        // Neither a TMDB film id nor a director and a date: not a film.
-        assertThat(d.get("Q24856").film()).isFalse();
+        // Neither a marking id nor a byline and a date: not one.
+        assertThat(d.get("Q24856").isOne()).isFalse();
 
-        ShelfCatalogs.Found potemkin = ShelfCatalogs.film("Q151904", "Battleship Potemkin", d.get("Q151904"),
+        ShelfCatalogs.Found potemkin = ShelfCatalogs.found(ShelfCatalogs.WikiKind.FILM, "Q151904", "Battleship Potemkin", d.get("Q151904"),
                 Map.of("Battleship Potemkin poster.jpg", "Photo: Goskino, Public domain (Wikimedia Commons)"));
         assertThat(potemkin).isEqualTo(new ShelfCatalogs.Found("film", "wikidata", "film:Q151904", "Battleship Potemkin", "Sergei Eisenstein",
                 1925, "https://commons.wikimedia.org/wiki/Special:FilePath/Battleship_Potemkin_poster.jpg?width=400",
                 "Photo: Goskino, Public domain (Wikimedia Commons)"));
+        ShelfCatalogs.Found album = ShelfCatalogs.found(ShelfCatalogs.WikiKind.ALBUM, "Q173643", "Abbey Road",
+                new ShelfCatalogs.Details("Abbey Road", 1969, List.of("The Beatles"), null, true), Map.of());
+        assertThat(album).isEqualTo(new ShelfCatalogs.Found("album", "wikidata", "album:Q173643", "Abbey Road", "The Beatles", 1969, null, null));
+    }
+
+    // The Query Service is often slow or down (2026-12-12); a search then uses what the label search said.
+    @Test
+    void makesAnEntryFromItsDescriptionWhenTheDetailsDontCome() {
+        assertThat(ShelfCatalogs.fromDescription(ShelfCatalogs.WikiKind.FILM, "Q47703", "The Godfather", "1972 film directed by Francis Ford Coppola"))
+                .isEqualTo(new ShelfCatalogs.Found("film", "wikidata", "film:Q47703", "The Godfather", "Francis Ford Coppola", 1972, null, null));
+        assertThat(ShelfCatalogs.fromDescription(ShelfCatalogs.WikiKind.ALBUM, "Q173643", "Abbey Road", "1969 studio album by the Beatles"))
+                .isEqualTo(new ShelfCatalogs.Found("album", "wikidata", "album:Q173643", "Abbey Road", "The Beatles", 1969, null, null));
+        assertThat(ShelfCatalogs.fromDescription(ShelfCatalogs.WikiKind.FILM, "Q1", "Dune", "film by Denis Villeneuve, based on the novel by Frank Herbert")
+                .byline()).isEqualTo("Denis Villeneuve");
+        ShelfCatalogs.Found bare = ShelfCatalogs.fromDescription(ShelfCatalogs.WikiKind.GAME, "Q2", "Tetris", "puzzle video game");
+        assertThat(bare.year()).isNull();
+        assertThat(bare.byline()).isNull();
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
+                ShelfCatalogs.fromDescription(ShelfCatalogs.WikiKind.SONG, "Q3", "x", "by " + "by ".repeat(100_000)));
     }
 
     @Test
-    void findsWhereTmdbEntriesAreNow() {
-        String query = ShelfCatalogs.tmdbQuery(List.of("movie:603", "tv:1399"));
-        assertThat(query).contains("VALUES ?tmdb { \"603\" } ?item wdt:P4947").contains("VALUES ?tmdb { \"1399\" } ?item wdt:P4983");
-        assertThat(ShelfCatalogs.tmdbMatches(json("""
+    void asksForEachKindsBylineAndMarkingId() {
+        assertThat(ShelfCatalogs.detailsQuery(List.of("Q1", "Q2"), ShelfCatalogs.WikiKind.FILM)).contains("VALUES ?item { wd:Q1 wd:Q2 }")
+                .contains("wdt:P4947 ?mark").contains("wdt:P57 ?by").contains("wdt:P3383 ?poster");
+        assertThat(ShelfCatalogs.detailsQuery(List.of("Q1"), ShelfCatalogs.WikiKind.GAME)).contains("wdt:P5794 ?mark").contains("wdt:P178 ?by")
+                .doesNotContain("?poster }");
+        assertThat(ShelfCatalogs.detailsQuery(List.of("Q1"), ShelfCatalogs.WikiKind.SONG)).contains("wdt:P436 ?mark").contains("wdt:P175 ?by");
+    }
+
+    @Test
+    void findsWhereOldCatalogueEntriesAreNow() {
+        String query = ShelfCatalogs.oldQuery(List.of(new ShelfCatalogs.Old("tmdb", "movie:603", "film", "The Matrix", null, 1999),
+                new ShelfCatalogs.Old("tmdb", "tv:1399", "series", "Game of Thrones", "HBO", 2011),
+                new ShelfCatalogs.Old("musicbrainz", "9162580e-5df4-32de-80cc-f45a8d8a9b1d", "album", "Abbey Road", "The Beatles", 1969)));
+        assertThat(query).contains("VALUES ?old { \"603\" } ?item wdt:P4947").contains("VALUES ?old { \"1399\" } ?item wdt:P4983")
+                .contains("VALUES ?old { \"9162580e-5df4-32de-80cc-f45a8d8a9b1d\" } ?item wdt:P436");
+        assertThat(ShelfCatalogs.oldMatches(json("""
                 {"results": {"bindings": [
-                  {"kind": {"value": "movie"}, "tmdb": {"value": "603"}, "item": {"value": "http://www.wikidata.org/entity/Q83495"}},
-                  {"kind": {"value": "tv"}, "tmdb": {"value": "1399"}, "item": {"value": "http://www.wikidata.org/entity/Q23572"},
-                   "tvmaze": {"value": "82"}, "imdb": {"value": "tt0944947"}}
+                  {"kind": {"value": "tmdb:movie"}, "old": {"value": "603"}, "item": {"value": "http://www.wikidata.org/entity/Q83495"}},
+                  {"kind": {"value": "tmdb:tv"}, "old": {"value": "1399"}, "item": {"value": "http://www.wikidata.org/entity/Q23572"},
+                   "tvmaze": {"value": "82"}, "imdb": {"value": "tt0944947"}},
+                  {"kind": {"value": "musicbrainz"}, "old": {"value": "rg1"}, "item": {"value": "http://www.wikidata.org/entity/Q173643"}}
                 ]}}"""))).satisfies(m -> {
-                    assertThat(m.get("movie:603")).containsExactly("Q83495", null, null);
-                    assertThat(m.get("tv:1399")).containsExactly("Q23572", "82", "tt0944947");
+                    assertThat(m.get("tmdb:movie:603")).containsExactly("Q83495", null, null);
+                    assertThat(m.get("tmdb:tv:1399")).containsExactly("Q23572", "82", "tt0944947");
+                    assertThat(m.get("musicbrainz:rg1")).containsExactly("Q173643", null, null);
                 });
     }
 
     @Test
-    void readsMusicBrainzReleaseGroups() {
-        assertThat(ShelfCatalogs.musicBrainz(json("""
-                {"release-groups": [{"id": "9162580e-5df4-32de-80cc-f45a8d8a9b1d", "title": "Abbey Road", "first-release-date": "1969-09-26",
-                  "artist-credit": [{"name": "The Beatles", "joinphrase": ""}]},
-                  {"id": "b2", "title": "Duet", "first-release-date": "2001",
-                  "artist-credit": [{"name": "A", "joinphrase": " & "}, {"name": "B"}]}]}""")))
-                .containsExactly(
-                        new ShelfCatalogs.Found("album", "musicbrainz", "9162580e-5df4-32de-80cc-f45a8d8a9b1d", "Abbey Road", "The Beatles", 1969,
-                                "https://coverartarchive.org/release-group/9162580e-5df4-32de-80cc-f45a8d8a9b1d/front-250"),
-                        new ShelfCatalogs.Found("album", "musicbrainz", "b2", "Duet", "A & B", 2001,
-                                "https://coverartarchive.org/release-group/b2/front-250"));
-    }
-
-    @Test
-    void readsMusicBrainzSongsOncePerTitleAndArtistWithTheirAlbumsCover() {
-        assertThat(ShelfCatalogs.musicBrainzSongs(json("""
-                {"recordings": [
-                  {"id": "r1", "title": "Something", "first-release-date": "1969-09-26", "artist-credit": [{"name": "The Beatles"}],
-                   "releases": [{"id": "rel1", "release-group": {"id": "rg-abbey"}}]},
-                  {"id": "r2", "title": "Something", "first-release-date": "1970", "artist-credit": [{"name": "The Beatles"}],
-                   "releases": [{"id": "rel2", "release-group": {"id": "rg-live"}}]},
-                  {"id": "r3", "title": "Something", "artist-credit": [{"name": "Shirley Bassey"}]}
-                ]}""")))
-                .containsExactly(
-                        new ShelfCatalogs.Found("song", "musicbrainz", "recording:r1", "Something", "The Beatles", 1969,
-                                "https://coverartarchive.org/release-group/rg-abbey/front-250"),
-                        new ShelfCatalogs.Found("song", "musicbrainz", "recording:r3", "Something", "Shirley Bassey", null, null));
+    void takesAnEntryFoundByTitleOnlyWhenYearAndBylineAgree() {
+        ShelfCatalogs.Old song = new ShelfCatalogs.Old("musicbrainz", "recording:r1", "song", "Hey Ya!", "OutKast", 2003);
+        assertThat(ShelfCatalogs.sameWork(song, new ShelfCatalogs.Found("song", "wikidata", "song:Q1", "Hey Ya", "Outkast", 2003, null))).isTrue();
+        assertThat(ShelfCatalogs.sameWork(song, new ShelfCatalogs.Found("song", "wikidata", "song:Q2", "Hey Ya!", "A Tribute", 2003, null))).isFalse();
+        assertThat(ShelfCatalogs.sameWork(song, new ShelfCatalogs.Found("song", "wikidata", "song:Q3", "Hey Ya!", "OutKast", 2004, null))).isFalse();
+        assertThat(ShelfCatalogs.sameWork(song, new ShelfCatalogs.Found("song", "wikidata", "song:Q4", "Hey Ya!", null, 2003, null))).isFalse();
+        // IGDB's byline was the developer; "FromSoftware" and "FromSoftware, Inc." agree.
+        ShelfCatalogs.Old game = new ShelfCatalogs.Old("igdb", "119133", "game", "Elden Ring", "FromSoftware, Inc.", 2022);
+        assertThat(ShelfCatalogs.sameWork(game, new ShelfCatalogs.Found("game", "wikidata", "game:Q5", "Elden Ring", "FromSoftware", null, null))).isTrue();
+        assertThat(ShelfCatalogs.sameWork(new ShelfCatalogs.Old("igdb", "1", "game", "Elden Ring", null, null),
+                new ShelfCatalogs.Found("game", "wikidata", "game:Q6", "Elden Ring: Nightreign", "FromSoftware", 2025, null))).isFalse();
     }
 
     @Test
@@ -166,27 +203,6 @@ class ShelfCatalogsTest {
         assertThat(ShelfCatalogs.kindOf("wikidata", "P31")).isNull();
     }
 
-    @Test
-    void readsIgdbGames() {
-        assertThat(ShelfCatalogs.igdb(json("""
-                [{"id": 119133, "name": "Elden Ring", "first_release_date": 1645747200, "cover": {"id": 1, "image_id": "co4jni"},
-                  "involved_companies": [{"company": {"name": "Bandai Namco"}, "developer": false}, {"company": {"name": "FromSoftware"}, "developer": true}]},
-                 {"id": 2, "name": "Bare"}]""")))
-                .containsExactly(
-                        new ShelfCatalogs.Found("game", "igdb", "119133", "Elden Ring", "FromSoftware", 2022,
-                                "https://images.igdb.com/igdb/image/upload/t_cover_big/co4jni.jpg"),
-                        new ShelfCatalogs.Found("game", "igdb", "2", "Bare", null, null, null));
-    }
-
-    @Test
-    void keepsSearchWordsFromBecomingQuerySyntax() {
-        assertThat(ShelfCatalogs.musicBrainzQuery("AC/DC: Back in Black (Live)"))
-                .isEqualTo("(AC\\/DC\\: Back in Black \\(Live\\)) AND (primarytype:album OR primarytype:ep)");
-        assertThat(ShelfCatalogs.igdbBody("Baldur's \"Gate\" 3\\"))
-                .isEqualTo("search \"Baldur's Gate 3\"; fields name,first_release_date,cover.image_id,involved_companies.company.name,"
-                        + "involved_companies.developer; where version_parent = null; limit 10;");
-    }
-
     // Owner 2026-12-02: "show the rating like PG, PG13, 18+… for music can there be explicit indicator… for books…
     // some sort of ratings to show if people have generally liked it".
 
@@ -213,11 +229,11 @@ class ShelfCatalogsTest {
                   {"score": {"value": "87%"}, "by": {"value": "http://www.wikidata.org/entity/Q105584"}, "when": {"value": "2022-11-29T00:00:00Z"},
                    "n": {"value": "364"}},
                   {"score": {"value": "74/100"}, "by": {"value": "http://www.wikidata.org/entity/Q150248"}}
-                ]}}"""));
+                ]}}"""), "film");
         // The latest rating given (IE); the cinema certificate over the home one; a description made short; what isn't
         // an age left out.
         assertThat(s.ratings()).isEqualTo(Map.of("US", "PG-13", "GB", "12A", "DE", "FSK 12", "ES", "12+", "IE", "15A"));
-        // IMDb's latest score, then Rotten Tomatoes' Tomatometer (not its average rating); Metacritic isn't shown.
+        // IMDb's latest score, then Rotten Tomatoes' Tomatometer (not its average rating); Metacritic only for games.
         assertThat(s.scores()).containsExactly(new ShelfCatalogs.Score(8.8, 10, 2_800_000, "imdb"),
                 new ShelfCatalogs.Score(87, 100, 364, "rottentomatoes"));
         // Mine when there is one, else the US one, saying whose it is.
@@ -225,6 +241,28 @@ class ShelfCatalogsTest {
         assertThat(ShelfCatalogs.ratingFor(s.ratings(), "PK")).containsExactly("PG-13", "US");
         assertThat(ShelfCatalogs.ratingFor(s.ratings(), null)).containsExactly("PG-13", "US");
         assertThat(ShelfCatalogs.ratingFor(Map.of("GB", "15"), "FR")).containsExactly(null, null);
+    }
+
+    @Test
+    void readsAGamesAgeRatingsAndMetacriticScore() {
+        ShelfCatalogs.Screen s = ShelfCatalogs.wikidataScreen(json("""
+                {"results": {"bindings": [
+                  {"country": {"value": "US"}, "rating": {"value": "Mature 17+", "xml:lang": "en"}},
+                  {"country": {"value": "GB"}, "rating": {"value": "PEGI 16", "xml:lang": "en"}},
+                  {"country": {"value": "DE"}, "rating": {"value": "USK 16", "xml:lang": "en"}},
+                  {"score": {"value": "96/100"}, "by": {"value": "http://www.wikidata.org/entity/Q150248"}, "n": {"value": "93"}},
+                  {"score": {"value": "94/100"}, "by": {"value": "http://www.wikidata.org/entity/Q150248"}, "n": {"value": "21"}},
+                  {"score": {"value": "9.1/10"}, "by": {"value": "http://www.wikidata.org/entity/Q37312"}, "n": {"value": "500"}}
+                ]}}"""), "game");
+        assertThat(s.ratings()).isEqualTo(Map.of("US", "Mature 17+", "GB", "PEGI 16", "DE", "USK 16"));
+        // Taken the same day: the platform with most reviews. A game shows only Metacritic's.
+        assertThat(s.scores()).containsExactly(new ShelfCatalogs.Score(96, 100, 93, "metacritic"));
+        assertThat(ShelfCatalogs.score("metacritic", "96%", null)).isNull();
+        assertThat(ShelfCatalogs.score("metacritic", "12/100", "3")).isNull();
+        // PEGI's countries share one property; Germany asks USK's.
+        String query = ShelfCatalogs.screenQuery("Q64826862", null, "game");
+        assertThat(query).contains("(p:P908 ps:P908 \"IE\")").contains("(p:P914 ps:P914 \"DE\")").contains("wd:Q150248")
+                .doesNotContain("P1657").doesNotContain("wd:Q37312");
     }
 
     @Test
@@ -257,10 +295,9 @@ class ShelfCatalogsTest {
 
     @Test
     void asksWikidataOnlyAboutCheckedIds() {
-        assertThat(ShelfCatalogs.screenQuery("Q25188", null)).contains("VALUES ?item { wd:Q25188 }").contains("(p:P1657 ps:P1657 \"US\")")
+        assertThat(ShelfCatalogs.screenQuery("Q25188", null, "film")).contains("VALUES ?item { wd:Q25188 }").contains("(p:P1657 ps:P1657 \"US\")")
                 .contains("wd:Q37312, wd:Q105584");
-        assertThat(ShelfCatalogs.screenQuery(null, "tt0944947")).contains("?item wdt:P345 \"tt0944947\" .");
-        assertThat(ShelfCatalogs.filmQuery(List.of("Q1", "Q2"))).contains("VALUES ?item { wd:Q1 wd:Q2 }");
+        assertThat(ShelfCatalogs.screenQuery(null, "tt0944947", "series")).contains("?item wdt:P345 \"tt0944947\" .");
     }
 
     @Test
@@ -275,57 +312,6 @@ class ShelfCatalogsTest {
     }
 
     @Test
-    void findsWhetherDeezerMarksAnAlbumOrSongExplicit() {
-        String answer = """
-                {"data": [
-                  {"title": "My Beautiful Dark Twisted Fantasy", "explicit_lyrics": false, "artist": {"name": "Kanye West"}},
-                  {"title": "My Beautiful Dark Twisted Fantasy (Deluxe)", "explicit_lyrics": true, "artist": {"name": "Kanye West"}},
-                  {"title": "My Beautiful Dark Twisted Fantasy", "explicit_lyrics": true, "artist": {"name": "Tribute Band"}}
-                ]}""";
-        // Any version by the same artist with the same title that's explicit makes it explicit.
-        assertThat(ShelfCatalogs.deezerExplicit(json(answer), "My Beautiful Dark Twisted Fantasy", "Kanye West")).isTrue();
-        assertThat(ShelfCatalogs.deezerExplicit(json("""
-                {"data": [{"title": "Abbey Road (Remastered)", "explicit_lyrics": false, "artist": {"name": "The Beatles"}}]}"""),
-                "Abbey Road", "The Beatles")).isFalse();
-        // Not there (another artist's song of the same name): unknown, not "clean".
-        assertThat(ShelfCatalogs.deezerExplicit(json(answer), "My Beautiful Dark Twisted Fantasy", "Someone Else")).isNull();
-        assertThat(ShelfCatalogs.deezerExplicit(json("{\"data\": []}"), "x", null)).isNull();
-    }
-
-    @Test
-    void matchesArtistsTheWayDeezerNamesThem() {
-        assertThat(ShelfCatalogs.firstArtist("Jay-Z & Kanye West")).isEqualTo("Jay-Z");
-        assertThat(ShelfCatalogs.firstArtist("Drake feat. Rihanna")).isEqualTo("Drake");
-        assertThat(ShelfCatalogs.firstArtist(" ")).isNull();
-        assertThat(ShelfCatalogs.sameArtist("Simon & Garfunkel", "Simon & Garfunkel")).isTrue();
-        assertThat(ShelfCatalogs.sameArtist("JAY-Z", "Jay-Z & Kanye West")).isTrue();
-        assertThat(ShelfCatalogs.sameArtist("Beyoncé", "Beyoncé")).isTrue();
-        assertThat(ShelfCatalogs.sameArtist("Jay", "Kanye West")).isFalse();
-        assertThat(ShelfCatalogs.sameArtist(null, "Kanye West")).isFalse();
-        assertThat(ShelfCatalogs.matchKey("Something - 2019 Mix")).isEqualTo("something");
-        assertThat(ShelfCatalogs.matchKey("Abbey Road [Super Deluxe]")).isEqualTo("abbeyroad");
-        assertThat(ShelfCatalogs.matchKey("Help! (Remastered) (Live) - 2009 Remaster")).isEqualTo("help");
-        assertThat(ShelfCatalogs.matchKey("Open (bracket never closed")).isEqualTo("openbracketneverclosed");
-        assertThat(ShelfCatalogs.matchKey("Up-Tempo - Edit")).isEqualTo("uptempo");
-        assertThat(ShelfCatalogs.firstArtist("Kanye West x Jay-Z")).isEqualTo("Kanye West");
-        assertThat(ShelfCatalogs.firstArtist("A, B; C")).isEqualTo("A");
-    }
-
-    // CodeQL (PR #95): titles and bylines come from people and catalogues, so no pattern may take quadratic time.
-    @Test
-    void longOddTitlesAreQuick() {
-        String tabs = "\t".repeat(200_000);
-        String opens = "(".repeat(200_000);
-        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
-            assertThat(ShelfCatalogs.matchKey("a" + tabs + "b")).isEqualTo("ab");
-            assertThat(ShelfCatalogs.matchKey("\t-\t" + tabs)).isEqualTo("-");
-            assertThat(ShelfCatalogs.matchKey(opens + "x")).isEqualTo("x");
-            assertThat(ShelfCatalogs.firstArtist("a" + tabs + "b")).isEqualTo("a" + tabs + "b");
-            assertThat(ShelfCatalogs.sameArtist("y", tabs + " x " + tabs)).isFalse();
-        });
-    }
-
-    @Test
     void sourcesBelongToOneKind() {
         assertThat(ShelfCatalogs.kindOf("openlibrary", "OL1W")).isEqualTo("book");
         assertThat(ShelfCatalogs.kindOf("wikidata", "film:Q25188")).isEqualTo("film");
@@ -333,11 +319,15 @@ class ShelfCatalogsTest {
         assertThat(ShelfCatalogs.kindOf("wikidata", "film:25188")).isNull();
         assertThat(ShelfCatalogs.kindOf("tvmaze", "82")).isEqualTo("series");
         assertThat(ShelfCatalogs.kindOf("tvmaze", "tv:82")).isNull();
-        // TMDB entries are moved off (ShelfTmdbMove); none is taken any more.
+        assertThat(ShelfCatalogs.kindOf("wikidata", "game:Q64826862")).isEqualTo("game");
+        assertThat(ShelfCatalogs.kindOf("wikidata", "album:Q173643")).isEqualTo("album");
+        assertThat(ShelfCatalogs.kindOf("wikidata", "song:Q1")).isEqualTo("song");
+        assertThat(ShelfCatalogs.kindOf("wikidata", "thing:Q1")).isNull();
+        // TMDB, IGDB and MusicBrainz entries are moved off (ShelfCatalogMove); none is taken any more.
         assertThat(ShelfCatalogs.kindOf("tmdb", "movie:1")).isNull();
-        assertThat(ShelfCatalogs.kindOf("musicbrainz", "x")).isEqualTo("album");
-        assertThat(ShelfCatalogs.kindOf("musicbrainz", "recording:x")).isEqualTo("song");
-        assertThat(ShelfCatalogs.kindOf("igdb", "1")).isEqualTo("game");
+        assertThat(ShelfCatalogs.kindOf("musicbrainz", "9162580e-5df4-32de-80cc-f45a8d8a9b1d")).isNull();
+        assertThat(ShelfCatalogs.kindOf("musicbrainz", "recording:x")).isNull();
+        assertThat(ShelfCatalogs.kindOf("igdb", "1")).isNull();
         assertThat(ShelfCatalogs.kindOf("steam", "1")).isNull();
     }
 }

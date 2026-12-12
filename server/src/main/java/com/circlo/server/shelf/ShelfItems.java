@@ -41,7 +41,7 @@ public class ShelfItems {
 
     public static final String KINDS = "book|film|series|album|song|game|thing|bookmark";
     public static final String STATES = "want|now|finished|dropped";
-    public static final String SOURCES = "openlibrary|musicbrainz|igdb|wikidata|tvmaze";
+    public static final String SOURCES = "openlibrary|wikidata|tvmaze";
     static final int MAX_ITEMS = 5_000;
     static final int MAX_TITLE = 300;
     /** A tag's length, and how many an item may have (bookmarks, owner 2026-12-09). */

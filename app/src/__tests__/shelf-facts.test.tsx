@@ -6,7 +6,8 @@ import { compactCount, factBadges, fetchShelfFacts, type ShelfFacts } from '@/li
 // Owner 2026-12-02: "show the rating like PG, PG13, 18+… imdb ratings and rotten tomato ratings… for music can there be
 // explicit indicator… for books… some sort of ratings to show if people have generally liked it". Decided: TMDB's age
 // rating (my country, else the US one) and audience score, Open Library readers' ratings, Deezer's explicit flag. Since
-// 2026-12-12 films' and series' ratings and IMDb and Rotten Tomatoes scores come from Wikidata, not TMDB.
+// 2026-12-12 films', series' and games' ratings and IMDb, Rotten Tomatoes and Metacritic scores come from Wikidata, and
+// music has no facts (Deezer went with MusicBrainz).
 
 const mockGet = jest.fn();
 jest.mock('@/api/client', () => ({
@@ -52,6 +53,9 @@ describe('Shelf facts', () => {
     // TVmaze doesn't say from how many.
     const [series] = factBadges({ ...none, scores: [{ value: 7.7, outOf: 10, votes: 0, source: 'tvmaze' }] }, 'GB');
     expect(series).toEqual({ key: 'score-tvmaze', star: true, text: '7.7/10 on TVmaze', label: '7.7 out of 10 on TVmaze' });
+    // A game: Metacritic's critics, out of 100, no star.
+    const [game] = factBadges({ ...none, scores: [{ value: 96, outOf: 100, votes: 93, source: 'metacritic' }] }, 'GB');
+    expect(game).toEqual({ key: 'score-metacritic', star: false, text: '96/100 · 93 reviews on Metacritic', label: '96 out of 100 from 93 critics’ reviews on Metacritic' });
     // A source this app doesn't know is left out rather than named wrongly.
     expect(factBadges({ ...none, scores: [{ value: 9, outOf: 10, votes: 5, source: 'letterboxd' as 'imdb' }] }, 'GB')).toEqual([]);
   });
@@ -63,20 +67,18 @@ describe('Shelf facts', () => {
     expect(factBadges(null, null)).toEqual([]);
   });
 
-  it('asks the server with my country; music by its title and artist; never for typed entries or games', async () => {
+  it('asks the server with my country, for films, series, games and books; never for typed entries or music', async () => {
     mockGet.mockResolvedValue({ data: { ageRating: 'PG-13', ratingCountry: 'US', score: null, explicit: null, scores: [] } });
     await fetchShelfFacts({ kind: 'film', source: 'wikidata', sourceId: 'film:Q1', title: 'Heat', byline: null });
     expect(mockGet).toHaveBeenLastCalledWith('/v1/shelf/facts', { params: { query: { source: 'wikidata', sourceId: 'film:Q1', country: 'GB' } } });
-    await fetchShelfFacts({ kind: 'song', source: 'musicbrainz', sourceId: 'recording:x', title: 'Something', byline: 'The Beatles' });
-    expect(mockGet).toHaveBeenLastCalledWith('/v1/shelf/facts', {
-      params: { query: { source: 'musicbrainz', sourceId: 'recording:x', title: 'Something', byline: 'The Beatles', country: 'GB' } },
-    });
+    await fetchShelfFacts({ kind: 'game', source: 'wikidata', sourceId: 'game:Q2', title: 'Elden Ring', byline: 'FromSoftware' });
+    expect(mockGet).toHaveBeenLastCalledWith('/v1/shelf/facts', { params: { query: { source: 'wikidata', sourceId: 'game:Q2', country: 'GB' } } });
     // Asked once per entry while the app runs.
     await fetchShelfFacts({ kind: 'film', source: 'wikidata', sourceId: 'film:Q1', title: 'Heat', byline: null });
     expect(mockGet).toHaveBeenCalledTimes(2);
 
     expect(await fetchShelfFacts({ kind: 'book', title: 'Typed by hand', byline: null })).toBeNull();
-    expect(await fetchShelfFacts({ kind: 'game', source: 'igdb', sourceId: '1', title: 'Elden Ring', byline: null })).toBeNull();
+    expect(await fetchShelfFacts({ kind: 'song', source: 'wikidata', sourceId: 'song:Q3', title: 'Something', byline: 'The Beatles' })).toBeNull();
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
@@ -98,8 +100,8 @@ describe('Shelf facts', () => {
     expect(screen.getByText('9.2/10 · 24k ratings on IMDb')).toBeTruthy();
     expect(screen.getByText('89% on Rotten Tomatoes')).toBeTruthy();
 
-    mockGet.mockResolvedValueOnce({ data: { ageRating: null, ratingCountry: null, score: null, explicit: false } });
-    await render(<ShelfFactsRow entry={{ kind: 'album', source: 'musicbrainz', sourceId: 'rg-abbey', title: 'Abbey Road', byline: 'The Beatles' }} />);
+    mockGet.mockResolvedValueOnce({ data: { ageRating: null, ratingCountry: null, score: null, explicit: null, scores: [] } });
+    await render(<ShelfFactsRow entry={{ kind: 'game', source: 'wikidata', sourceId: 'game:Q9', title: 'Untitled', byline: null }} />);
     expect(mockGet).toHaveBeenCalledTimes(2);
     expect(screen.queryByTestId('shelf-facts')).toBeNull();
   });

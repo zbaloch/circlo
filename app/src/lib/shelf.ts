@@ -511,7 +511,7 @@ export function shelfTags(entries: ShelfEntry[]): string[] {
   return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 }
 
-// ---------- facts (owner 2026-12-02: age ratings, how much people liked it, explicit) ----------
+// ---------- facts (owner 2026-12-02: age ratings, how much people liked it) ----------
 
 /** What the catalogues say about an entry; any part null when they don't. */
 export type ShelfFacts = {
@@ -520,13 +520,14 @@ export type ShelfFacts = {
   ratingCountry: string | null;
   /** A book's readers' rating (Open Library). */
   score: ShelfScore | null;
+  /** Whether music is explicit; null since 2026-12-12 (Deezer, which said so, went with MusicBrainz). */
   explicit: boolean | null;
-  /** A film's or series' scores (owner 2026-12-12, from Wikidata): IMDb, Rotten Tomatoes, else TVmaze's users'. */
+  /** Scores (owner 2026-12-12, from Wikidata): IMDb and Rotten Tomatoes (else TVmaze's users') for films and series, Metacritic for games. */
   scores?: ShelfScore[];
 };
 
 /** A rating out of `outOf` from `votes` people or reviews (0 when the catalogue doesn't say). */
-export type ShelfScore = { value: number; outOf: number; votes: number; source: 'openlibrary' | 'imdb' | 'rottentomatoes' | 'tvmaze' };
+export type ShelfScore = { value: number; outOf: number; votes: number; source: 'openlibrary' | 'imdb' | 'rottentomatoes' | 'tvmaze' | 'metacritic' };
 
 /** One badge under an entry: the words shown, and what a screen reader says. Scores are plain text, the rest boxed. */
 export type FactBadge = { key: 'rating' | 'explicit' | `score-${string}`; text: string; label: string; star?: boolean };
@@ -537,22 +538,30 @@ const SCORE_FROM: Record<ShelfScore['source'], { where: string; who: string }> =
   imdb: { where: 'IMDb', who: 'ratings' },
   rottentomatoes: { where: 'Rotten Tomatoes', who: 'reviews' },
   tvmaze: { where: 'TVmaze', who: 'ratings' },
+  metacritic: { where: 'Metacritic', who: 'reviews' },
 };
 
-/** "8.8/10 · 2.8M ratings on IMDb", "94% · 441 reviews on Rotten Tomatoes" (the share of critics' reviews that are positive). */
+/**
+ * "8.8/10 · 2.8M ratings on IMDb", "94% · 441 reviews on Rotten Tomatoes" (the share of critics' reviews that are
+ * positive), "96/100 · 93 reviews on Metacritic" (critics' average). Critics' scores have no star.
+ */
 function scoreBadge({ value, outOf, votes, source }: ShelfScore): FactBadge | null {
   const from = SCORE_FROM[source];
   if (!from) return null; // a catalogue this app doesn't know: said nothing rather than wrongly
   const percent = source === 'rottentomatoes';
-  const shown = percent ? `${Math.round(value)}%` : `${value.toFixed(1)}/${outOf}`;
+  const critics = percent || source === 'metacritic';
+  const shown = percent ? `${Math.round(value)}%` : outOf === 100 ? `${Math.round(value)}/100` : `${value.toFixed(1)}/${outOf}`;
   const many = votes > 0 ? ` · ${compactCount(votes)} ${from.who}` : '';
+  const n = votes > 0 ? `${votes} ` : '';
   return {
     key: `score-${source}`,
-    star: !percent,
+    star: !critics,
     text: `${shown}${many} on ${from.where}`,
     label: percent
-      ? `${Math.round(value)}% of ${votes > 0 ? `${votes} ` : ''}critics’ reviews positive on Rotten Tomatoes`
-      : `${value.toFixed(1)} out of ${outOf}${votes > 0 ? ` from ${votes} ${from.who}` : ''} on ${from.where}`,
+      ? `${Math.round(value)}% of ${n}critics’ reviews positive on Rotten Tomatoes`
+      : critics
+        ? `${Math.round(value)} out of 100 from ${n}critics’ reviews on ${from.where}`
+        : `${value.toFixed(1)} out of ${outOf}${votes > 0 ? ` from ${votes} ${from.who}` : ''} on ${from.where}`,
   };
 }
 
@@ -597,8 +606,8 @@ export function myCountry(): string | null {
   }
 }
 
-/** Only kinds the catalogues have facts for: films and series (rating, score), books (readers), albums and songs (explicit). */
-const HAS_FACTS: ShelfKind[] = ['film', 'series', 'book', 'album', 'song'];
+/** Only kinds the catalogues have facts for: films, series and games (rating, scores) and books (readers). */
+const HAS_FACTS: ShelfKind[] = ['film', 'series', 'game', 'book'];
 const knownFacts = new Map<string, ShelfFacts>();
 
 /** What the catalogues say about an entry (asked once per entry while the app runs); null for a typed or other entry. */
@@ -610,14 +619,12 @@ export async function fetchShelfFacts(entry: FactsFor): Promise<ShelfFacts | nul
   const known = knownFacts.get(key);
   if (known) return known;
   const country = myCountry();
-  const music = entry.kind === 'album' || entry.kind === 'song';
   const r = ok(
     await api.GET('/v1/shelf/facts', {
       params: {
         query: {
           source: entry.source,
           sourceId: entry.sourceId,
-          ...(music ? { title: entry.title, ...(entry.byline ? { byline: entry.byline } : {}) } : {}),
           ...(country ? { country } : {}),
         },
       },
