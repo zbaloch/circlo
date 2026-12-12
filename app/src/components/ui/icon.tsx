@@ -80,7 +80,7 @@ import SecurityCheckIcon from '@hugeicons/core-free-icons/SecurityCheckIcon';
 import SentIcon from '@hugeicons/core-free-icons/SentIcon';
 import SnapchatIcon from '@hugeicons/core-free-icons/SnapchatIcon';
 import Settings01Icon from '@hugeicons/core-free-icons/Settings01Icon';
-import Share08Icon from '@hugeicons/core-free-icons/Share08Icon';
+import Share04Icon from '@hugeicons/core-free-icons/Share04Icon';
 import Shield01Icon from '@hugeicons/core-free-icons/Shield01Icon';
 import SmartPhone01Icon from '@hugeicons/core-free-icons/SmartPhone01Icon';
 import SquareIcon from '@hugeicons/core-free-icons/SquareIcon';
@@ -146,7 +146,7 @@ const ICONS = {
   'link-outline': { icon: Link01Icon },
   'rss-outline': { icon: RssIcon },
   'send-outline': { icon: SentIcon },
-  'share-outline': { icon: Share08Icon },
+  'share-outline': { icon: Share04Icon },
   'upload-outline': { icon: Upload01Icon },
   'camera-outline': { icon: Camera01Icon },
   'chatbubble-outline': { icon: BubbleChatIcon },
