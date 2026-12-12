@@ -87,7 +87,7 @@
   membership; the login lock is kept apart for username, email and signed-in checks (`AuthService.throttleKey`); every
   request's device and account must still be active (`SecurityConfig.deviceActive`); unexpected errors log only the
   exception's class (`ApiExceptionHandler.unexpected`); article images are rate-limited per address, refused before
-  the body unless an image, and failures cached; MusicBrainz waits at most 3 s for a turn; 5 GB of uploads a day each.
+  the body unless an image, and failures cached; 5 GB of uploads a day each.
 - Closed chats (owner 2026-12-03): a chat of two people who are no longer connected (unfriended, or blocked either way)
   is `closed` (`ChatController.closed`): readable, but sending is 403 `not_connected` and a 1:1 call is 404 until they
   connect again. Blocked people never see each other's messages, in any chat, nor get notified about each other. Signup

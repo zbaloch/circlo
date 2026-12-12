@@ -38,14 +38,9 @@ circlo:
     scheduled: false
     allow-private-hosts: true
   shelf:
-    # Never ask the real catalogues from tests, even if server/.env has keys (ShelfIT serves them locally).
+    # Never ask the real catalogues from tests (ShelfIT serves them locally).
     open-library-url: http://127.0.0.1:9
-    tmdb-url: http://127.0.0.1:9
-    music-brainz-url: http://127.0.0.1:9
-    igdb-url: http://127.0.0.1:9
-    twitch-url: http://127.0.0.1:9
+    tvmaze-url: http://127.0.0.1:9
     wikidata-url: http://127.0.0.1:9
+    wikidata-query-url: http://127.0.0.1:9
     commons-url: http://127.0.0.1:9
-    tmdb-token: ""
-    igdb-client-id: ""
-    igdb-client-secret: ""

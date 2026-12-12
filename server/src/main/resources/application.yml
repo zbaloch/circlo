@@ -81,14 +81,8 @@ circlo:
   # Reading (web feeds): each followed feed is checked this often, once for everyone who follows it.
   reading:
     check-every: ${CIRCLO_READING_CHECK_EVERY:30m}
-  # Shelf's catalogues (ShelfCatalogs). Open Library and MusicBrainz need no key; films and series need a TMDB API read
-  # access token and games a Twitch developer app for IGDB, else those kinds are add-by-name only. Free for
-  # non-commercial use: see docs/PLAN.md "Shelf" before Circlo takes money. Deezer (no key) is asked only whether an
-  # album or song is explicit; it's credited in Settings, About.
-  shelf:
-    tmdb-token: ${CIRCLO_TMDB_TOKEN:}
-    igdb-client-id: ${CIRCLO_IGDB_CLIENT_ID:}
-    igdb-client-secret: ${CIRCLO_IGDB_CLIENT_SECRET:}
+  # Shelf's catalogues (ShelfCatalogs): Open Library (books), Wikidata (films, games, albums, songs, things) and TVmaze
+  # (series). All are free for any use and need no key (owner 2026-12-12); their addresses change only in tests.
   # 1:1 audio and video calls (peer-to-peer WebRTC; calls.LiveCalls). Off unless enabled. The TURN server (coturn, see
   # docs/ops/coturn.md): its comma-separated stun:/turn:/turns: URLs and its static-auth-secret, for short-lived
   # credentials. Without a secret only the stun: URLs are offered; on a LAN calls connect without any.

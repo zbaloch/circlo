@@ -6,14 +6,14 @@ jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/lib/app-version', () => ({ appVersion: () => '1.2.0' }));
 
 describe('About', () => {
-  // TMDB's API terms require its logo and this exact notice (themoviedb.org/about/logos-attribution).
-  it('credits Shelf’s catalogues, with TMDB’s logo and its required notice', async () => {
+  // Owner 2026-12-12: films, games and music from Wikidata and TV from TVmaze instead of TMDB, IGDB and MusicBrainz;
+  // TVmaze's licence (CC BY-SA) asks for a link back to it.
+  it('credits Shelf’s catalogues, with a link to TVmaze, and none Circlo no longer uses', async () => {
     await render(<AboutScreen />);
-    expect(screen.getByLabelText('TMDB')).toBeTruthy();
-    expect(screen.getByText('This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.')).toBeTruthy();
-    expect(screen.getByText(/Open Library.*MusicBrainz.*IGDB.*TMDB/)).toBeTruthy();
-    // Owner 2026-12-02: explicit music comes from Deezer, credited here.
-    expect(screen.getByText(/explicit from Deezer/)).toBeTruthy();
+    expect(screen.getByText(/Open Library.*TVmaze \(CC BY-SA\).*films, games, albums, songs and things from\s+Wikidata/)).toBeTruthy();
+    expect(screen.getByText(/IMDb, Rotten Tomatoes and Metacritic scores come from Wikidata/)).toBeTruthy();
+    expect(screen.getByText('TV series data from TVmaze')).toBeTruthy();
+    for (const gone of [/TMDB/, /IGDB/, /MusicBrainz/, /Cover Art Archive/, /Deezer/]) expect(screen.queryByText(gone)).toBeNull();
   });
 
   // Owner 2026-12-10: every credit under one Attributions heading.

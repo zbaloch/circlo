@@ -4711,7 +4711,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search a catalogue for Shelf (books Open Library, films and TV series TMDB, albums and songs MusicBrainz, games IGDB, things Wikidata with Commons photos), asked by the server and cached for a day. searchable is false when that catalogue has no key or did not answer (add by name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400) */
+        /** Search a catalogue for Shelf (books Open Library, TV series TVmaze, films, games, albums and songs Wikidata (owner 2026-12-12; sourceId film:Q…, game:Q…, album:Q…, song:Q…; posters from Commons where free, films only), things Wikidata with Commons photos), asked by the server and cached for a day. searchable is false when that catalogue did not answer (add by name instead). Covers are signed Circlo image paths. 60 a minute. Errors invalid_kind, invalid_query (400) */
         get: {
             parameters: {
                 query: {
@@ -4755,7 +4755,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Facts about a Shelf catalogue entry (owner 2026-12-02), asked by the server and cached for a day: a film's or series' age rating in country (else the US one; ratingCountry says whose) and TMDB audience score, Open Library readers' rating for a book, and whether Deezer marks an album or song explicit (looked up by title and byline). Any field null when the catalogue doesn't say or didn't answer. The country is never sent to a catalogue. 120 a minute. Errors invalid_source, invalid_request (400) */
+        /** Facts about a Shelf catalogue entry (owner 2026-12-02), asked by the server and cached for a day: a film's, series' or game's age rating in country (else the US one; ratingCountry says whose) and its scores (from Wikidata, owner 2026-12-12): IMDb and Rotten Tomatoes for films and series (TVmaze's users' rating for a series Wikidata has no IMDb score for), Metacritic for games; Open Library readers' rating for a book in score. Albums and songs have none since 2026-12-12 (explicit is always null; title and byline are ignored). Any field null when the catalogue doesn't say or didn't answer. The country is never sent to a catalogue. 120 a minute. Errors invalid_source, invalid_request (400) */
         get: {
             parameters: {
                 query: {
@@ -4781,15 +4781,11 @@ export interface paths {
                             /** @description As the country rates it: PG-13, 12A, TV-MA, FSK 16… */
                             ageRating?: string | null;
                             ratingCountry?: string | null;
-                            score?: {
-                                value: number;
-                                /** @description 10 for TMDB */
-                                outOf: number;
-                                votes: number;
-                                /** @enum {string} */
-                                source: "tmdb" | "openlibrary";
-                            } | null;
+                            /** @description A book's readers' rating (Open Library). Films' and series' scores are in scores. */
+                            score?: components["schemas"]["ShelfScore"] | null;
                             explicit?: boolean | null;
+                            /** @description A film's or series' scores, IMDb first, then Rotten Tomatoes, then TVmaze's; a game's Metacritic score */
+                            scores?: components["schemas"]["ShelfScore"][];
                         };
                     };
                 };
@@ -6252,8 +6248,20 @@ export interface components {
         ShelfKind: "book" | "film" | "series" | "album" | "song" | "game" | "thing" | "bookmark";
         /** @enum {string} */
         ShelfState: "want" | "now" | "finished" | "dropped";
-        /** @enum {string} */
-        ShelfSource: "openlibrary" | "tmdb" | "musicbrainz" | "igdb" | "wikidata";
+        /**
+         * @description TMDB, IGDB and MusicBrainz entries moved to Wikidata and TVmaze on 2026-12-12 (server ShelfCatalogMove)
+         * @enum {string}
+         */
+        ShelfSource: "openlibrary" | "wikidata" | "tvmaze";
+        ShelfScore: {
+            value: number;
+            /** @description 10 for IMDb and TVmaze, 100 for Rotten Tomatoes (the share of critics' reviews that are positive) and Metacritic (critics' average), 5 for Open Library */
+            outOf: number;
+            /** @description People or reviews it comes from; 0 when the catalogue doesn't say */
+            votes: number;
+            /** @enum {string} */
+            source: "openlibrary" | "imdb" | "rottentomatoes" | "tvmaze" | "metacritic";
+        };
         ShelfCard: {
             kind: components["schemas"]["ShelfKind"];
             state: components["schemas"]["ShelfState"];

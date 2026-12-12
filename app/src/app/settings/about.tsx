@@ -1,7 +1,6 @@
 import { ScrollView, View } from 'react-native';
 
 import { LinkRow, NavRow, Row, Section } from '@/components/settings-ui';
-import { TmdbLogo } from '@/components/tmdb-logo';
 import { Text } from '@/components/ui/text';
 import { appVersion } from '@/lib/app-version';
 import { LINKS } from '@/lib/links';
@@ -25,21 +24,19 @@ export default function AboutScreen() {
         <LinkRow title="Child safety standards" url={LINKS.childSafety} />
         <LinkRow title="Help and support" url={LINKS.support} />
       </Section>
-      {/* Every credit in one place. Shelf's catalogues ask to be credited; TMDB's API terms require its logo (less
-          prominent than Circlo's own marks) and this exact notice: themoviedb.org/about/logos-attribution. */}
+      {/* Every credit in one place. Shelf's catalogues ask to be credited; TVmaze's licence (CC BY-SA) asks for a link
+          back to it (owner 2026-12-12: films, games and music from Wikidata and TV from TVmaze instead of TMDB, IGDB
+          and MusicBrainz, all free for any use). */}
       <Section title="Attributions">
         <Text className="px-4 pt-2 text-[15px] font-semibold text-ink dark:text-ink-dark">Shelf</Text>
         <Text className="px-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">
-          Books from Open Library, albums and songs from MusicBrainz and the Cover Art Archive, games from IGDB, films
-          and TV series from TMDB, and things from Wikidata, with photos from Wikimedia Commons (each credited beside
-          it). Covers belong to their owners. Age ratings and audience scores from TMDB, readers’ ratings from Open
-          Library, and whether music is explicit from Deezer.
+          Books from Open Library, TV series from TVmaze (CC BY-SA), and films, games, albums, songs and things from
+          Wikidata. Photos and film posters from Wikimedia Commons are credited beside them. Covers belong to their
+          owners. Age ratings and IMDb, Rotten Tomatoes and Metacritic scores come from Wikidata, and readers’ ratings
+          from Open Library.
         </Text>
-        <View className="flex-row items-center gap-3 px-4 pt-3">
-          <TmdbLogo height={12} />
-          <Text className="flex-1 text-[13px] leading-4 text-muted dark:text-muted-dark">
-            This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
-          </Text>
+        <View className="pt-2">
+          <LinkRow title="TV series data from TVmaze" url="https://www.tvmaze.com" />
         </View>
         <Text className="px-4 pt-4 text-[15px] font-semibold text-ink dark:text-ink-dark">Icons</Text>
         <Text className="px-4 pt-1 text-[15px] leading-5 text-muted dark:text-muted-dark">Hugeicons free set, MIT licence.</Text>

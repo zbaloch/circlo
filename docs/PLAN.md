@@ -222,38 +222,49 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
 - **Catalogue search**, run by Circlo's server so the catalogues never see who searches (a generic user agent,
   nothing about the person; queries are never logged), cached for a day and shared by everyone, at most 10 results:
   - Books: **Open Library** (search.json; covers from covers.openlibrary.org). No key.
-  - Films and series: **TMDB** (search/movie, search/tv; posters from image.tmdb.org). Key: `CIRCLO_TMDB_TOKEN`
-    (a free API read access token).
-  - Albums: **MusicBrainz** release groups (albums, EPs), covers from the **Cover Art Archive**. Songs: MusicBrainz
-    recordings (one per title and artist; sourceId `recording:<id>`), with the cover of the album each came out on.
-    No key; at most one request a second, as MusicBrainz asks.
-  - Games: **IGDB** (games; covers from images.igdb.com). Keys: `CIRCLO_IGDB_CLIENT_ID`, `CIRCLO_IGDB_CLIENT_SECRET`
-    (a free Twitch developer app).
+  - Films, games, albums and songs: **Wikidata** (CC0; owner 2026-12-12, replacing TMDB, IGDB and MusicBrainz, which
+    need paid licences once Circlo earns anything): a label search (`wbsearchentities`, 50), kept when the
+    description says what it is ("film" or "movie"; "video game"; "album", "EP" or "mixtape"; "song" or "single", each
+    minus series, franchises, soundtracks and the like), then one SPARQL query (query.wikidata.org) for the year
+    (P577), the byline (directors P57, developers P178, performers P175) and, for films only, a free poster (P3383, a
+    Commons file, credited like a thing's photo; game boxes and album covers on Commons are almost never free). An
+    item counts when it has the kind's marking id (TMDB film P4947, IGDB P5794, MusicBrainz release group P436) or a
+    byline and a date. sourceId `film:Q…`, `game:Q…`, `album:Q…`, `song:Q…`. Only films can have a poster; the rest
+    show the title jacket. The Query Service is often slow or down (the same query took 0.7 s, 14 s, then a 502 on
+    2026-12-12), so when it hasn't answered within 4 seconds the results are made from the label search's descriptions
+    ("1972 film directed by Francis Ford Coppola": year and byline), without posters, and not cached.
+  - Series: **TVmaze** (`/search/shows`; CC BY-SA, free for any use with a link back, in Settings → About), with the
+    network or streaming service as the byline and TVmaze's poster. No key; about 20 requests in 10 seconds allowed.
   - Things: **Wikidata** search (free for any use, CC0) with photos from **Wikimedia Commons** (free licences, credited
     beside each photo; three requests a search: the search, the items' images, the photos' credits). No key; a user
     agent with a contact address, as Wikimedia asks.
   - **Add by name** follows every finished search, below its results ("Not here? Add “…” by name"), since what
     someone wants may not be among them; it isn't offered before a search (owner 2026-11-30). A kind whose catalogue
-    has no key, or fails, finds nothing, so it's add by name only (`searchable: false`). Not used: Google
-    Books (its terms forbid ever charging users), Steam (undocumented endpoints, PC games only).
+    fails finds nothing, so it's add by name only (`searchable: false`). Not used: Google Books (its terms forbid
+    ever charging users), Steam (undocumented endpoints, PC games only), RAWG and IGDB (non-commercial only free),
+    MusicBrainz's API and Deezer's (commercial use needs paid agreements), the Cover Art Archive (covers belong to
+    their owners).
   - **Facts** (owner 2026-12-02, `GET /v1/shelf/facts`, v1.3): shown under an item where it's opened (mine, a
-    connection's, and before adding). Films and series: TMDB's age rating in the phone's region (expo-localization),
-    else the US one marked "(US)", and TMDB's audience score (10 votes or more; IMDb and Rotten Tomatoes scores need
-    paid licences, so not those). Books: Open Library readers' star rating (`/works/<id>/ratings.json`, 3 or more).
-    Albums and songs: "Explicit" when Deezer's public search (no key) has the same title by the same artist marked
-    explicit; nothing is said when it's clean or unknown. Asked by the server and cached a day, shared by everyone; the
-    region never leaves Circlo (TMDB answers for every country at once). Deezer is credited in Settings → About.
+    connection's, and before adding). Films, series and games (owner 2026-12-12): the age rating in the phone's region
+    (expo-localization), else the US one marked "(US)", from about 30 countries' rating properties on Wikidata (the
+    latest given in each; descriptions shortened to "12+" or "All ages"; games: ESRB, PEGI for most of Europe, USK,
+    CERO and others), and IMDb's and Rotten Tomatoes' (Tomatometer) scores for films and series, Metacritic's for
+    games, as Wikidata records them (P444, the latest), in `scores` so older apps never show them as a book's. A series is found on Wikidata by the IMDb id TVmaze gives; TVmaze's users' rating shows when
+    Wikidata has no IMDb score. Books: Open Library readers' star rating (`/works/<id>/ratings.json`, 3 or more).
+    Albums and songs have none since 2026-12-12 ("Explicit" came from Deezer, whose API isn't free for commercial
+    use). Asked by the server and cached a day, shared by everyone; the region never leaves Circlo (Wikidata answers
+    for every country at once).
   - **Covers** go through Circlo's signed image links (`ReadingImages`, `/v1/reading/image`), as in Feeds, so the
     catalogues never see who looks. Only cover addresses that came from a catalogue answer are ever signed; the
     app never sends an image address.
-  - **Free while Circlo earns nothing** (owner: no payments until Circlo is commercial). TMDB, IGDB and MusicBrainz
-    are free for non-commercial use; the day Circlo takes money (a paid plan or ads) they need a TMDB commercial
-    licence (about $149/month reported), an IGDB partnership (price on request) and MetaBrainz support (pay what
-    you can), or that kind goes back to add-by-name. Open Library stays free (cache, register the app). Settings →
-    About credits each source, with TMDB's logo (smaller than Circlo's own marks) and its required notice: "This
-    application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB." TMDB's
-    terms also limit caching its content to 6 months: Shelf keeps a person's own entries (title, year) as their
-    data and only the cover's address, never the image.
+  - **Free for any use** (owner 2026-12-12): Open Library, Wikidata (CC0), Wikimedia Commons (each photo's own free
+    licence, credited) and TVmaze (CC BY-SA) need no licence or payment when Circlo takes money. Settings → About
+    credits each source, with a link to TVmaze.
+  - **Leaving TMDB, IGDB and MusicBrainz** (owner 2026-12-12): `ShelfCatalogMove` moves the entries on Shelves once,
+    at server start: by their old id where Wikidata records it (a TMDB film, P4947; a TMDB series, P4983, then TVmaze
+    by its TVmaze id, P8600, or IMDb id; a MusicBrainz album, P436), else by title (songs, games, and albums Wikidata
+    doesn't know by id), taken only when the year and byline agree. One the free catalogues don't have stays as if
+    typed by name, without its old cover, and posts about any of them lose the old catalogues' covers.
 - **Server** (`shelf` package, **V43**): `shelf_items` (my items: kind, state, title, byline, year, source,
   source_id, cover_url, created_at, updated_at; one item per catalogue entry per person) and `post_shelf` (what a
   post is about, as it was posted: kind, state, title, byline, year, cover_url, and the item it came from, which
@@ -294,9 +305,9 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
 
 Like Logged's search page, a place to find things: **Explore** inside the Shelf page (a Search | Explore switch).
 
-- **Trending** this week and **New** releases, per kind: TMDB `trending/movie|tv/week`, `movie/now_playing`,
-  `tv/on_the_air`; Open Library `trending/weekly.json`; IGDB by popularity and recent release; music has New only
-  (MusicBrainz release groups out this month) or waits. Fetched by the server a few times a day, shared by
+- **Trending** this week and **New** releases, per kind: TVmaze's schedule for new series (films need a free
+  source first; TMDB is no longer used); Open Library `trending/weekly.json`; games and music need a free source
+  too (IGDB and MusicBrainz are no longer used) or wait. Fetched by the server a few times a day, shared by
   everyone, covers through the signed image links.
 - **From your friends**: what's on my friends' shelves, only from posts I can already see, most-posted first. Never
   says who unless I open it, and then only the posts I may see.
@@ -635,9 +646,9 @@ already handled. What changes or is left out:
 2. **Over the allowance: keep everything, pause uploads.** Nothing is ever deleted. Over the limit, new photos, videos
    and voice messages wait until the person upgrades or frees up space; text posts, replies and chat messages always
    work, and so does changing the profile photo.
-3. **Shelf keeps its catalogues and pays for them**: TMDB's commercial licence (reported at about $149 a month for
-   companies under $1M a year; TMDB quotes on request), an IGDB partnership, and MetaBrainz's commercial support,
-   all signed **before the first sale**. Until then Circlo stays non-commercial.
+3. **Shelf's catalogues are free for any use** (owner 2026-12-12, replacing "pay IGDB and MetaBrainz before the first
+   sale"): films, games, albums and songs moved from TMDB (a commercial licence reported at about $149 a month), IGDB
+   and MusicBrainz to Wikidata, and series to TVmaze, so no licence stands between Circlo and its first sale.
 4. **Payments without third-party code in the apps** (follows the 2026-12-10 no-analytics decision): Apple's StoreKit
    and Google Play Billing directly, checked by Circlo's server; Paddle on the web. No RevenueCat.
 
@@ -673,6 +684,7 @@ full resolution and videos will.
     full. 4× even when full would need $7.99 for Plus and $18.99 for Family, well above Snapchat, iCloud and
     FamilyAlbum (One $2.99, Family $5.99, Family Pro $10.99 a month).
   - Free costs under 1¢ a person a month even when full; 500 MB is there to make Plus worth having, not to save money.
+  - No catalogue licences to pay for (decision 3): TMDB's alone would have needed about 45 Plus subscribers.
 
 ### Original quality, video length and asking (owner 2026-12-12)
 
