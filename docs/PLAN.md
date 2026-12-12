@@ -624,8 +624,10 @@ already handled. What changes or is left out:
 
 **Decisions (owner 2026-12-11):**
 1. **Storage plans, nothing else.** Everything social (posts, replies, circles, invites, chats, voice messages, calls)
-   and the personal tools (Shelf, Rolodex, Todos, Feeds) stay free for everyone. No ads (the website argues against
-   ad-funded networks).
+   and the personal tools (Shelf, Rolodex, Todos, Feeds) stay free for everyone. Ads (owner 2026-12-12, replacing
+   "no ads"): none today and not ruled out, but never personalised. Nothing about a person, who they're connected
+   with or what they share is ever used to choose an ad or given to advertisers. The website says exactly this
+   (its `/no-personalized-ads` page) and never promises "no ads".
 2. **Over the allowance: keep everything, pause uploads.** Nothing is ever deleted. Over the limit, new photos, videos
    and voice messages wait until the person upgrades or frees up space; text posts, replies and chat messages always
    work, and so does changing the profile photo.
