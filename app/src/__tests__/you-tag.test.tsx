@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { audienceIcon, PostCard, PostDetail, YouTag } from '@/components/post-card';
 import type { FeedPost } from '@/lib/posts';
@@ -76,12 +76,15 @@ describe('who my post is for', () => {
   });
 });
 
-// Impeccable audit 2026-12-11: no row holding a lone reply icon under every post; tapping the post opens its reply box.
+// Owner 2026-12-12: "it seems the comment icon is gone... bring it back like before that if clicking that also takes the
+// user the detailed view of the post" (the impeccable audit of 2026-12-11 had shown it only once someone replied).
 describe('a post’s replies', () => {
-  it('has no reply row until someone replies, then the count', async () => {
+  it('has a reply icon on every post, with the count once someone replies, opening the post', async () => {
     const onReply = jest.fn();
     await render(<PostCard post={post(false)} name="Maira" handle="maira" onReply={onReply} onOpen={() => {}} />);
-    expect(screen.queryByRole('button', { name: /^Reply/ })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Reply' }));
+    expect(onReply).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('0')).toBeNull();
     await render(<PostCard post={{ ...post(false), replyCount: 2 }} name="Maira" handle="maira" onReply={onReply} onOpen={() => {}} />);
     expect(screen.getByRole('button', { name: 'Reply, 2 replies' })).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();

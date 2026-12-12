@@ -197,15 +197,18 @@ export function PostCard({ post, name, handle, avatarUrl, audience, onOpen, onRe
         </View>
         {post.shelf ? <ShelfPostCard card={post.shelf} /> : null}
         {post.media.length ? <MediaGrid media={post.media} onPress={onMediaPress} /> : null}
-        {/* No row of lone icons on every post (impeccable audit 2026-12-11): the replies' count when there are some,
-            a like button only when likes are on, and the share icon at the end (owner 2026-12-12, X style). Tapping
-            the post opens it with its reply box. */}
-        {(onReply && post.replyCount > 0) || (LIKES_ENABLED && onLike) || onShare ? (
+        {/* The reply icon on every post, with the count once someone replies; it opens the post with its reply box
+            (owner 2026-12-12: "bring it back like before"). A like button only when likes are on, and the share icon
+            at the end (owner 2026-12-12, X style). */}
+        {onReply || (LIKES_ENABLED && onLike) || onShare ? (
           <View className="flex-row items-center gap-10 pt-1">
-            {post.replyCount > 0 ? (
-              <Action icon="chatbubble-outline" label={`Reply, ${post.replyCount} replies`} count={post.replyCount} onPress={onReply} />
-            ) : LIKES_ENABLED ? (
-              <Action icon="chatbubble-outline" label="Reply" onPress={onReply} />
+            {onReply ? (
+              <Action
+                icon="chatbubble-outline"
+                label={post.replyCount > 0 ? `Reply, ${post.replyCount} replies` : 'Reply'}
+                count={post.replyCount}
+                onPress={onReply}
+              />
             ) : null}
             {LIKES_ENABLED ? (
               <Action icon={post.likedByMe ? 'heart' : 'heart-outline'} label={post.likedByMe ? 'Unlike' : 'Like'} count={post.likeCount} active={post.likedByMe} onPress={onLike} />
