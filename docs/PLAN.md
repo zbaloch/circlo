@@ -607,7 +607,7 @@ decoded once more before use. Fixtures in tests are **made-up** exports in the r
 2. **Long text**: imported text up to **5,000 characters** (hand-made posts keep 1,500). The rare longer Facebook
    post is cut at 5,000 with "…".
 3. **Storage**: importing doesn't wait for the storage plans. Imports count toward the same total as everything else
-   (Settings → Storage), with the draft free allowance of **5 GB**. The review screen shows what fits and lets me
+   (Settings → Storage), with the draft free allowance of **5 GB** (500 MB from 1.5.0, owner 2026-12-12). The review screen shows what fits and lets me
    choose (newest first by default); the rest can wait for a paid plan. Checked 2026-12-05: photos and videos already
    live in Hetzner Object Storage, not on the server's disk, so imports need no move.
 4. **Stories**: off by default; one switch turns them on.
@@ -631,11 +631,15 @@ already handled. What changes or is left out:
 | Other people's reshared posts, check-ins, polls, tags of friends, feelings, comments, likes | — | Left out (rule 1; Circlo has no reposts) |
 | Alt text, filters, likes counts | Circlo has none | Dropped |
 
-## Version 1.5.0: Circlo Plus (pricing; owner decisions 2026-12-11, not built yet)
+## Version 1.5.0: Circlo Plus (pricing; owner decisions 2026-12-11 and 2026-12-12, not built yet)
 
-**Decisions (owner 2026-12-11):**
-1. **Storage plans, nothing else.** Everything social (posts, replies, circles, invites, chats, voice messages, calls)
-   and the personal tools (Shelf, Rolodex, Todos, Feeds) stay free for everyone. Ads (owner 2026-12-12, replacing
+**Decisions (owner 2026-12-11, revised 2026-12-12):**
+1. **Storage, original quality and longer videos; nothing social is ever paid for** (owner 2026-12-12, replacing
+   "storage plans, nothing else": "storage alone is not enough because I have data in Facebook from 2008 and it was
+   100MB only"). Free is 500 MB (was 5 GB), photos at up to 2048 px and videos up to 3 minutes; Plus and Family add
+   storage, original-quality photos and videos up to 10 minutes. Viewing is never charged for. Everything social
+   (posts, replies, circles, invites, chats, voice messages, calls) and the personal tools (Shelf, Rolodex, Todos,
+   Feeds) stay free for everyone, and free uploads have no other limits, so people fill their 500 MB early. Ads (owner 2026-12-12, replacing
    "no ads"): none today and not ruled out, but never personalised. Nothing about a person, who they're connected
    with or what they share is ever used to choose an ad or given to advertisers. The website says exactly this
    (its `/no-personalized-ads` page) and never promises "no ads".
@@ -649,32 +653,77 @@ already handled. What changes or is left out:
    and Google Play Billing directly, checked by Circlo's server; Paddle on the web. No RevenueCat.
 
 **Usage on 2026-12-11** (production, totals only): 37 accounts, 0.23 GB between them; 20 keep nothing, 17 under
-100 MB, none over; median 0, mean 6 MB, largest 97 MB. Nobody is near 5 GB, so nothing changes for anyone now; the first
-people to need Plus will most likely be importers (an Instagram history is often several GB).
+100 MB, none over; median 0, mean 6 MB, largest 97 MB. Nobody is over 500 MB, so nothing changes for anyone now. The
+owner's own Facebook history since 2008 is about 100 MB (small old photos), so imports alone won't fill much; photos at
+full resolution and videos will.
 
-### Plans (draft prices in US dollars; stores set local prices from them)
+### Plans (owner 2026-12-12; US dollars, stores set local prices from them)
 
-| Plan | Storage | Monthly | Yearly |
-|---|---|---|---|
-| Free | 5 GB | — | — |
-| Plus | 100 GB | $3.99 | $39.99 |
-| Family | 250 GB shared by up to 6 people | $7.99 | $79.99 |
+| Plan | Storage | Photos | Videos | Monthly | Yearly |
+|---|---|---|---|---|---|
+| Free | 500 MB | up to 2048 px | up to 3 minutes | — | — |
+| Plus | 100 GB | original quality | up to 10 minutes | $3.99 | $39.99 |
+| Family | 250 GB shared by up to 6 people | original quality | up to 10 minutes | $7.99 | $79.99 |
 
+- **First month free** for first-time subscribers (owner 2026-12-12, as FamilyAlbum does): a one-month trial on every
+  plan, monthly or yearly. Paddle: the trial is on the price, so each plan has a price with the trial and one without;
+  the server offers the one without to an account that has had a plan before. Apple and Google: an introductory offer
+  (free, one month) on each product; the stores decide who is eligible.
 - A plan bought anywhere (iPhone, Android or the web) works everywhere: the server keeps it.
 - Family: the buyer adds up to 5 of their connections, who each must accept; together they share 250 GB, and each sees
-  only their own use and the total. Leaving or being removed puts someone back on Free (and paused uploads if over 5 GB).
+  only their own use and the total. Leaving or being removed puts someone back on Free (and paused uploads if over 500 MB).
   Apple's own Family Sharing is switched off for these products (Circlo's family is Circlo accounts).
-- **What it earns** (per month): Plus $3.99 leaves about $3.39 after Apple's or Google's 15% (Small Business Program,
-  subscriptions) or about $3.29 after Paddle's 5% + 50¢. A full 100 GB, kept twice in Hetzner Object Storage, costs
-  about €1.20, so the rule "every paid GB earns at least twice its cost, even when full" holds. No catalogue licences
-  (decision 3): TMDB's alone would have needed about 45 Plus subscribers.
+- **What it earns** (owner 2026-12-12: "a profitable way… 4x of the storage cost of hetzner"). Hetzner Object Storage
+  (its pricing page, 2026-12-12, excl. VAT): €6.49 a month including 1 TB stored and 1 TB downloaded, then €0.0087
+  per TB-hour (about €6.47 per TB-month) and €1 per TB downloaded; requests free. Kept twice, and downloaded about
+  twice a month, a GB costs about $0.016 a month (€1 = $1.08). Plus $3.99 leaves about $3.39 after Apple's or
+  Google's 15% (Small Business Program, subscriptions) or about $3.29 after Paddle's 5% + 50¢; Family $7.99 leaves
+  about $6.79.
+  - **The rule**: at least 4× the storage cost on expected use (a third of the allowance, as paid storage goes) and
+    never a loss even when completely full. Plus: about 7× at 30 GB, 2.1× full. Family: about 5.6× at 75 GB, 1.7×
+    full. 4× even when full would need $7.99 for Plus and $18.99 for Family, well above Snapchat, iCloud and
+    FamilyAlbum (One $2.99, Family $5.99, Family Pro $10.99 a month).
+  - Free costs under 1¢ a person a month even when full; 500 MB is there to make Plus worth having, not to save money.
+  - No catalogue licences to pay for (decision 3): TMDB's alone would have needed about 45 Plus subscribers.
+
+### Original quality, video length and asking (owner 2026-12-12)
+
+- **Photos**: free photos are kept at up to 2048 px on the long side, as every photo is today (`lib/media`, JPEG 0.85;
+  Instagram keeps 1080 px, Facebook 2048). Plus and Family keep the original resolution too (still re-encoded and
+  stripped of EXIF and GPS): a third file, `original`, beside `full` (2048 px, shown in lists) and `preview`. Opening,
+  zooming or saving a photo loads the original when there is one. An original can't be added later: photos posted on
+  Free stay at 2048 px after upgrading, and the explainer says so.
+- **Videos**: free up to 3 minutes, Plus and Family up to 10 (FamilyAlbum: 2 and 10). Today any length up to 512 MB is
+  allowed, so this is new for free accounts. The app checks the length when a video is picked; the server checks the
+  `durationMs` of every video attachment and refuses one over the plan's limit (400 `video_too_long`).
+- **The HD switch**: a small "HD" switch on the composer's photo strip (and in chat), as in WhatsApp. On for Plus and
+  Family. For Free, tapping it opens one sheet: "Photos are saved at up to 2048 px. Plus keeps the full resolution,
+  for printing and zooming in. Photos you've already posted stay as they are", with the plans.
+- **One-time tip**: the first time someone on Free adds a photo larger than 2048 px, one line under the photo strip
+  says it will be saved at 2048 px, with "Plus keeps the original" and "Don't show again". Never again after that.
+- The server refuses an `original` file from an account without Plus or Family (403 `plan_required`), so an older or
+  changed app can't get around it.
+
+### Paddle catalogue (owner 2026-12-12: "production should create the products when I deploy")
+
+- `billing.PaddleCatalog` makes sure Paddle has Circlo's products and prices whenever the server starts, from the list
+  in code (`billing.Plans`): products Plus and Family; for each, monthly and yearly prices, with and without the
+  one-month trial (8 prices). Each carries `custom_data.circlo` (for example `plus.yearly.trial`), which is how it is
+  found again: what exists is left alone, what's missing is created, nothing is deleted. A changed amount creates a
+  new price and archives the old one (current subscribers keep theirs). So the sandbox gets them when the local
+  server starts, and production on its first deploy.
+- `CIRCLO_PADDLE_API_KEY` (in `.env` only) and `CIRCLO_PADDLE_ENV` (`sandbox` or `production`, which picks
+  sandbox-api.paddle.com or api.paddle.com). A sandbox key with `production`, or a live key with `sandbox`, is
+  refused; no key, nothing is done.
+- Prices are tax-exclusive in the US and as Paddle's account settings say elsewhere (`tax_mode: account_setting`);
+  tax category `standard`.
 
 ### Server
 
 - **Plans and allowances**: new tables (new migrations only): `subscriptions` (user, plan `plus`/`family`, source
   `apple`/`google`/`paddle`, the store's subscription id, product, status, current period end, auto-renew, times) and
   `family_members` (a family subscription's members, invited and accepted). `billing.Plans` works out each person's
-  plan and allowance (5 GB, 100 GB, or the family's 250 GB pool, summed over its members) from these only.
+  plan and allowance (500 MB, 100 GB, or the family's 250 GB pool, summed over its members) from these only.
 - **Every upload is checked**, not only imports: `POST /v1/media/uploads` refuses photos, videos and audio that
   would take me over my allowance with 413 `storage_full` (avatars exempt). Used bytes are counted as in
   `StorageController`. Older apps show their usual "couldn't upload" for it; 1.5 apps say why and offer Plus.
@@ -697,12 +746,12 @@ people to need Plus will most likely be importers (an Instagram history is often
 
 ### App and web app
 
-- **Settings → Storage**: a bar, "1.2 GB of 5 GB", and the plans. **Plans screen** (`/plans`): Plus and Family,
+- **Settings → Storage**: a bar, "120 MB of 500 MB", and the plans. **Plans screen** (`/plans`): Plus and Family,
   monthly or yearly, what each gives, Restore purchases, and links to the Terms and Privacy Policy (Apple requires
   them on the purchase screen). Family: add from my connections, see who accepted, remove; members can leave.
 - **Asking at the right moment, never nagging**: at 80% a quiet line on the Storage screen; when an upload is paused,
-  the composer and chat say so with "Get more storage"; the importer's review screen says "14 GB found; 5 GB fit for
-  free" with Plus beside it. No pop-ups, badges or emails about it.
+  the composer and chat say so with "Get more storage"; the importer's review screen says "1.4 GB found; 500 MB fit
+  for free" with Plus beside it; the HD switch and the one-time tip (above). No pop-ups, badges or emails about it.
 - **In-app purchases**: a StoreKit/Play Billing module that works with Expo SDK 58 (check `expo-iap` and
   `react-native-iap` when building); needs a native build. iOS products in one subscription group, "Circlo Plus":
   `plus.monthly`, `plus.yearly`, `family.monthly`, `family.yearly`; the same ids on Google Play.
@@ -716,8 +765,10 @@ people to need Plus will most likely be importers (an Instagram history is often
   products with prices, App Store Server Notifications URL, an App Store Server API key.
 - Google: payments profile and merchant account, the subscription products, Real-time developer notifications
   (Pub/Sub topic), a service account for the Play Developer API (the same one could later publish releases).
-- Paddle: apply and confirm onboarding works for a seller in Bahrain (Paddle sells to Bahrain; seller onboarding
-  isn't spelled out), products and prices, webhook secret.
+- Paddle: a Circlo account of its own (not RiskRegisterHQ's: one account has one legal name and one card-statement
+  descriptor, "PADDLE.NET* CIRCLO"), signed up as billing@hellocirclo.com; website approval for hellocirclo.com and
+  app.hellocirclo.com; confirm onboarding works for a seller in Bahrain; the API key in the server's `.env`
+  (products and prices are made by the server, above); webhook secret. A sandbox account exists (2026-12-12).
 - Catalogue licences signed (decision 3).
 - Terms of Use: plans, auto-renewal, cancelling, refunds (by the stores, or Paddle on the web), what happens over the
   allowance. Privacy Policy: purchase records and who handles payments. Store labels: Apple "Purchases" (linked to the
