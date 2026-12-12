@@ -89,6 +89,11 @@ circlo:
     tmdb-token: ${CIRCLO_TMDB_TOKEN:}
     igdb-client-id: ${CIRCLO_IGDB_CLIENT_ID:}
     igdb-client-secret: ${CIRCLO_IGDB_CLIENT_SECRET:}
+  # Web payments (billing.PaddleCatalog makes Circlo's products and prices in Paddle at start). Off without a key; the
+  # environment (sandbox or production) picks Paddle's address and must match the key.
+  paddle:
+    api-key: ${CIRCLO_PADDLE_API_KEY:}
+    environment: ${CIRCLO_PADDLE_ENV:sandbox}
   # 1:1 audio and video calls (peer-to-peer WebRTC; calls.LiveCalls). Off unless enabled. The TURN server (coturn, see
   # docs/ops/coturn.md): its comma-separated stun:/turn:/turns: URLs and its static-auth-secret, for short-lived
   # credentials. Without a secret only the stun: URLs are offered; on a LAN calls connect without any.
