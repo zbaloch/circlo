@@ -37,12 +37,13 @@ public class PostAccess {
      * their own replies, the post author's, and replies from people they're connected with or the author has put in
      * exactly the same circles as them, as the circles are now; the post's author sees every reply. The same on circle posts and Everyone posts.
      * Without this, Close Friends would learn who in Family the post also went to, and someone sharing one circle
-     * would meet people from the author's other circles.
+     * would meet people from the author's other circles. A reply marked as spam (`spam_at`, owner 2026-12-17) is seen
+     * only by its writer, not even by the post's author.
      */
     public static String replyVisibleTo(String viewer) {
         // An answer to a reply (owner request 2026-11-07) must also pass for the writer of the top reply it hangs from,
         // so it stays in that reply's circle however deep it goes.
-        return "(" + writerVisibleTo(viewer, "r.author_id") + " AND (r.scope_author_id IS NULL OR "
+        return "((r.spam_at IS NULL OR r.author_id = " + viewer + ") AND " + writerVisibleTo(viewer, "r.author_id") + " AND (r.scope_author_id IS NULL OR "
                 + writerVisibleTo(viewer, "r.scope_author_id") + "))";
     }
 

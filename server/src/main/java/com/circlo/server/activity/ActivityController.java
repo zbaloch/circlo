@@ -83,7 +83,7 @@ public class ActivityController {
                   SELECT 'reply' AS kind, r.post_id, """ + POST_TEXT + """
                     AS post_body, r.author_id AS actor, r.id AS reply_id, r.body AS reply_body, r.created_at
                     FROM post_replies r JOIN posts p ON p.id = r.post_id
-                   WHERE p.author_id = ? AND r.author_id <> ? AND r.created_at < ?
+                   WHERE p.author_id = ? AND r.author_id <> ? AND r.created_at < ? AND r.spam_at IS NULL
                   UNION ALL
                   SELECT 'like', l.post_id, """ + POST_TEXT + """
                     , l.liker_id, NULL, NULL, l.created_at
@@ -174,7 +174,7 @@ public class ActivityController {
                 count("SELECT COUNT(*) FROM friendships WHERE user_b = ? AND (status = 'pending' OR via_link = TRUE) AND created_at > ? AND user_a" + notBlocked, me, t, me)
                         + count("SELECT COUNT(*) FROM friendships WHERE user_a = ? AND status = 'accepted' AND accepted_at > ? AND user_b" + notBlocked, me, t, me),
                 count("SELECT COUNT(*) FROM post_replies r JOIN posts p ON p.id = r.post_id WHERE p.author_id = ? AND r.author_id <> ? "
-                        + "AND r.created_at > ? AND r.author_id" + notBlocked, me, me, t, me),
+                        + "AND r.created_at > ? AND r.spam_at IS NULL AND r.author_id" + notBlocked, me, me, t, me),
                 count("SELECT COUNT(*) FROM post_likes l JOIN posts p ON p.id = l.post_id WHERE p.author_id = ? AND l.liker_id <> ? "
                         + "AND l.created_at > ? AND l.liker_id" + notBlocked, me, me, t, me),
                 count("SELECT COUNT(*) FROM chat_messages m JOIN chat_members c ON c.chat_id = m.chat_id AND c.user_id = ? "
