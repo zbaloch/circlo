@@ -19,8 +19,11 @@ public class PostAccess {
     public static final String FRIENDS = "(SELECT user_b FROM friendships WHERE user_a = ? AND status = 'accepted' "
             + "UNION SELECT user_a FROM friendships WHERE user_b = ? AND status = 'accepted')";
 
-    /** True for posts `p` the viewer may see; bind with {@link #visibleArgs}. */
-    public static final String VISIBLE = "(p.author_id = ? OR (p.author_id IN " + FRIENDS + " AND (p.audience = 'everyone' OR "
+    /**
+     * True for posts `p` the viewer may see; bind with {@link #visibleArgs}. A post marked as spam (`spam_at`, owner
+     * 2026-12-17) is seen only by its author.
+     */
+    public static final String VISIBLE = "(p.author_id = ? OR (p.spam_at IS NULL AND p.author_id IN " + FRIENDS + " AND (p.audience = 'everyone' OR "
             + "(p.audience = 'circles' AND EXISTS (SELECT 1 FROM post_circles pc JOIN circle_members cm ON cm.owner_id = p.author_id "
             + "AND cm.circle_id = pc.circle_id WHERE pc.post_id = p.id AND cm.member_id = ?)))))";
 

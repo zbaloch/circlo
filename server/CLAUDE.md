@@ -36,6 +36,8 @@
   Responses about other people use `People.Person` (name, username, photo), never their email. The only signed-out
   read of a person is `GET /v1/invites/{token}/card` (name and photo of a current link's owner, for link previews).
   `GET /v1/admin/growth` (admins by email, `growth.Admins`) returns counts only, never about one person.
+  Spam (owner 2026-12-17, V62): a post with `spam_at` set (by hand in the database) is seen only by its author;
+  `PostAccess.VISIBLE` hides it from everyone else, so any new read of posts must go through it.
 - Passwords: Argon2id via `auth.PasswordHasher` only; never stored, logged or returned. Emailed codes are stored only
   as hashes (`auth.EmailCodes`). Refresh tokens, invite tokens and check tokens are stored only as SHA-256.
 - Email goes through `mail.EmailSender` (SMTP in production; `circlo.mail.mode=log` prints to the console in the
