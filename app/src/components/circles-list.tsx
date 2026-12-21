@@ -24,7 +24,7 @@ export function CirclesList({ book }: { book: AddressBook }) {
     <View>
       <Text className="pb-2 text-muted dark:text-muted-dark">
         Posts to a circle are seen only by the people in it. Put someone in as many circles as you like; changes are
-        silent: nobody is told, and Circlo can’t see them either.
+        silent: nobody is told.
       </Text>
       <View className={row}>
         <AudienceBadge book={book} audience={ONLY_ME} />
