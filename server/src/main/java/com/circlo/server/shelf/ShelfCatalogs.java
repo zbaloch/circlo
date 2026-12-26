@@ -11,6 +11,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -34,11 +36,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Searches the catalogues Shelf uses, all free for any use, so Circlo can take money without a catalogue licence
- * (owner 2026-12-12: films, TV, games and music moved off TMDB, IGDB and MusicBrainz, whose terms need paid licences
- * for commercial use): Open Library for books, Wikidata (CC0) for films, games, albums, songs and things, with photos
- * and the odd free poster from Wikimedia Commons (credited), and TVmaze (CC BY-SA, credited in Settings → About) for
- * series. Circlo's server asks, never the phone, with a user agent that says nothing about who asked, so the catalogues
+ * Searches the catalogues Shelf uses: Open Library for books, TMDB for films and IGDB for games (back since 2026-12-26,
+ * for their posters and covers), Wikidata (CC0) for albums, songs and things, with photos from Wikimedia Commons
+ * (credited), and TVmaze (CC BY-SA, credited in Settings → About) for series. TMDB and IGDB are free only while Circlo
+ * takes no money: before the first sale they need a licence, or their keys taken out, when films and games come from
+ * Wikidata instead (as between 2026-12-12 and 2026-12-26), without posters. Circlo's server asks, never the phone, with a user agent that says nothing about who asked, so the catalogues
  * never learn who searches for what; queries are never logged. Answers are kept for a day and shared by everyone. What
  * was answered is remembered for a day so adding an entry takes its title and cover from the catalogue, not from the app.
  */
@@ -62,8 +64,8 @@ public class ShelfCatalogs {
      * What people want to know before picking something up (owner 2026-12-02): a film's, series' or game's age rating
      * in my country (US when mine has none; {@code ratingCountry} says whose), how much people liked it, and whether an
      * album or song is explicit (no free source says since 2026-12-12, so always null). Any of them null when the
-     * catalogue doesn't say. {@code score} is a book's readers' rating only; films', series' and games' scores are in
-     * {@code scores} (owner 2026-12-12: IMDb, Rotten Tomatoes, Metacritic, else TVmaze), which apps from before 1.5
+     * catalogue doesn't say. {@code score} is a book's readers' or a film's TMDB rating; other scores are in
+     * {@code scores} (owner 2026-12-12: IMDb, Rotten Tomatoes, Metacritic, else TVmaze), which apps from before 1.4.2
      * don't read, so they never label one as another's.
      */
     public record Facts(String ageRating, String ratingCountry, Score score, Boolean explicit, List<Score> scores) {
@@ -73,7 +75,7 @@ public class ShelfCatalogs {
     /**
      * A rating: {@code value} out of {@code outOf} from {@code votes} people or reviews (0 when the catalogue doesn't
      * say), on {@code source}: openlibrary (readers), imdb (users), rottentomatoes (the share of critics' reviews that
-     * are positive, out of 100), metacritic (critics' average, out of 100), tvmaze (users).
+     * are positive, out of 100), metacritic (critics' average, out of 100), tvmaze (users), tmdb (users).
      */
     public record Score(double value, int outOf, int votes, String source) {}
 
@@ -85,6 +87,7 @@ public class ShelfCatalogs {
     /** Fewer votes or reviews than this say little: no score is shown. */
     static final int MIN_OPEN_LIBRARY_VOTES = 3;
     static final int MIN_IMDB_VOTES = 10;
+    static final int MIN_TMDB_VOTES = 10;
     static final int MIN_CRITIC_REVIEWS = 5;
 
     static final int MAX_RESULTS = 10;
@@ -98,6 +101,9 @@ public class ShelfCatalogs {
     private final Cache<String, Found> answered = Caffeine.newBuilder().maximumSize(100_000).expireAfterWrite(Duration.ofDays(1)).build();
     // Facts by catalogue entry, kept a day and shared by everyone like searches (empty when the catalogue doesn't say).
     private final Cache<String, Optional<?>> facts = Caffeine.newBuilder().maximumSize(50_000).expireAfterWrite(Duration.ofDays(1)).build();
+
+    private volatile String twitchToken;
+    private volatile Instant twitchExpires = Instant.EPOCH;
 
     public ShelfCatalogs(ShelfProperties props) {
         this.props = props;
@@ -125,6 +131,12 @@ public class ShelfCatalogs {
                 case "book" -> openLibrary(get(props.openLibraryUrl() + "/search.json?q=" + enc(q)
                         + "&fields=key,title,author_name,first_publish_year,cover_i&limit=" + MAX_RESULTS, null));
                 case "film", "game", "album", "song" -> {
+                    if (kind.equals("film") && props.tmdb()) {
+                        yield tmdb(tmdbSearch(q));
+                    }
+                    if (kind.equals("game") && props.igdb()) {
+                        yield igdb(igdbGames(igdbBody(q)));
+                    }
                     Works w = wikidataWorks(WikiKind.of(kind), q);
                     complete = w.complete();
                     yield w.found();
@@ -153,8 +165,8 @@ public class ShelfCatalogs {
 
     /**
      * The kind a catalogue entry is, or null when the source or id isn't one Shelf uses. A Wikidata film, game, album or
-     * song is "film:Q…" (and so on), so it can't be mistaken for a thing. TMDB, IGDB and MusicBrainz entries (until
-     * 2026-12-12) are none of these: {@link ShelfCatalogMove} moves them.
+     * song is "film:Q…" (and so on), so it can't be mistaken for a thing. TMDB has films only ("movie:603"); its series
+     * and MusicBrainz's entries (until 2026-12-12) are none of these: {@link ShelfCatalogMove} moves them.
      */
     public static String kindOf(String source, String sourceId) {
         if (source == null || sourceId == null) {
@@ -165,14 +177,17 @@ public class ShelfCatalogs {
             case "wikidata" -> sourceId.matches("Q\\d{1,12}") ? "thing"
                     : WIKIDATA_WORK.matcher(sourceId).matches() ? sourceId.substring(0, sourceId.indexOf(':')) : null;
             case "tvmaze" -> sourceId.matches("\\d{1,12}") ? "series" : null;
+            case "tmdb" -> sourceId.matches("movie:\\d{1,12}") ? "film" : null;
+            case "igdb" -> sourceId.matches("\\d{1,12}") ? "game" : null;
             default -> null;
         };
     }
 
     /**
      * Facts about a catalogue entry for someone in {@code country} (two letters, or null). Films', series' and games'
-     * age ratings and review scores come from Wikidata (a series found by the IMDb id TVmaze gives). Every catalogue is
-     * asked by the server; my country never leaves Circlo (Wikidata answers for all countries at once). {@code title}
+     * age ratings and review scores come from Wikidata (a series found by the IMDb id TVmaze gives, a TMDB film by TMDB's,
+     * with TMDB's own age ratings and score, an IGDB game by IGDB's name for it). Every catalogue is asked by the
+     * server; my country never leaves Circlo (each answers for all countries at once). {@code title}
      * and {@code byline} are no longer needed (they found music on Deezer, until 2026-12-12).
      */
     public Facts facts(String source, String sourceId, String title, String byline, String country) {
@@ -183,6 +198,14 @@ public class ShelfCatalogs {
         try {
             return switch (kind) {
                 case "film", "game" -> {
+                    if (source.equals("tmdb")) {
+                        yield props.tmdb() ? tmdbFacts(sourceId, country) : Facts.NONE;
+                    }
+                    if (source.equals("igdb")) {
+                        Screen s = props.igdb() ? remember("igdb:" + sourceId, () -> igdbScreen(sourceId)) : Screen.NONE;
+                        String[] rating = ratingFor(s.ratings(), country);
+                        yield new Facts(rating[0], rating[1], null, null, s.scores());
+                    }
                     String qid = sourceId.substring(sourceId.indexOf(':') + 1);
                     Screen s = remember("wikidata:" + sourceId, () -> wikidataScreen(sparql(screenQuery(qid, null, kind)), kind));
                     String[] rating = ratingFor(s.ratings(), country);
@@ -257,8 +280,11 @@ public class ShelfCatalogs {
      * they get here.
      */
     static String screenQuery(String qid, String imdb, String kind) {
+        return screenQuery(qid != null ? "VALUES ?item { wd:" + qid + " }" : "?item wdt:P345 \"" + imdb + "\" .", kind);
+    }
+
+    private static String screenQuery(String item, String kind) {
         boolean game = kind.equals("game");
-        String item = qid != null ? "VALUES ?item { wd:" + qid + " }" : "?item wdt:P345 \"" + imdb + "\" .";
         StringBuilder props = new StringBuilder();
         (game ? GAME_RATINGS : FILM_RATINGS).forEach((p, countries) -> countries.forEach(country ->
                 props.append("(p:").append(p).append(" ps:").append(p).append(" \"").append(country).append("\") ")));
@@ -422,6 +448,66 @@ public class ShelfCatalogs {
         return new Screen(s.ratings(), List.copyOf(scores));
     }
 
+    /** What TMDB says about a film: its age ratings by country, its audience score, and which it is on IMDb. */
+    record TmdbFilm(Map<String, String> ratings, Score score, String imdb) {}
+
+    /**
+     * A TMDB film's facts: TMDB's age ratings (Wikidata's where TMDB has none) and audience score, with the IMDb and
+     * Rotten Tomatoes scores of the Wikidata item with its IMDb id. When only Wikidata doesn't answer, TMDB's stand alone.
+     */
+    private Facts tmdbFacts(String sourceId, String country) throws Unavailable {
+        TmdbFilm film = remember("tmdb:" + sourceId, () -> tmdbFilm(get(props.tmdbUrl() + "/3/movie/" + sourceId.substring("movie:".length())
+                + "?append_to_response=release_dates", tmdbAuth())));
+        Screen s = Screen.NONE;
+        if (film.imdb() != null) {
+            try {
+                s = remember("imdb:" + film.imdb(), () -> wikidataScreen(sparql(screenQuery(null, film.imdb(), "film"), DETAILS_WAIT), "film"));
+            } catch (Unavailable e) {
+                s = Screen.NONE; // not kept: the next look tries again
+            }
+        }
+        Map<String, String> ratings = new HashMap<>(s.ratings());
+        ratings.putAll(film.ratings());
+        String[] rating = ratingFor(ratings, country);
+        return new Facts(rating[0], rating[1], film.score(), null, s.scores());
+    }
+
+    /** From a TMDB film with its release dates: a country's cinema certification (type 3) if it has one, else its first. */
+    static TmdbFilm tmdbFilm(JsonNode root) {
+        Map<String, String> ratings = new HashMap<>();
+        for (JsonNode c : root.path("release_dates").path("results")) {
+            String country = string(c, "iso_3166_1");
+            if (country == null || !country.matches("[A-Za-z]{2}")) {
+                continue;
+            }
+            String best = null;
+            for (JsonNode d : c.path("release_dates")) {
+                String cert = string(d, "certification");
+                if (cert != null && (best == null || d.path("type").asInt(0) == 3)) {
+                    best = cert;
+                }
+            }
+            if (best != null && best.length() <= 12) {
+                ratings.put(country.toUpperCase(Locale.ROOT), best);
+            }
+        }
+        JsonNode average = root.path("vote_average");
+        JsonNode votes = root.path("vote_count");
+        Score score = average.isNumber() && votes.isNumber() && votes.asInt() >= MIN_TMDB_VOTES && average.asDouble() > 0
+                ? new Score(Math.round(average.asDouble() * 10) / 10.0, 10, votes.asInt(), "tmdb") : null;
+        String imdb = string(root, "imdb_id");
+        return new TmdbFilm(Map.copyOf(ratings), score, imdb != null && imdb.matches("tt\\d{1,12}") ? imdb : null);
+    }
+
+    private static final Pattern IGDB_SLUG = Pattern.compile("[a-z0-9-]{1,200}");
+
+    /** An IGDB game's age ratings and Metacritic score, from the Wikidata item with IGDB's name (slug) for it (P5794). */
+    private Screen igdbScreen(String id) throws Unavailable {
+        String slug = string(igdbGames("fields slug; where id = " + id + ";").path(0), "slug");
+        return slug == null || !IGDB_SLUG.matcher(slug).matches() ? Screen.NONE
+                : wikidataScreen(sparql(screenQuery("?item wdt:P5794 \"" + slug + "\" .", "game")), "game");
+    }
+
     /** Open Library readers' star rating (out of 5) for a work. */
     static Score openLibraryRating(JsonNode root) {
         JsonNode summary = root.path("summary");
@@ -483,6 +569,55 @@ public class ShelfCatalogs {
         String poster = string(show.path("image"), "medium");
         return new Found("series", "tvmaze", Long.toString(id.asLong()), name, byline, year(string(show, "premiered")),
                 poster != null && poster.matches("https://static\\.tvmaze\\.com/[A-Za-z0-9/._-]+") ? poster : null);
+    }
+
+    /** Films from a TMDB search. TMDB's search doesn't say who directed them. */
+    static List<Found> tmdb(JsonNode root) {
+        List<Found> out = new ArrayList<>();
+        for (JsonNode r : root.path("results")) {
+            Found f = tmdbFound(r);
+            if (f != null) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    /** One TMDB film, from a search or its own page: "movie:603", its title, year and poster. */
+    static Found tmdbFound(JsonNode film) {
+        JsonNode id = film.path("id");
+        String title = string(film, "title");
+        if (!id.isNumber() || title == null) {
+            return null;
+        }
+        String poster = string(film, "poster_path");
+        return new Found("film", "tmdb", "movie:" + id.asLong(), title, null, year(string(film, "release_date")),
+                poster != null && poster.matches("/[A-Za-z0-9._-]+") ? "https://image.tmdb.org/t/p/w342" + poster : null);
+    }
+
+    /** Games from IGDB: name, developer, the year first released, cover. */
+    static List<Found> igdb(JsonNode root) {
+        List<Found> out = new ArrayList<>();
+        for (JsonNode g : root) {
+            JsonNode id = g.path("id");
+            String name = string(g, "name");
+            if (!id.isNumber() || name == null) {
+                continue;
+            }
+            String developer = null;
+            for (JsonNode c : g.path("involved_companies")) {
+                if (c.path("developer").asBoolean(false) && string(c.path("company"), "name") != null) {
+                    developer = string(c.path("company"), "name");
+                    break;
+                }
+            }
+            JsonNode released = g.path("first_release_date");
+            Integer year = released.isNumber() ? Instant.ofEpochSecond(released.asLong()).atZone(ZoneOffset.UTC).getYear() : null;
+            String image = string(g.path("cover"), "image_id");
+            out.add(new Found("game", "igdb", Long.toString(id.asLong()), name, developer, year,
+                    image != null && image.matches("[A-Za-z0-9]+") ? "https://images.igdb.com/igdb/image/upload/t_cover_big/" + image + ".jpg" : null));
+        }
+        return out;
     }
 
     private static String string(JsonNode node, String field) {
@@ -834,6 +969,89 @@ public class ShelfCatalogs {
         return wikidata(search, files, credits);
     }
 
+    // ---------- back to TMDB and IGDB (owner 2026-12-26) ----------
+
+    /**
+     * Where Wikidata's films and games are on TMDB and IGDB, by "source:sourceId": by the id Wikidata records (P4947,
+     * P5794), else by title when the year agrees. Only those found are in it, and only of a kind whose catalogue has a
+     * key; the rest stay as they are. Used only by {@link ShelfCatalogMove}.
+     */
+    Map<String, Found> returned(Collection<Old> olds) throws Unavailable {
+        Map<String, Found> out = new HashMap<>();
+        for (WikiKind k : List.of(WikiKind.FILM, WikiKind.GAME)) {
+            if (!(k == WikiKind.FILM ? props.tmdb() : props.igdb())) {
+                continue;
+            }
+            List<Old> mine = olds.stream().filter(o -> k.kind.equals(kindOf(o.source(), o.sourceId()))).toList();
+            for (int i = 0; i < mine.size(); i += 50) {
+                List<Old> chunk = mine.subList(i, Math.min(mine.size(), i + 50));
+                Map<String, String> ids = marks(sparql(marksQuery(chunk.stream().map(o -> qid(o.sourceId())).distinct().toList(), k)));
+                for (Old o : chunk) {
+                    String id = ids.get(qid(o.sourceId()));
+                    try {
+                        Optional<Found> f = id == null ? Optional.empty() : byMark(k, id);
+                        if (f.isEmpty()) {
+                            f = withCover(o);
+                        }
+                        f.ifPresent(x -> out.put(o.source() + ":" + o.sourceId(), x));
+                    } catch (Unavailable e) {
+                        // left out: tried again next time
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String qid(String sourceId) {
+        return sourceId.substring(sourceId.indexOf(':') + 1);
+    }
+
+    /** A SPARQL query for these items' TMDB or IGDB ids. */
+    static String marksQuery(List<String> qids, WikiKind k) {
+        return "SELECT ?item ?mark WHERE { VALUES ?item { " + qids.stream().map(q -> "wd:" + q).collect(Collectors.joining(" "))
+                + " } ?item wdt:" + k.mark + " ?mark }";
+    }
+
+    /** Wikidata id → TMDB or IGDB id, from {@link #marksQuery}'s answer. */
+    static Map<String, String> marks(JsonNode root) {
+        Map<String, String> out = new HashMap<>();
+        for (JsonNode b : root.path("results").path("bindings")) {
+            String item = binding(b, "item");
+            String mark = binding(b, "mark");
+            if (item != null && mark != null) {
+                out.putIfAbsent(item.substring(item.lastIndexOf('/') + 1), mark);
+            }
+        }
+        return out;
+    }
+
+    private Optional<Found> byMark(WikiKind k, String id) throws Unavailable {
+        pause();
+        if (k == WikiKind.FILM) {
+            return id.matches("\\d{1,12}") ? Optional.ofNullable(tmdbFound(get(props.tmdbUrl() + "/3/movie/" + id, tmdbAuth()))) : Optional.empty();
+        }
+        return IGDB_SLUG.matcher(id).matches()
+                ? igdb(igdbGames(IGDB_FIELDS + "where slug = \"" + id + "\"; limit 1;")).stream().findFirst() : Optional.empty();
+    }
+
+    /**
+     * A film or game found on TMDB or IGDB by its title: the first with the same title and the same year, a cover, and
+     * the same developer when both say. Without a year nothing is taken: too many share a title.
+     */
+    Optional<Found> withCover(Old o) throws Unavailable {
+        boolean film = o.kind().equals("film");
+        if (o.title() == null || o.title().isBlank() || o.year() == null || !(film ? props.tmdb() : o.kind().equals("game") && props.igdb())) {
+            return Optional.empty();
+        }
+        pause();
+        String q = o.title().length() > 100 ? o.title().substring(0, 100) : o.title();
+        return (film ? tmdb(tmdbSearch(q)) : igdb(igdbGames(igdbBody(q)))).stream()
+                .filter(f -> f.cover() != null && f.year() != null
+                        && sameWork(f.byline() == null ? new Old(null, null, o.kind(), o.title(), null, o.year()) : o, f))
+                .findFirst();
+    }
+
     // ---------- leaving TMDB, IGDB and MusicBrainz (owner 2026-12-12) ----------
 
     /** A Shelf entry from a catalogue Circlo no longer uses, as it's stored: where to find it again. */
@@ -1036,6 +1254,49 @@ public class ShelfCatalogs {
 
     private static String enc(String s) {
         return URLEncoder.encode(s, StandardCharsets.UTF_8);
+    }
+
+    private static final String IGDB_FIELDS = "fields name,first_release_date,cover.image_id,involved_companies.company.name,"
+            + "involved_companies.developer; ";
+
+    /** An IGDB search: the words inside quotes, with quotes and backslashes taken out so they can't end the string. */
+    static String igdbBody(String q) {
+        return "search \"" + q.replace("\"", "").replace("\\", "").strip() + "\"; " + IGDB_FIELDS + "where version_parent = null; limit "
+                + MAX_RESULTS + ";";
+    }
+
+    private JsonNode igdbGames(String body) throws Unavailable {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(props.igdbUrl() + "/v4/games")).timeout(TIMEOUT)
+                .header("User-Agent", USER_AGENT).header("Accept", "application/json").header("Client-ID", props.igdbClientId())
+                .header("Authorization", "Bearer " + twitchToken()).POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        return send(request);
+    }
+
+    /** IGDB's access token from Twitch (client credentials), kept until shortly before it expires. */
+    private synchronized String twitchToken() throws Unavailable {
+        if (twitchToken != null && Instant.now().isBefore(twitchExpires)) {
+            return twitchToken;
+        }
+        HttpRequest request = HttpRequest.newBuilder(URI.create(props.twitchUrl() + "/oauth2/token?client_id=" + enc(props.igdbClientId())
+                + "&client_secret=" + enc(props.igdbClientSecret()) + "&grant_type=client_credentials")).timeout(TIMEOUT)
+                .header("User-Agent", USER_AGENT).POST(HttpRequest.BodyPublishers.noBody()).build();
+        JsonNode res = send(request);
+        String token = string(res, "access_token");
+        if (token == null) {
+            throw new Unavailable();
+        }
+        long seconds = res.path("expires_in").isNumber() ? res.path("expires_in").asLong() : 3600;
+        twitchToken = token;
+        twitchExpires = Instant.now().plusSeconds(Math.max(60, seconds - 600));
+        return token;
+    }
+
+    private JsonNode tmdbSearch(String q) throws Unavailable {
+        return get(props.tmdbUrl() + "/3/search/movie?include_adult=false&page=1&query=" + enc(q), tmdbAuth());
+    }
+
+    private String[] tmdbAuth() {
+        return new String[] {"Authorization", "Bearer " + props.tmdbToken()};
     }
 
     /** A catalogue that couldn't be asked or didn't answer properly. */

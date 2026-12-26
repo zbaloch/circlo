@@ -312,6 +312,36 @@ class ShelfCatalogsTest {
     }
 
     @Test
+    void readsATmdbFilmsRatingsScoreAndImdbId() {
+        ShelfCatalogs.TmdbFilm f = ShelfCatalogs.tmdbFilm(json("""
+                {"id": 1, "imdb_id": "tt3464902", "vote_average": 7.04, "vote_count": 6000, "release_dates": {"results": [
+                  {"iso_3166_1": "GB", "release_dates": [{"certification": "18", "type": 5}, {"certification": "15", "type": 3}]},
+                  {"iso_3166_1": "US", "release_dates": [{"certification": "", "type": 3}, {"certification": "R", "type": 4}]},
+                  {"iso_3166_1": "FR", "release_dates": [{"certification": "", "type": 3}]}]}}"""));
+        assertThat(f.ratings()).isEqualTo(java.util.Map.of("GB", "15", "US", "R"));
+        assertThat(f.score()).isEqualTo(new ShelfCatalogs.Score(7.0, 10, 6000, "tmdb"));
+        assertThat(f.imdb()).isEqualTo("tt3464902");
+        // Too few votes say little, and an odd IMDb id is never put in a query.
+        ShelfCatalogs.TmdbFilm odd = ShelfCatalogs.tmdbFilm(json("""
+                {"id": 2, "imdb_id": "tt1\\" }", "vote_average": 9, "vote_count": 3}"""));
+        assertThat(odd.score()).isNull();
+        assertThat(odd.imdb()).isNull();
+    }
+
+    @Test
+    void takesOnlyPlainPosterAndCoverAddresses() {
+        assertThat(ShelfCatalogs.tmdbFound(json("""
+                {"id": 603, "title": "The Matrix", "release_date": "1999-03-31", "poster_path": "/a_b.jpg"}""")))
+                .isEqualTo(new ShelfCatalogs.Found("film", "tmdb", "movie:603", "The Matrix", null, 1999, "https://image.tmdb.org/t/p/w342/a_b.jpg"));
+        assertThat(ShelfCatalogs.tmdbFound(json("""
+                {"id": 603, "title": "The Matrix", "poster_path": "//evil.example/x?y"}""")).cover()).isNull();
+        assertThat(ShelfCatalogs.igdb(json("""
+                [{"id": 1331, "name": "Limbo", "first_release_date": 1279670400, "cover": {"image_id": "../x"}}]""")).get(0))
+                .isEqualTo(new ShelfCatalogs.Found("game", "igdb", "1331", "Limbo", null, 2010, null));
+        assertThat(ShelfCatalogs.igdbBody("a\"; fields *; where \\ x")).startsWith("search \"a; fields *; where  x\"; fields name,");
+    }
+
+    @Test
     void sourcesBelongToOneKind() {
         assertThat(ShelfCatalogs.kindOf("openlibrary", "OL1W")).isEqualTo("book");
         assertThat(ShelfCatalogs.kindOf("wikidata", "film:Q25188")).isEqualTo("film");
@@ -323,11 +353,14 @@ class ShelfCatalogsTest {
         assertThat(ShelfCatalogs.kindOf("wikidata", "album:Q173643")).isEqualTo("album");
         assertThat(ShelfCatalogs.kindOf("wikidata", "song:Q1")).isEqualTo("song");
         assertThat(ShelfCatalogs.kindOf("wikidata", "thing:Q1")).isNull();
-        // TMDB, IGDB and MusicBrainz entries are moved off (ShelfCatalogMove); none is taken any more.
-        assertThat(ShelfCatalogs.kindOf("tmdb", "movie:1")).isNull();
+        // TMDB for films and IGDB for games, back since 2026-12-26; TMDB's series and MusicBrainz's entries stay moved off.
+        assertThat(ShelfCatalogs.kindOf("tmdb", "movie:1")).isEqualTo("film");
+        assertThat(ShelfCatalogs.kindOf("tmdb", "tv:1")).isNull();
+        assertThat(ShelfCatalogs.kindOf("tmdb", "movie:x")).isNull();
+        assertThat(ShelfCatalogs.kindOf("igdb", "1")).isEqualTo("game");
+        assertThat(ShelfCatalogs.kindOf("igdb", "limbo")).isNull();
         assertThat(ShelfCatalogs.kindOf("musicbrainz", "9162580e-5df4-32de-80cc-f45a8d8a9b1d")).isNull();
         assertThat(ShelfCatalogs.kindOf("musicbrainz", "recording:x")).isNull();
-        assertThat(ShelfCatalogs.kindOf("igdb", "1")).isNull();
         assertThat(ShelfCatalogs.kindOf("steam", "1")).isNull();
     }
 }
