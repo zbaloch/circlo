@@ -518,7 +518,7 @@ export type ShelfFacts = {
   ageRating: string | null;
   /** Whose rating it is: mine, or the US one when my country has none. */
   ratingCountry: string | null;
-  /** A book's readers' rating (Open Library). */
+  /** A book's readers' rating (Open Library), or a film's TMDB rating, shown only when there's no IMDb one. */
   score: ShelfScore | null;
   /** Whether music is explicit; null since 2026-12-12 (Deezer, which said so, went with MusicBrainz). */
   explicit: boolean | null;
@@ -527,7 +527,7 @@ export type ShelfFacts = {
 };
 
 /** A rating out of `outOf` from `votes` people or reviews (0 when the catalogue doesn't say). */
-export type ShelfScore = { value: number; outOf: number; votes: number; source: 'openlibrary' | 'imdb' | 'rottentomatoes' | 'tvmaze' | 'metacritic' };
+export type ShelfScore = { value: number; outOf: number; votes: number; source: 'openlibrary' | 'tmdb' | 'imdb' | 'rottentomatoes' | 'tvmaze' | 'metacritic' };
 
 /** One badge under an entry: the words shown, and what a screen reader says. Scores are plain text, the rest boxed. */
 export type FactBadge = { key: 'rating' | 'explicit' | `score-${string}`; text: string; label: string; star?: boolean };
@@ -535,6 +535,7 @@ export type FactBadge = { key: 'rating' | 'explicit' | `score-${string}`; text: 
 /** Where each score comes from, and who gave it. */
 const SCORE_FROM: Record<ShelfScore['source'], { where: string; who: string }> = {
   openlibrary: { where: 'Open Library', who: 'readers' },
+  tmdb: { where: 'TMDB', who: 'ratings' },
   imdb: { where: 'IMDb', who: 'ratings' },
   rottentomatoes: { where: 'Rotten Tomatoes', who: 'reviews' },
   tvmaze: { where: 'TVmaze', who: 'ratings' },
@@ -588,7 +589,9 @@ export function factBadges(f: ShelfFacts | null | undefined, myCountry: string |
       label: `Rated ${f.ageRating}${elsewhere ? ` in ${elsewhere === 'US' ? 'the US' : elsewhere}` : ''}`,
     });
   }
-  for (const s of [...(f.score ? [f.score] : []), ...(f.scores ?? [])]) {
+  const scores = f.scores ?? [];
+  const score = f.score?.source === 'tmdb' && scores.some((s) => s.source === 'imdb') ? null : f.score;
+  for (const s of [...(score ? [score] : []), ...scores]) {
     const badge = scoreBadge(s);
     if (badge && !out.some((b) => b.key === badge.key)) out.push(badge);
   }

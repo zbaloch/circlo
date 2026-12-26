@@ -222,8 +222,12 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
 - **Catalogue search**, run by Circlo's server so the catalogues never see who searches (a generic user agent,
   nothing about the person; queries are never logged), cached for a day and shared by everyone, at most 10 results:
   - Books: **Open Library** (search.json; covers from covers.openlibrary.org). No key.
-  - Films, games, albums and songs: **Wikidata** (CC0; owner 2026-12-12, replacing TMDB, IGDB and MusicBrainz, which
-    need paid licences once Circlo earns anything): a label search (`wbsearchentities`, 50), kept when the
+  - Films: **TMDB** (search/movie, sourceId `movie:603`; posters from image.tmdb.org; key `CIRCLO_TMDB_TOKEN`). Games:
+    **IGDB** (sourceId its number; covers from images.igdb.com; keys `CIRCLO_IGDB_CLIENT_ID`,
+    `CIRCLO_IGDB_CLIENT_SECRET`). Back since 2026-12-26 (owner: "put igdb and tmdb back for now because dont plan to ask
+    for payments just yet"), because Wikidata has almost no posters. Free only while Circlo takes no money.
+  - Albums and songs, and films and games when there's no key: **Wikidata** (CC0; owner 2026-12-12, replacing
+    MusicBrainz, which needs a paid licence once Circlo earns anything): a label search (`wbsearchentities`, 50), kept when the
     description says what it is ("film" or "movie"; "video game"; "album", "EP" or "mixtape"; "song" or "single", each
     minus series, franchises, soundtracks and the like), then one SPARQL query (query.wikidata.org) for the year
     (P577), the byline (directors P57, developers P178, performers P175) and, for films only, a free poster (P3383, a
@@ -241,11 +245,11 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   - **Add by name** follows every finished search, below its results ("Not here? Add “…” by name"), since what
     someone wants may not be among them; it isn't offered before a search (owner 2026-11-30). A kind whose catalogue
     fails finds nothing, so it's add by name only (`searchable: false`). Not used: Google Books (its terms forbid
-    ever charging users), Steam (undocumented endpoints, PC games only), RAWG and IGDB (non-commercial only free),
+    ever charging users), Steam (undocumented endpoints, PC games only), RAWG (non-commercial only free),
     MusicBrainz's API and Deezer's (commercial use needs paid agreements), the Cover Art Archive (covers belong to
     their owners).
   - **Facts** (owner 2026-12-02, `GET /v1/shelf/facts`, v1.3): shown under an item where it's opened (mine, a
-    connection's, and before adding). Films, series and games (owner 2026-12-12): the age rating in the phone's region
+    connection's, and before adding). Films, series and games (owner 2026-12-12; a TMDB film has TMDB's own age rating, and TMDB's score when there's no IMDb one): the age rating in the phone's region
     (expo-localization), else the US one marked "(US)", from about 30 countries' rating properties on Wikidata (the
     latest given in each; descriptions shortened to "12+" or "All ages"; games: ESRB, PEGI for most of Europe, USK,
     CERO and others), and IMDb's and Rotten Tomatoes' (Tomatometer) scores for films and series, Metacritic's for
@@ -257,9 +261,15 @@ the API and the code: `shelf`; not `media`, which is photo and video uploads).
   - **Covers** go through Circlo's signed image links (`ReadingImages`, `/v1/reading/image`), as in Feeds, so the
     catalogues never see who looks. Only cover addresses that came from a catalogue answer are ever signed; the
     app never sends an image address.
-  - **Free for any use** (owner 2026-12-12): Open Library, Wikidata (CC0), Wikimedia Commons (each photo's own free
-    licence, credited) and TVmaze (CC BY-SA) need no licence or payment when Circlo takes money. Settings → About
-    credits each source, with a link to TVmaze.
+  - **Before the first sale**: Open Library, Wikidata (CC0), Wikimedia Commons (each photo's own free licence, credited)
+    and TVmaze (CC BY-SA) are free for any use. **TMDB and IGDB aren't** (owner 2026-12-26): before Circlo takes any
+    money (a paid plan, or ads) get TMDB's commercial licence and an IGDB partnership, or remove their keys from the
+    server's .env and restart: films and games then come from Wikidata and `ShelfCatalogMove` moves the entries on
+    Shelves there and takes the posters away. Settings → About credits each source, with links to TVmaze and IGDB and
+    TMDB's logo and required notice.
+  - **Coming back** (owner 2026-12-26): with the keys, `ShelfCatalogMove.bringBack` moves Wikidata's films and games to
+    TMDB and IGDB at server start, by the ids Wikidata records (P4947, P5794), else by the same title and year; ones
+    left as typed on 2026-12-12 come back the same way. My own photo of something stays.
   - **Leaving TMDB, IGDB and MusicBrainz** (owner 2026-12-12): `ShelfCatalogMove` moves the entries on Shelves once,
     at server start: by their old id where Wikidata records it (a TMDB film, P4947; a TMDB series, P4983, then TVmaze
     by its TVmaze id, P8600, or IMDb id; a MusicBrainz album, P436), else by title (songs, games, and albums Wikidata
@@ -646,9 +656,10 @@ already handled. What changes or is left out:
 2. **Over the allowance: keep everything, pause uploads.** Nothing is ever deleted. Over the limit, new photos, videos
    and voice messages wait until the person upgrades or frees up space; text posts, replies and chat messages always
    work, and so does changing the profile photo.
-3. **Shelf's catalogues are free for any use** (owner 2026-12-12, replacing "pay IGDB and MetaBrainz before the first
-   sale"): films, games, albums and songs moved from TMDB (a commercial licence reported at about $149 a month), IGDB
-   and MusicBrainz to Wikidata, and series to TVmaze, so no licence stands between Circlo and its first sale.
+3. **Shelf's posters need licences before the first sale** (owner 2026-12-26, replacing "free for any use" of
+   2026-12-12): films are TMDB's (a commercial licence reported at about $149 a month) and games IGDB's (a partnership)
+   again while Circlo takes no money. **Release blocker for 1.5.0**: license them, or remove their keys (films and games
+   go back to Wikidata, without posters). Music is Wikidata's and series TVmaze's, both free for any use.
 4. **Payments without third-party code in the apps** (follows the 2026-12-10 no-analytics decision): Apple's StoreKit
    and Google Play Billing directly, checked by Circlo's server; Paddle on the web. No RevenueCat.
 
@@ -684,7 +695,7 @@ full resolution and videos will.
     full. 4× even when full would need $7.99 for Plus and $18.99 for Family, well above Snapchat, iCloud and
     FamilyAlbum (One $2.99, Family $5.99, Family Pro $10.99 a month).
   - Free costs under 1¢ a person a month even when full; 500 MB is there to make Plus worth having, not to save money.
-  - No catalogue licences to pay for (decision 3): TMDB's alone would have needed about 45 Plus subscribers.
+  - Catalogue licences come on top if we take them (decision 3): TMDB's alone needs about 45 Plus subscribers.
 
 ### Original quality, video length and asking (owner 2026-12-12)
 
@@ -769,7 +780,7 @@ full resolution and videos will.
   descriptor, "PADDLE.NET* CIRCLO"), signed up as billing@hellocirclo.com; website approval for hellocirclo.com and
   app.hellocirclo.com; confirm onboarding works for a seller in Bahrain; the API key in the server's `.env`
   (products and prices are made by the server, above); webhook secret. A sandbox account exists (2026-12-12).
-- Catalogue licences signed (decision 3).
+- Catalogue licences signed, or TMDB's and IGDB's keys removed (decision 3).
 - Terms of Use: plans, auto-renewal, cancelling, refunds (by the stores, or Paddle on the web), what happens over the
   allowance. Privacy Policy: purchase records and who handles payments. Store labels: Apple "Purchases" (linked to the
   account, not used for tracking); Google Play data safety "Purchase history".

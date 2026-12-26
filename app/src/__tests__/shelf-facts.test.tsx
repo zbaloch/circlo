@@ -56,6 +56,10 @@ describe('Shelf facts', () => {
     // A game: Metacritic's critics, out of 100, no star.
     const [game] = factBadges({ ...none, scores: [{ value: 96, outOf: 100, votes: 93, source: 'metacritic' }] }, 'GB');
     expect(game).toEqual({ key: 'score-metacritic', star: false, text: '96/100 · 93 reviews on Metacritic', label: '96 out of 100 from 93 critics’ reviews on Metacritic' });
+    // TMDB's own rating of a film stands in when there's no IMDb score, and only then (owner 2026-12-26: TMDB is back).
+    const tmdb = { value: 7, outOf: 10, votes: 6000, source: 'tmdb' as const };
+    expect(factBadges({ ...none, score: tmdb, scores: [] }, 'GB').map((b) => b.text)).toEqual(['7.0/10 · 6k ratings on TMDB']);
+    expect(factBadges({ ...none, score: tmdb, scores: [{ value: 7.1, outOf: 10, votes: 300_000, source: 'imdb' }] }, 'GB').map((b) => b.key)).toEqual(['score-imdb']);
     // A source this app doesn't know is left out rather than named wrongly.
     expect(factBadges({ ...none, scores: [{ value: 9, outOf: 10, votes: 5, source: 'letterboxd' as 'imdb' }] }, 'GB')).toEqual([]);
   });

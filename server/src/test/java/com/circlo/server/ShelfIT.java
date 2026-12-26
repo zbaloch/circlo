@@ -257,9 +257,12 @@ class ShelfIT extends IntegrationTest {
                 .containsEntry("scores", List.of());
         // A catalogue that doesn't answer (TVmaze has no show 83 here): nothing, not an error.
         assertThat(facts(me, "source=tvmaze&sourceId=83")).containsEntry("ageRating", null).containsEntry("scores", List.of());
-        // Not a Shelf catalogue entry (TMDB's, IGDB's and MusicBrainz's no longer are), or not a country.
+        // Not a Shelf catalogue entry (MusicBrainz's and TMDB's series no longer are), or not a country.
         assertThat(me.status("GET", "/v1/shelf/facts?source=tvmaze&sourceId=tv:82", null)).isEqualTo(400);
-        assertThat(me.status("GET", "/v1/shelf/facts?source=tmdb&sourceId=movie:687163", null)).isEqualTo(400);
+        assertThat(me.status("GET", "/v1/shelf/facts?source=tmdb&sourceId=tv:1399", null)).isEqualTo(400);
+        // A TMDB film or IGDB game is one, but without their keys (as here) nothing is known about it.
+        assertThat(facts(me, "source=tmdb&sourceId=movie:687163")).containsEntry("ageRating", null).containsEntry("score", null);
+        assertThat(facts(me, "source=igdb&sourceId=1331")).containsEntry("ageRating", null);
         assertThat(me.status("GET", "/v1/shelf/facts?source=musicbrainz&sourceId=9162580e-5df4-32de-80cc-f45a8d8a9b1d", null)).isEqualTo(400);
         assertThat(me.status("GET", "/v1/shelf/facts?source=wikidata&sourceId=film:Q100&country=GBR", null)).isEqualTo(400);
     }
