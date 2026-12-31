@@ -3,7 +3,7 @@
 ## Current design (owner decision 2026-11-01), read this first
 
 Circlo is a **traditional circles-based social network**, no longer end-to-end encrypted. For people using it nothing
-changes (circles, the timeline, threads, chats, invites, no search, no tracking), but sign-up and recovery are simple
+changes (circles, the timeline, threads, chats, invites, no tracking; no search for people, and since 1.4.3 search of what I can already see), but sign-up and recovery are simple
 and there is a web app.
 
 | Area | Now |
@@ -640,6 +640,151 @@ already handled. What changes or is left out:
 | Reels with Instagram's licensed music | — | Imported as they are, for the people I share with; Circlo never plays them to anyone else |
 | Other people's reshared posts, check-ins, polls, tags of friends, feelings, comments, likes | — | Left out (rule 1; Circlo has no reposts) |
 | Alt text, filters, likes counts | Circlo has none | Dropped |
+
+## Version 1.4.3: Search (owner request and decisions 2026-12-31; built on branch search-1-4-3)
+
+The next version. 1.5.0 (Circlo Plus, below) is on hold; no date. UI/UX improvements may join 1.4.3 once the owner
+lists them.
+
+One place to find anything **I can already see** in Circlo: type words, and tabs across the top narrow the results by
+kind, as on X. It never helps anyone find new people: "no handle search" (2026-10-28) stands, so someone I'm not
+connected with never appears, and searching their exact @username looks the same as searching for nobody.
+
+### What it searches
+
+| Tab | Matches on | Whose | Tapping opens |
+|---|---|---|---|
+| **All** | The best few of each kind below, with "See all" | | |
+| **Posts** | A post's words, and the title of the Shelf item it's about; a reply's words | Mine, and those I may see | The post; for a reply, the post at that reply, highlighted (exists) |
+| **People** | Name and @username of my connections; names of my own circles | Mine | The profile, or the circle |
+| **Messages** | A message's words; a group's name; the other person's name in a 1:1 chat | Chats I'm in | The chat at that message, highlighted (new) |
+| **Shelf** | Title, byline, description; a bookmark's address and my tags | My items only | The item on my Shelf (new: `/shelf?item=<id>`) |
+| **Rolodex** | Name, dates' labels, notes | Mine | The person's Rolodex page |
+| **Todos** | Title, notes, list names; ticked ones too, while kept (30 days) | Mine | The to-do; for a list, that list |
+| **Feeds** | An article's title and summary (not its full text), a source's name | Feeds I follow | The article, or the source |
+
+Not searched: words inside photos, videos and voice messages; call records; the Shelf's catalogues (adding to the Shelf
+keeps its own search); settings. Nobody's email address is ever searched or returned.
+
+### Who may see what (the rule that matters most)
+
+**Search shows nothing I couldn't already open by going to it.** The server decides, on every request and every page of
+results, in the same SQL query that looks for the words. It never finds things first and hides them afterwards, and the
+app is never relied on to hide anything.
+
+| Kind | Check, reusing the existing one (never a second copy of the rule) |
+|---|---|
+| Posts | `PostAccess.VISIBLE`: mine; Everyone posts of current friends; circle posts only if I'm in one of those circles **now**; never one marked as spam, except to its author |
+| Replies | `PostAccess.VISIBLE` for the post **and** `PostAccess.REPLY_VISIBLE` for the reply. A reply I can't see never brings up its post |
+| People | Accepted friendships only, minus blocks either way. No pending requests, circle mates or strangers |
+| Circles | `owner_id` = me. Nobody else's circle names, and never "you're in …" |
+| Messages | I'm in the chat now; after my `cleared_seq` (deleted or cleared chats, and what was said before I was added); not in `chat_hidden`; not from anyone blocked either way. `ChatController.seenBy` moves to a shared `ChatAccess` so chats and search use the same code |
+| Shelf, Todos, Rolodex | `user_id` = me. A Rolodex entry's linked name and photo only while we're connected |
+| Feeds | Joined through my `reading_follows` |
+
+And beyond the rows themselves:
+
+- **No hints.** The number of results counts only what I may see. Never "some results are hidden", and no error that
+  differs between "doesn't exist" and "not yours".
+- **Audiences stay private.** A post's audience comes back only on my own posts, through the same view as the timeline.
+- **Changes count at once.** Results aren't cached on the server, so leaving a circle, unfriending, blocking, deleting or
+  marking as spam takes effect at the next search. Opening a result goes through its own access check again.
+- **The user is always the one in the sign-in token**; the request has no user id. The cursor says only where to
+  continue, so changing it can't widen what's seen.
+- **Search words are data.** Bound as SQL parameters, with `%`, `_` and the escape character escaped.
+- **Search words are private.** Sent in a POST body, never in an address, so no proxy, host or browser history keeps
+  them; never logged, stored or counted by the server (nothing in `UsageActions`).
+- **Limits**: signed in only; 2 to 100 characters, at most 8 words; 60 searches a minute per person.
+
+### Server (`search` package)
+
+- `POST /v1/search` with `{q, tab?, filter?, cursor?}`. Without `tab`: up to 3 of each kind, and `next` when there are more.
+  With one: 20 at a time, `next`, `count` (stops at 100, "100+") and `filters` (the chips there are results for). Every
+  result is the same small row (`Hit`): what it is, a name or title, the words around the match (160 characters), who, a
+  picture, and what it opens in. A row never carries an audience. In `docs/api/openapi.yaml`.
+- **Matching**: every word must be there, in any order, anywhere in a word, ignoring capitals and accents. Things found by
+  name (people, circles, chats, lists, sources, Rolodex) first, best match then A–Z; then the rest, newest first.
+- **How**: plain `LIKE` over rows already narrowed to me by the existing indexes; no search engine and no copy of
+  anyone's words in another index. This is enough at today's size, finds parts of words and works in every language,
+  including those written without spaces, on both MySQL 8 and MariaDB. No migration is expected. Each query has a 2-second limit; a kind that
+  fails says so by itself and the others still show.
+- **One look through**: a tab reads which things match once, newest first (also its count), then reads only the rows it
+  shows, checking access both times. The words are compared before the full access rule, which is the slow part.
+- **Measured** (`SearchSpeedIT`, made-up data on the dev machine): with 500 connections, 100,000 visible posts, 50,000
+  replies and 200,000 messages, All takes 0.8 to 1.5 s, Posts 0.1 to 0.8 s, Messages 0.7 s. That misses the 500 ms
+  aimed for, but the time is reading that many rows, so it falls with how much someone has, and nobody has near this.
+  Measure again if anyone passes about 50,000 messages; a full-text index would be the next step.
+- **Version 1.6 conflict**: field encryption (below) makes stored words unreadable to the database, so `LIKE` stops
+  working. Every kind goes through one class (`SearchSource`), so 1.6 can replace it with decrypting and matching my rows in the
+  server's memory. End-to-end encryption, if ever chosen, would move search of that content onto the device.
+
+### App and web app
+
+- **Getting there** (owner 2026-12-31): on phones and narrow browsers, a magnifier at the top right of Home and the other
+  tabs, beside anything already there; the bottom bar keeps its four tabs. On tablets and computers, a Search link in
+  the web app's sidebar, after the tabs (icon only up to 1023px, icon and name from 1024px, like the others).
+- **Its own screen**, `/search` (owner 2026-12-31), opened above the tabs. The People tab, which had that address, is now
+  `/people`; `/search` with an `invite` or `section` still goes there, so old links keep working. The words are never put in
+  the address.
+- **The page** (owner's example, 2026-12-31), top to bottom, in Circlo's own colours and type:
+  1. The back arrow and the search field in one row, ready to type, with a magnifier in it and a clear button.
+  2. Tabs as words, the chosen one bold and underlined, scrolling sideways: All, Posts, People, Messages, Shelf,
+     Rolodex, Todos, Feeds.
+  3. Filter chips, only where a tab has more than one kind of thing: Posts (Posts, Replies), People (People, Circles),
+     Messages (Chats, Messages), Shelf (Books, Films and so on), Todos (Lists, Open, Completed), Feeds (Sources, Articles);
+     only those with results. None chosen shows them all.
+  4. "47 results", then the results: a picture (photo, cover, or the kind's icon), a bold title, and a quiet second line
+     such as "Book · Frank Herbert" or "Ana · 3 March". All groups them by kind, each with "See all".
+- **Typing**: results come 300 ms after I stop; an older answer never replaces a newer one. Changing tab keeps the
+  words. Matched words are bold and long text is cut around the match.
+- **Tapping a result opens that thing's own page** (the table above); back returns to the results where I left them.
+- **Before typing**: my last 10 searches, kept on this device only, each removable, with Clear all; gone when I log out.
+- **States**: loading rows; "No results for “…”"; a failed kind with Try again; offline.
+- **Opening a chat at a message**: `/chat/<id>?message=<seq>` loads back to it in pages of 200, joined to the newest, so
+  scrolling on has no gaps, then shows it as tapping a quote does. If it's gone, a line says so.
+- **Accessibility**: tabs and results named for screen readers, and the number of results loaded announced; on the web,
+  arrow keys move between tabs and `/` goes to the search field.
+
+### Tests first
+
+**Access (`SearchAccessIT`; any failure blocks the release).** Every kind is searched by everyone who shouldn't see
+it, with a unique word planted in each thing, checking both All and that kind's tab, and that the raw answer never
+contains the word:
+
+- Posts: a stranger, a pending request, an ex-friend, someone blocked (each way), a friend outside the circle, someone
+  taken out of it, Only me, a deleted circle, spam; and visible again when put back in the circle.
+- Replies: someone in a different circle of the author's; an answer under a reply they can't see; spam; a reply whose
+  post they can't see.
+- Messages: not a member, left the group, before being added, a cleared chat, deleted for me, a blocked sender in a group.
+- Shelf, Todos, Rolodex, circles and tags: a connection searching mine finds nothing, even for Shelf items they may see
+  on my profile.
+- People: an exact @username or email of someone I'm not connected with answers exactly as a made-up one does.
+- Feeds: articles from a source I don't follow.
+- Access lost between the first page and the second; a changed cursor; signed out; a revoked device.
+- **One rule, two ways**: for a generated mix of people, circles, posts, replies and messages, everything search returns
+  is something the ordinary endpoints also give that person.
+
+**Everything else**: matching (word order, capitals, accents, Urdu, Arabic and Chinese, emoji, `%`, `_`, quotes), paging without gaps or
+repeats, limits, and `NoPayloadLoggingIT` with a search. App: tabs, late answers, recent searches and logging out,
+opening a chat at an old message, the magnifier on phones and the
+sidebar link on wide screens, chips, and going back to the same results.
+
+### Order of work, and done when
+
+1. Access tests, `ChatAccess`, then the server's search for every kind. 2. The Search screen and the ways to it.
+3. Opening a chat at a message and a Shelf item by link. 4. Speed test, `/security-review` of the branch, and
+   `docs/THREAT_MODEL.md`. 5. Deploy the server first, then the web app and store builds. It's one new endpoint, so older
+   apps are unaffected.
+
+**Done when**: on a phone and the web app I can find a post, a reply, a person, an old message, a Shelf item, a to-do, a
+Rolodex note and an article, and open each at the right place; and every access test passes.
+
+### Owner decisions (2026-12-31)
+
+1. **Where Search lives**: a magnifier at the top right on phones and a link in the sidebar on tablets and computers,
+   opening its own screen; not a fifth bottom tab.
+2. **Shelf**: my own items only, not my connections'.
+3. **Feeds**: included.
 
 ## Version 1.5.0: Circlo Plus (pricing; owner decisions 2026-12-11 and 2026-12-12, not built yet)
 

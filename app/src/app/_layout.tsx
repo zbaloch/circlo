@@ -92,6 +92,7 @@ function Navigator() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn} redirectTo="/welcome">
         <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
+        <Stack.Screen name="search" options={{ ...page('Search'), headerShown: false }} />
         <Stack.Screen name="profile" options={page('Profile')} />
         <Stack.Screen name="circles" options={page('My Circles')} />
         <Stack.Screen name="invite" options={page('Invite someone')} />

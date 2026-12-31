@@ -246,7 +246,7 @@ public class ChatController {
                        (SELECT a.type FROM attachments a WHERE a.message_id = m.id ORDER BY a.position LIMIT 1)
                 FROM chat_messages m WHERE m.id IN (%s)
                 AND m.seq > (SELECT cm.cleared_seq FROM chat_members cm WHERE cm.chat_id = m.chat_id AND cm.user_id = ?)"""
-                .formatted(String.join(",", Collections.nCopies(ids.size(), "?"))) + seenBy("m."), rs -> {
+                .formatted(String.join(",", Collections.nCopies(ids.size(), "?"))) + ChatAccess.seenBy("m."), rs -> {
                     UUID id = Ids.uuid(rs.getBytes(1));
                     String mediaType = rs.getString(4);
                     boolean placeholder = !voice && "audio".equals(mediaType);
@@ -256,22 +256,7 @@ public class ChatController {
         return out;
     }
 
-    /**
-     * Messages the viewer sees, for `chat_messages` as `m` ("m." or ""): not from someone blocked either way (owner
-     * 2026-12-03: like posts, two people who blocked each other don't see each other's messages, in groups too), and not
-     * one the viewer deleted for themselves (`chat_hidden`, owner 2026-12-11). Takes the viewer three times.
-     */
-    private static String seenBy(String m) {
-        return notBlocked(m) + " AND " + m + "id NOT IN (SELECT message_id FROM chat_hidden WHERE user_id = ?)";
-    }
-
-    /** Not from someone blocked either way; takes the viewer twice. */
-    private static String notBlocked(String m) {
-        return " AND " + m + "sender_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ?)"
-                + " AND " + m + "sender_id NOT IN (SELECT blocker_id FROM user_blocks WHERE blocked_id = ?)";
-    }
-
-    private static final String SEEN = seenBy("");
+    private static final String SEEN = ChatAccess.seenBy("");
 
     /** Answered calls are read for both people: never counted as unread. */
     public static final String NOT_ANSWERED_CALL = " AND (call_outcome IS NULL OR call_outcome <> 'answered')";
@@ -334,7 +319,7 @@ public class ChatController {
         return chats(me, wantsVoice(voice), jdbc.query("""
                 SELECT cm.chat_id FROM chat_members cm WHERE cm.user_id = ? AND (cm.hidden = FALSE OR EXISTS (
                     SELECT 1 FROM chat_messages m WHERE m.chat_id = cm.chat_id AND m.seq > cm.cleared_seq
-                    """ + seenBy("m.") + "))", (rs, i) -> rs.getBytes(1), me, me, me, me));
+                    """ + ChatAccess.seenBy("m.") + "))", (rs, i) -> rs.getBytes(1), me, me, me, me));
     }
 
     @GetMapping("/v1/chats/{chatId}")
@@ -711,7 +696,7 @@ public class ChatController {
         byte[] chat = Ids.bytes(chatId);
         byte[] id = Ids.bytes(messageId);
         requireMember(chat, me);
-        boolean seen = !jdbc.queryForList("SELECT 1 FROM chat_messages WHERE id = ? AND chat_id = ? AND seq > ?" + notBlocked(""), id, chat, clearedSeq(chat, me), me, me).isEmpty();
+        boolean seen = !jdbc.queryForList("SELECT 1 FROM chat_messages WHERE id = ? AND chat_id = ? AND seq > ?" + ChatAccess.notBlocked(""), id, chat, clearedSeq(chat, me), me, me).isEmpty();
         if (!seen) {
             throw ApiException.notFound();
         }

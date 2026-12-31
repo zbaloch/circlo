@@ -4,13 +4,15 @@ import { useSidebar } from '@/lib/web-layout';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CircloWordmark } from './circlo-mark';
+import { SearchButton } from './search-button';
 import { DrawerAvatarButton } from './ui/header';
 
 /**
- * Home header: your avatar (opens the drawer) on the left, the Circlo wordmark centred. Beside the web app's sidebar,
+ * Home header: your avatar (opens the drawer) on the left, the Circlo wordmark centred, Search on the right. Beside the web app's sidebar,
  * which has the logo and the menu (lib/web-layout), it says Home, like the other tabs' headers.
+ * `spacer`: only its size, for the invisible copy above the first post, with no buttons to land on with a keyboard.
  */
-export function HomeHeader() {
+export function HomeHeader({ spacer = false }: { spacer?: boolean } = {}) {
   const sidebar = useSidebar() !== 'none';
   if (sidebar) {
     return (
@@ -25,12 +27,14 @@ export function HomeHeader() {
     <SafeAreaView edges={['top']} className="border-b border-border bg-surface dark:border-border-dark dark:bg-surface-dark">
       <View className="h-[53px] flex-row items-center px-2">
         <View className="w-10 items-center">
-          <DrawerAvatarButton />
+          {spacer ? null : <DrawerAvatarButton />}
         </View>
         <View className="flex-1 items-center">
           <CircloWordmark height={24} />
         </View>
-        <View className="w-10" />
+        <View className="w-10 items-center">
+          {spacer ? null : <SearchButton />}
+        </View>
       </View>
     </SafeAreaView>
   );

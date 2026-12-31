@@ -18,6 +18,7 @@ import { stopPodcast } from './podcast-player';
 import { stopVoice } from '@/lib/voice-player';
 import { stopCalls } from '@/lib/calls';
 import { clearPeople } from './people-store';
+import { forgetSearches } from './search';
 import { clearTodos } from './todos-store';
 import { forgetSignIns } from './security-events';
 import { forgetConnections } from './use-connections';
@@ -61,6 +62,7 @@ async function wipeDevice() {
     await forgetSignIns(current.userId);
     await forgetActivity(current.userId);
     await forgetMayKnow(current.userId);
+    await forgetSearches(current.userId);
   }
   try {
     clearMediaCache();

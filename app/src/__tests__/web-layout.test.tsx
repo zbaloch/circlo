@@ -61,7 +61,7 @@ describe('web layout (owner 2026-12-07: a left sidebar on tablets and computers)
   });
 
   it('marks the current page and new things, and has labels for screen readers when it shows icons only', async () => {
-    mockPath = '/search';
+    mockPath = '/people';
     await render(<WebSidebar mode="icons" />);
     expect(screen.queryByText('People')).toBeNull();
     expect(screen.getByRole('link', { name: 'People' }).props.accessibilityState).toEqual({ selected: true });
@@ -75,9 +75,18 @@ describe('web layout (owner 2026-12-07: a left sidebar on tablets and computers)
     await render(<WebSidebar mode="full" />);
     await fireEvent.press(screen.getByRole('link', { name: 'People' }));
     expect(mockRouter.dismissAll).toHaveBeenCalled();
-    expect(mockRouter.navigate).toHaveBeenCalledWith('/search');
+    expect(mockRouter.navigate).toHaveBeenCalledWith('/people');
     await fireEvent.press(screen.getByRole('link', { name: 'Shelf' }));
     expect(mockRouter.push).toHaveBeenCalledWith('/shelf');
+  });
+
+  it('has Search after the tabs (owner 2026-12-31)', async () => {
+    mockPath = '/';
+    await render(<WebSidebar mode="full" />);
+    const names = screen.getAllByRole('link').map((l) => l.props.accessibilityLabel as string);
+    expect(names.indexOf('Search')).toBe(TABS.length);
+    await fireEvent.press(screen.getByRole('link', { name: 'Search' }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/search');
   });
 
   it('does nothing for the page already open', async () => {
@@ -102,7 +111,7 @@ describe('web layout (owner 2026-12-07: a left sidebar on tablets and computers)
 
   // Owner 2026-12-07: the sidebar's own pages need no back arrow beside it; the pages under them keep theirs.
   it('knows which screens are the sidebar’s own pages', () => {
-    for (const name of ['profile', 'shelf/index', 'rolodex/index', 'todos/index', 'feeds/index', 'import/index', 'settings/index']) {
+    for (const name of ['search', 'profile', 'shelf/index', 'rolodex/index', 'todos/index', 'feeds/index', 'import/index', 'settings/index']) {
       expect(isSidebarPage(name)).toBe(true);
     }
     for (const name of ['settings/display', 'todos/[id]', 'rolodex/[id]', 'feeds/add', 'import/instagram', 'post/[id]', 'friend/[id]', 'compose']) {
@@ -111,7 +120,7 @@ describe('web layout (owner 2026-12-07: a left sidebar on tablets and computers)
   });
 
   it('knows each tab’s address', () => {
-    expect(TABS.map((t) => sidebarHref(t.name))).toEqual(['/', '/search', '/notifications', '/messages']);
+    expect(TABS.map((t) => sidebarHref(t.name))).toEqual(['/', '/people', '/notifications', '/messages']);
   });
 
   it('puts the sidebar beside the app when signed in on a wide screen, and not otherwise', async () => {

@@ -29,7 +29,7 @@ function opensApp(components: Component[], urlPath: string): boolean {
 // The pages the server's emails link to (DailyDigests, SecurityAlerts; signing up with an email that has an account
 // links to logging in), and screens a link may well point at later.
 const EMAIL_PATHS = ['/notifications', '/settings', '/', '/login', '/forgot-password'];
-const LATER = ['/post/abc', '/chat/abc', '/friend/abc', '/settings/notifications'];
+const LATER = ['/search', '/people', '/post/abc', '/chat/abc', '/friend/abc', '/settings/notifications'];
 
 describe('web app links open the app', () => {
   it('iPhone: the app claims the web app’s domain, alongside invite links', () => {

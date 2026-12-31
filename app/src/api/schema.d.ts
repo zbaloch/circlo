@@ -5060,6 +5060,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search what I may already see (owner 2026-12-31): posts and replies, my connections and circles, my chats, and my own Shelf, Rolodex, to-dos and feeds. Never anyone I'm not connected with. Every word must be there, whatever its case or accents. A POST so that the words are in no address. 60 a minute. Errors invalid_query (2 to 100 characters, at most 8 words), invalid_tab, invalid_cursor (400), rate_limited (429) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        q: string;
+                        tab?: components["schemas"]["SearchTab"];
+                        /** @description One of the tab's filters, as an answer gave them */
+                        filter?: string;
+                        /** @description A section's next; only with tab */
+                        cursor?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Without tab, the first 3 of each kind; with one, that tab's section, 20 at a time */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            sections: components["schemas"]["SearchSection"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/todos": {
         parameters: {
             query?: never;
@@ -5975,6 +6026,45 @@ export interface components {
     schemas: {
         /** Format: uuid */
         Id: string;
+        /** @enum {string} */
+        SearchTab: "posts" | "people" | "messages" | "shelf" | "rolodex" | "todos" | "feeds";
+        SearchSection: {
+            tab: components["schemas"]["SearchTab"];
+            hits: components["schemas"]["SearchHit"][];
+            /** @description Asks for more; null when that's all */
+            next?: string | null;
+            /** @description How many I may see, up to 100 (a tab's first page only) */
+            count?: number | null;
+            /** @description There are more than count */
+            countMore: boolean;
+            /** @description The filters there are results for (a tab's first page only) */
+            filters?: string[] | null;
+            /** @description This kind couldn't be searched just now */
+            failed: boolean;
+        };
+        SearchHit: {
+            /** @enum {string} */
+            type: "post" | "reply" | "person" | "circle" | "chat" | "message" | "shelf" | "contact" | "list" | "todo" | "source" | "article";
+            id: string;
+            title?: string | null;
+            /** @description Its words around the match */
+            text?: string | null;
+            person?: components["schemas"]["Person"] | null;
+            /** @description A signed link or Circlo path */
+            image?: string | null;
+            /** @description A chat's, list's or feed's name, a Shelf item's byline, a @username, a date's label */
+            detail?: string | null;
+            /** Format: date-time */
+            at?: string | null;
+            /** @description What it's opened in: a reply's post, a message's chat, a to-do's list, an article's feed */
+            parentId?: string | null;
+            /** @description A message's place in its chat */
+            seq?: number | null;
+            /** @description A Shelf item's kind */
+            kind?: string | null;
+            /** @description A to-do that's ticked */
+            done?: boolean | null;
+        };
         TodoList: {
             listId: components["schemas"]["Id"];
             name: string;

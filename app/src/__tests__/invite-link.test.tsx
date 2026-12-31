@@ -37,7 +37,7 @@ describe('opening an invite link', () => {
   it('signed in: goes straight to adding them to my circles', async () => {
     mockSession = { status: 'signedIn', account: { userId: 'me', handle: 'me' } };
     await render(<InviteLink />);
-    expect(mockRedirect).toHaveBeenCalledWith({ pathname: '/search', params: { invite: 'tok123' } });
+    expect(mockRedirect).toHaveBeenCalledWith({ pathname: '/people', params: { invite: 'tok123' } });
     expect(mockPending).not.toHaveBeenCalled();
   });
 

@@ -39,6 +39,7 @@ import {
   deleteForMe,
   deleteMessage,
   editMessage,
+  loadBackTo,
   loadOlder,
   markRead,
   memberName,
@@ -101,8 +102,27 @@ function GroupCallBar({ call, onJoin }: { call: ChatCall; onJoin: () => void }) 
   );
 }
 
+/** What the chat shows, newest first (the list is inverted, so it starts at the bottom): messages under their days. */
+function chatRows(shown: ChatMessage[], group: boolean): Row[] {
+  const rows: Row[] = [];
+  let lastDay = '';
+  let lastSender = '';
+  for (const [i, m] of shown.entries()) {
+    const day = dayLabel(m.createdAtMs);
+    if (day !== lastDay) {
+      rows.push({ kind: 'day', label: day, key: `d${m.seq}` });
+      lastDay = day;
+      lastSender = '';
+    }
+    rows.push({ kind: 'msg', msg: m, key: `m${m.seq}`, showName: !m.mine && group && m.senderUser !== lastSender, lastOfRun: endsRun(m, shown[i + 1]) });
+    lastSender = m.senderUser;
+  }
+  return rows.reverse();
+}
+
 export function ChatScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `message`: open at this one (its place in the chat), found in Search.
+  const { id, message } = useLocalSearchParams<{ id: string; message?: string }>();
   const session = useSession();
   const account = session.status === 'signedIn' ? session.account : null;
   const navigation = useNavigation();
@@ -233,6 +253,45 @@ export function ChatScreen() {
     if (conv) markRead(conv.groupId);
   }, [conv, conv?.messages.length]);
 
+  // Opened from Search at a message: loads back to it, then shows it as tapping a quote does.
+  const target = message && /^\d{1,15}$/.test(message) ? Number(message) : null;
+  const [arrived, setArrived] = useState<number | null>(null);
+  const loaded = !!conv?.loaded;
+  useEffect(() => {
+    if (!account || !loaded || target === null) return;
+    let wanted = true;
+    loadBackTo(account, id, target, () => wanted).then(
+      (there) => {
+        if (!wanted) return;
+        if (there) setArrived(target);
+        else showToast('That message isn’t here any more.');
+      },
+      () => wanted && showToast('Couldn’t load that message. Try again.'),
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [account, id, loaded, target]);
+  useEffect(() => {
+    if (arrived === null || !conv) return;
+    const rows = chatRows(visibleMessages(conv.messages, blocked), conv.members.length > 1);
+    const index = rows.findIndex((r) => r.kind === 'msg' && r.msg.seq === arrived);
+    const row = rows[index];
+    if (!row || row.kind !== 'msg') return;
+    const found = row.msg.messageId;
+    const show = requestAnimationFrame(() => {
+      list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.5 });
+      setFlash(found);
+    });
+    const done = setTimeout(() => setFlash((f) => (f === found ? null : f)), 2500);
+    return () => {
+      cancelAnimationFrame(show);
+      clearTimeout(done);
+    };
+    // Once, when it's there: later messages mustn't pull me back to it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrived]);
+
   if (!account || !conv) {
     return (
       <View className="flex-1 bg-surface dark:bg-surface-dark">
@@ -249,22 +308,8 @@ export function ChatScreen() {
     );
   }
 
-  const rows: Row[] = [];
-  let lastDay = '';
-  let lastSender = '';
   const shown = visibleMessages(conv.messages, blocked);
-  for (const [i, m] of shown.entries()) {
-    const day = dayLabel(m.createdAtMs);
-    if (day !== lastDay) {
-      rows.push({ kind: 'day', label: day, key: `d${m.seq}` });
-      lastDay = day;
-      lastSender = '';
-    }
-    rows.push({ kind: 'msg', msg: m, key: `m${m.seq}`, showName: !m.mine && conv.members.length > 1 && m.senderUser !== lastSender, lastOfRun: endsRun(m, shown[i + 1]) });
-    lastSender = m.senderUser;
-  }
-  // Newest first: the list is inverted, so it starts at the bottom and older messages come in at the top.
-  const data = rows.reverse();
+  const data = chatRows(shown, conv.members.length > 1);
   // A reply to a message that has since been deleted (for everyone, or for me) is dropped.
   const replyingTo = replying && shown.some((m) => m.seq === replying.seq) ? replying : null;
   // So is editing one; its newest words (another device may have changed them) are the ones on screen.

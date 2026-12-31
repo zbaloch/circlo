@@ -174,8 +174,8 @@ export const PAGE = 50;
 /** New messages fetched at once while a chat is open; a longer gap (back after days away) starts again from the latest page. */
 const CATCH_UP = 200;
 
-async function latestPage(chatId: string, myId: string, before?: number): Promise<ChatMessage[]> {
-  const query = before === undefined ? { limit: PAGE, ...VOICE } : { before, limit: PAGE, ...VOICE };
+async function latestPage(chatId: string, myId: string, before?: number, limit = PAGE): Promise<ChatMessage[]> {
+  const query = before === undefined ? { limit, ...VOICE } : { before, limit, ...VOICE };
   return ok(await api.GET('/v1/chats/{chatId}/messages', { params: { path: { chatId }, query } })).map((m) => fromMessageRow(m, myId));
 }
 
@@ -253,6 +253,26 @@ export async function loadOlder(account: StoredAccount, groupId: string): Promis
     return page.length > 0;
   } finally {
     loadingOlder.delete(groupId);
+  }
+}
+
+/**
+ * Loads back to a message, so a chat can be opened at one found in Search: pages of 200, joined to what's loaded, so
+ * scrolling on from there has no gaps. Resolves whether the message is there (false once it's deleted). `wanted` stops
+ * it when the chat is closed meanwhile.
+ */
+export async function loadBackTo(account: StoredAccount, groupId: string, seq: number, wanted: () => boolean): Promise<boolean> {
+  for (;;) {
+    const conv = conversations[groupId];
+    if (!conv || !wanted()) return false;
+    if (conv.messages.some((m) => m.seq === seq)) return true;
+    const first = conv.messages[0]?.seq;
+    if (!conv.hasOlder || first === undefined || first < seq) return false;
+    const page = await latestPage(groupId, account.userId, first, CATCH_UP);
+    const current = conversations[groupId];
+    if (!current) return false;
+    put({ ...current, messages: mergeMessages(current.messages, page), hasOlder: page.length === CATCH_UP });
+    notify();
   }
 }
 

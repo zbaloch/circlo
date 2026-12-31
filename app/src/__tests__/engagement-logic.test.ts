@@ -20,7 +20,7 @@ describe('tapping a push', () => {
   it('opens the reply, the chat or the requests', () => {
     expect(pushRoute({ type: 'reply', postId: P, replyId: R })).toEqual({ pathname: '/post/[id]', params: { id: P, reply: R } });
     expect(pushRoute({ type: 'message', chatId: C }, true)).toEqual({ pathname: '/chat/[id]', params: { id: C } });
-    expect(pushRoute({ type: 'request' })).toEqual({ pathname: '/search', params: { section: 'friends' } });
+    expect(pushRoute({ type: 'request' })).toEqual({ pathname: '/people', params: { section: 'friends' } });
     expect(pushRoute({ type: 'security' })).toBe('/');
     // A new friend (request accepted, joined with my link) and the server's test push open Notifications.
     expect(pushRoute({ type: 'friend' })).toBe('/notifications');

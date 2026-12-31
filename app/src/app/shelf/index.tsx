@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
@@ -103,6 +103,15 @@ export default function ShelfScreen() {
       ),
     });
   }, [navigation, palette.ink]);
+
+  // Opened from Search at an item: its sheet, once my Shelf has loaded.
+  const { item } = useLocalSearchParams<{ item?: string }>();
+  const [asked, setAsked] = useState<string | null>(null);
+  if (item && entries && asked !== item) {
+    setAsked(item);
+    const found = entries.find((e) => e.itemId === item);
+    if (found) setOpen(found);
+  }
 
   const replace = (e: ShelfEntry) => setEntries((all) => [e, ...(all ?? []).filter((x) => x.itemId !== e.itemId)]);
 

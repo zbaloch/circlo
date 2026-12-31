@@ -2,6 +2,7 @@ import { Tabs } from 'expo-router';
 import { View } from 'react-native';
 
 import { MiniPlayer } from '@/components/podcast-player';
+import { SearchButton } from '@/components/search-button';
 import { DrawerAvatarButton, HeaderBar } from '@/components/ui/header';
 import { TabBar } from '@/components/ui/tab-bar';
 import { ALL_TABS, TABS, useTabDots } from '@/lib/tabs';
@@ -25,7 +26,16 @@ export default function TabLayout() {
       )}
       screenOptions={{
         header: ({ options }) => (
-          <HeaderBar title={options.title} left={sidebar ? undefined : <DrawerAvatarButton />} right={options.headerRight?.({ canGoBack: false })} />
+          <HeaderBar
+            title={options.title}
+            left={sidebar ? undefined : <DrawerAvatarButton />}
+            right={
+              <>
+                {options.headerRight?.({ canGoBack: false })}
+                <SearchButton />
+              </>
+            }
+          />
         ),
       }}>
       {ALL_TABS.map((t) => (

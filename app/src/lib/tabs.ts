@@ -8,7 +8,7 @@ import { useHasUnseenRequests } from '@/lib/use-connections';
 
 export const ALL_TABS: TabSpec[] = [
   { name: 'index', label: 'Home', icon: 'home-outline', iconActive: 'home' },
-  { name: 'search', label: 'People', icon: 'people-outline', iconActive: 'people' },
+  { name: 'people', label: 'People', icon: 'people-outline', iconActive: 'people' },
   { name: 'notifications', label: 'Notifications', icon: 'notifications-outline', iconActive: 'notifications' },
   { name: 'messages', label: 'Messages', icon: 'mail-outline', iconActive: 'mail' },
 ];

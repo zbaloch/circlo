@@ -20,13 +20,16 @@ export function sidebarHref(tab: string): string {
   return tab === 'index' ? '/' : `/${tab}`;
 }
 
+/** After the tabs (owner 2026-12-31); on phones it's the magnifier at the top right instead (SearchButton). */
+const SEARCH = { label: 'Search', icon: 'search', iconActive: 'search', href: '/search', tab: false, dot: false } as const;
+
 /**
  * Whether a root stack screen (its route name, such as "todos/index") is one of the drawer's pages, which the sidebar
  * links to. Beside the sidebar they're top-level pages, with no back arrow (owner 2026-12-07).
  */
 export function isSidebarPage(routeName: string): boolean {
   const path = `/${routeName.replace(/\/?index$/, '')}`;
-  return DRAWER_ITEMS.some((i) => String(i.href) === path);
+  return path === SEARCH.href || DRAWER_ITEMS.some((i) => String(i.href) === path);
 }
 
 const ACCOUNT_MENU_ID = 'circlo-account-menu';
@@ -144,6 +147,7 @@ export function WebSidebar({ mode }: { mode: Exclude<SidebarMode, 'none'> }) {
 
   const links: Link[] = [
     ...TABS.map((t) => ({ label: t.label, icon: t.icon, iconActive: t.iconActive, href: sidebarHref(t.name), tab: true, dot: !!dots[t.name] })),
+    SEARCH,
     ...DRAWER_ITEMS.map((i) => ({ label: i.label, icon: i.icon, iconActive: i.icon, href: String(i.href), tab: false, dot: i.dot === 'reading' && readingNew })),
   ];
   const isCurrent = (l: Link) => (l.href === '/' ? path === '/' : path === l.href || path.startsWith(`${l.href}/`));

@@ -17,7 +17,7 @@
   (`chat_members.cleared_seq` and `hidden`: everything up to it is gone for me in every read, quote and my export) and
   a group for everyone, by its owner only (`ChatController.owner`: `created_by` while in it, else the longest in it;
   403 `not_owner`), who is also the only one who removes people. `POST .../clear` clears a chat for me and keeps it. `POST .../messages/{id}/delete-for-me` (owner 2026-12-11, V61
-  `chat_hidden`) deletes one message, anyone's, for me only: every chat read filters it through `ChatController.seenBy`.
+  `chat_hidden`) deletes one message, anyone's, for me only: every chat read filters it through `ChatAccess.seenBy`.
   Group chats (owner 2026-12-03): a group's people must all be in one of my circles together when I start it or add
   someone (`ChatController.requireOneCircle`, 400 `not_one_circle`); the answer says nothing about anyone's circles.
   Shelf items added by name (no `source`) can have their title, byline and year changed (`PUT /v1/shelf/{id}/details`,
@@ -39,6 +39,11 @@
   Spam (owner 2026-12-17, V62, V63): a post or reply with `spam_at` set (by hand in the database) is seen only by
   whoever wrote it; `PostAccess.VISIBLE` and `PostAccess.replyVisibleTo` hide it from everyone else (a reply even from
   the post's author), so any new read of posts or replies must go through them or check `spam_at`.
+- Search (owner 2026-12-31, v1.4.3; `search.*`, `POST /v1/search`): only what the person may already see, never anyone they're
+  not connected with. Who may see what is in `SearchSources`, one entry per kind, with the same rules as the endpoints that
+  open it (`PostAccess`, `ChatAccess`); every "?" there is the person searching. A new kind, or a new rule on who sees
+  something, needs its place in `SearchSources` and in `SearchAccessIT`. My own Shelf only, never a connection's. The words are
+  never logged, stored, counted or put in an address.
 - Passwords: Argon2id via `auth.PasswordHasher` only; never stored, logged or returned. Emailed codes are stored only
   as hashes (`auth.EmailCodes`). Refresh tokens, invite tokens and check tokens are stored only as SHA-256.
 - Email goes through `mail.EmailSender` (SMTP in production; `circlo.mail.mode=log` prints to the console in the

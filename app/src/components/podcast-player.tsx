@@ -200,7 +200,7 @@ export function MiniPlayer({ hideFor }: { hideFor?: string }) {
 }
 
 /** The tabs, which show the bar above their own bar (TabLayout). */
-const TAB_PATHS = new Set(['/', '/search', '/notifications', '/messages']);
+const TAB_PATHS = new Set(['/', '/people', '/notifications', '/messages']);
 /** Screens with their own bottom (a composer, a full-screen view, a camera) or before signing in. */
 const OWN_BOTTOM = [
   '/chat/', '/post/', '/compose', '/viewer', '/video', '/call', '/scan', '/enable-', '/intro', '/security-alert', '/report/',
