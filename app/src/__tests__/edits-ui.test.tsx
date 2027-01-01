@@ -5,6 +5,7 @@ import type { TextInputInstance } from 'react-native';
 import { ChatScreen } from '@/app/chat/[id]';
 import { EditPostSheet } from '@/components/edit-post-sheet';
 import { PostCard, PostDetail } from '@/components/post-card';
+import { usePostActions } from '@/components/post-actions';
 import { ReplyBox } from '@/components/reply-box';
 import type { ChatMessage, Conversation } from '@/lib/messaging';
 import type { FeedPost } from '@/lib/posts';
@@ -19,6 +20,8 @@ jest.mock('expo-router', () => ({
   Redirect: () => null,
 }));
 jest.mock('@/api/client', () => ({}));
+const mockSetString = jest.fn(async (_text: string) => true);
+jest.mock('expo-clipboard', () => ({ setStringAsync: (t: string) => mockSetString(t) }));
 jest.mock('expo-image-picker', () => ({}));
 jest.mock('@/components/post-media', () => ({ MediaGrid: () => null }));
 jest.mock('@/components/chat-title', () => ({ ChatTitle: () => null }));
@@ -195,6 +198,55 @@ describe('editing what I wrote, on screen', () => {
       await fireEvent.press(b);
       expect((mockAlert.mock.calls.at(-1)[2] as Btn[]).map((x) => x.text)).not.toContain('Edit');
     }
+  });
+});
+
+// Owner 2027-01-01: "in the app there is no way to select text and copy it".
+describe('copying text', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('a message’s menu copies its words, mine or theirs; a voice message has none to copy', async () => {
+    mockConv = conversation([
+      message(1, 'bo', 'The door code\nis by the bell'),
+      message(2, 'me', 'thanks'),
+      message(3, 'me', '', { media: [{ type: 'audio' } as never] }),
+    ]);
+    await render(<ChatScreen />);
+    // Newest first.
+    const [voice, mine, theirs] = screen.getAllByLabelText('Message options');
+    const menuOf = async (b: typeof voice) => {
+      await fireEvent.press(b);
+      return mockAlert.mock.calls.at(-1)[2] as Btn[];
+    };
+    expect((await menuOf(voice)).map((b) => b.text)).not.toContain('Copy text');
+    expect((await menuOf(mine)).map((b) => b.text)).toContain('Copy text');
+    const copy = (await menuOf(theirs)).find((b) => b.text === 'Copy text')!;
+    await act(async () => copy.onPress!());
+    expect(mockSetString).toHaveBeenCalledWith('The door code\nis by the bell');
+  });
+
+  it('a post’s menu copies its words; a photo alone has none', async () => {
+    const Menu = ({ p }: { p: FeedPost }) => {
+      const { cardProps } = usePostActions(account as never, null);
+      return <PostCard post={p} {...cardProps(p)} />;
+    };
+    await render(<Menu p={{ ...post, mine: false, authorId: 'bo' }} />);
+    await fireEvent.press(screen.getByLabelText('More options'));
+    const buttons: Btn[] = mockAlert.mock.calls.at(-1)[2];
+    expect(buttons.map((b) => b.text)).toEqual(['Copy text', 'Report post', 'Cancel']);
+    await act(async () => buttons[0].onPress!());
+    expect(mockSetString).toHaveBeenCalledWith('helo everyone');
+
+    await render(<Menu p={{ ...post, text: '' }} />);
+    await fireEvent.press(screen.getByLabelText('More options'));
+    expect((mockAlert.mock.calls.at(-1)[2] as Btn[]).map((b) => b.text)).not.toContain('Copy text');
+  });
+
+  it('an opened post’s words can be selected; in a list a tap still opens the post', async () => {
+    await render(<PostDetail post={post} name="Me" />);
+    expect(screen.getByText('helo everyone').props.selectable).toBe(true);
+    await render(<PostCard post={post} name="Me" />);
+    expect(screen.getByText('helo everyone').props.selectable).toBeFalsy();
   });
 });
 

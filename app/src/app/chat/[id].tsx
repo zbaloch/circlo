@@ -1,4 +1,5 @@
 import { ContentText } from '@/components/content-text';
+import { copyAction } from '@/lib/copy';
 import { textDirection, usesSystemFont } from '@/lib/script';
 import { Icon } from '@/components/ui/icon';
 import { Image } from 'expo-image';
@@ -480,7 +481,7 @@ export function ChatScreen() {
     setStaged(staged.filter((_, i) => i !== index));
   };
 
-  // Long press: delete a message for me (anyone's, owner 2026-12-11), or my own for everyone; report it or block them.
+  // Long press: copy its words; delete a message for me (anyone's, owner 2026-12-11), or my own for everyone; report it or block them.
   const couldntDelete = () => showAlert('Couldn’t delete', 'Check your connection and try again.');
   const messageMenu = (msg: ChatMessage) => {
     const name = memberName(conv, msg.senderUser, account);
@@ -492,6 +493,7 @@ export function ChatScreen() {
       ]);
     showAlert('Message', undefined, [
       ...(canSend ? [{ text: 'Reply', onPress: () => reply(msg) }] : []),
+      ...(textBubble(msg) ? copyAction(msg.text) : []),
       ...(canSend && canEditMessage(msg) ? [{ text: 'Edit', onPress: () => startEditing(msg) }] : []),
       { text: 'Delete for me', style: 'destructive' as const, onPress: () => deleteForMe(conv.groupId, msg).catch(couldntDelete) },
       ...(msg.mine ? [{ text: 'Delete for everyone', style: 'destructive' as const, onPress: () => deleteMessage(conv.groupId, msg).catch(couldntDelete) }] : []),

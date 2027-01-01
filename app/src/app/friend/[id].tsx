@@ -225,7 +225,7 @@ export default function FriendScreen() {
       <Avatar size="lg" id={c.userId} name={name} uri={profile?.avatarUrl ?? c.profile.avatarUrl} />
       <Text className="text-2xl font-bold text-ink dark:text-ink-dark">{name}</Text>
       <Text className="text-muted dark:text-muted-dark">@{c.profile.handle}</Text>
-      {profile?.bio ? <ContentText text={profile.bio} className="text-center text-base text-ink dark:text-ink-dark" /> : null}
+      {profile?.bio ? <ContentText text={profile.bio} selectable className="text-center text-base text-ink dark:text-ink-dark" /> : null}
       <Text className="text-muted dark:text-muted-dark">Request pending</Text>
       {circleButton}
       <View className="w-full">{below}</View>
