@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { FlatList, LayoutAnimation, View } from 'react-native';
 import ReorderableList, { reorderItems, useReorderableDrag, type ReorderableListProps } from 'react-native-reorderable-list';
@@ -48,7 +48,9 @@ export default function TodosScreen() {
   const navigation = useNavigation();
   const palette = usePalette();
   const { lists, todos, loaded } = useTodos();
-  const [chosen, setChosen] = useState<TodoFilter>(ALL_TODOS);
+  // `list`: opened from Search at one of my lists.
+  const { list: asked } = useLocalSearchParams<{ list?: string }>();
+  const [chosen, setChosen] = useState<TodoFilter>(asked ? { ...ALL_TODOS, listId: asked } : ALL_TODOS);
   const [picking, setPicking] = useState(false);
   const [naming, setNaming] = useState<{ title: string; initial: string; save: (name: string) => Promise<void> } | null>(null);
   const [sheet, setSheet] = useState<SheetAction[] | null>(null);

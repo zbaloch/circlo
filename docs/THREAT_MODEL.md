@@ -11,7 +11,8 @@
    on the server; circle names and memberships, and who a post went to, are only ever returned to their owner. The
    one exception (owner decision 2026-11-20): people in a circle whose owner lets them see each other see each other
    on the owner's profile, never the circle's name.
-2. **Nobody can find you.** There is no search and no public profile; people connect with an invite link or QR code
+2. **Nobody can find you.** There is no search for people and no public profile (search, since 1.4.3, looks only through what
+   the person searching may already see, with the same checks, and answers the same for a real @username as for none); people connect with an invite link or QR code
    from the person, or from a mutual friend's profile when that friend put them in the same circle (and neither
    hid themselves). An invite link's preview shows its owner's name and photo, nothing else, to whoever has the link.
 3. **Circlo doesn't track you.** No IPs, locations, device data, analytics or ad identifiers are collected
@@ -51,7 +52,8 @@
 | Circle labels stay private | Audience fields are only set on the author's own posts; `/v1/circles` and circle ids in `/v1/friends` are the caller's own | `PostsFlowIT`, `SocialFlowIT` |
 | Chats are members-only | Membership check on every chat call; only friends can be added | `ChatFlowIT` |
 | A reply's quote shows nothing new | A reply may quote only a message in the same chat; the quote is built when it's read, so a deleted message, or one from someone the reader blocked, shows as unavailable with no text or sender | `ChatReplyIT` |
-| No discovery | No search endpoint; requests need a redeemed invite from the target, or the target in one of my friends' switched-on circles with me (not hidden, no block); profiles 404 for strangers | `SocialFlowIT`, `CircleMatesIT` |
+| Search shows nothing new | `POST /v1/search` applies each kind's own rule (`PostAccess`, `ChatAccess`, owner id, my follows) in the query that looks for the words, again on every page; no totals of hidden things, no audience; the words are in the body, never logged | `SearchAccessIT`, `SearchIT` |
+| No discovery | Search never finds anyone I'm not connected with (`SearchAccessIT`); requests need a redeemed invite from the target, or the target in one of my friends' switched-on circles with me (not hidden, no block); profiles 404 for strangers | `SocialFlowIT`, `CircleMatesIT` |
 | Circle mates don't reveal circles | `/v1/users/{id}/circle-mates` only for the owner's friends; only circles with `members_visible` (owner's switch); only accepted friends of the owner; people with `show_in_circles` off and blocks either way left out; one list sorted by name, no circle id, name or grouping. The owner's preview omits how the others are connected to each other | `CircleMatesIT` |
 | People you may know (Home) shows no one new | `/v1/me/people-you-may-know` is the union of my friends' circle-mates lists (same query, same rules), minus anyone I have any connection or request with; grouped by friend, no circle id or name. Closing the card is remembered on the device only | `PeopleYouMayKnowIT` |
 | Invite previews show only a name and photo | `GET /v1/invites/{token}/card` (public, for the website's /i/<token> page) answers only for a current link or unused, unexpired invite of an active account, with `name` and `avatarUrl` only; anything else is 404. Tokens are 24 bytes from a keyed HMAC or random. The website's page is `noindex` and cached at most 5 minutes, so a reset link stops showing its owner within 5 minutes; nothing is logged | `InviteCardIT`, circlo-web `test/invite.test.ts` |

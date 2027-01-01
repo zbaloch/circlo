@@ -243,7 +243,7 @@ describe('Playing an episode', () => {
   // Owner 2026-12-04: "podcast is playing in the background but i dont see any controls in other parts of the app".
   it('the bar shows across the app: above the tabs, and under every other screen but those with their own bottom', () => {
     // The tabs show it above their bar (TabLayout), so the app-wide one stays out of the way there.
-    for (const p of ['/', '/search', '/notifications', '/messages']) expect(nowPlayingBarOn(p)).toBe(false);
+    for (const p of ['/', '/people', '/notifications', '/messages']) expect(nowPlayingBarOn(p)).toBe(false);
     for (const p of ['/feeds', '/feeds/p2', '/shelf', '/todos', '/rolodex', '/profile', '/friend/u1', '/settings', '/settings/about', '/circles']) {
       expect(nowPlayingBarOn(p)).toBe(true);
     }

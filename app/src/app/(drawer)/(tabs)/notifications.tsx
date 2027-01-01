@@ -117,7 +117,7 @@ export default function NotificationsScreen() {
           key={c.userId}
           isNew={fresh.has(c.userId)}
           hint="Opens your requests"
-          onPress={() => router.navigate({ pathname: '/search', params: { section: 'friends' } })}
+          onPress={() => router.navigate({ pathname: '/people', params: { section: 'friends' } })}
           avatar={<Avatar id={c.userId} name={displayName(c)} uri={c.profile.avatarUrl} />}
           title={<><Text className="font-bold text-ink dark:text-ink-dark">{displayName(c)}</Text> wants to connect</>}
           line={`@${c.profile.handle} · Tap to review the request`}

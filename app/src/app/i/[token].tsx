@@ -13,7 +13,7 @@ export default function InviteLink() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const session = useSession();
   if (session.status === 'loading') return null;
-  if (session.status === 'signedIn' && token) return <Redirect href={{ pathname: '/search', params: { invite: token } }} />;
+  if (session.status === 'signedIn' && token) return <Redirect href={{ pathname: '/people', params: { invite: token } }} />;
   if (token) setPendingInvite(`${INVITE_HOST}${token}`);
   return session.status === 'signedIn' ? <Redirect href="/join" /> : <Redirect href="/welcome" />;
 }

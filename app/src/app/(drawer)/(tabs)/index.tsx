@@ -180,7 +180,7 @@ export default function HomeScreen() {
           <>
             {/* Spacer the size of the floating header (same component, invisible), so the first post isn't covered. */}
             <View className="opacity-0" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <HomeHeader />
+              <HomeHeader spacer />
             </View>
             <IntegrityBanner />
             <PeopleYouMayKnow userId={account.userId} />

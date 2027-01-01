@@ -2120,6 +2120,37 @@ paths:
                 required: [items]
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/MyShelfItem" } }
+  /v1/search:
+    post:
+      summary: >-
+        Search what I may already see (owner 2026-12-31): posts and replies, my connections and circles, my chats, and my own Shelf,
+        Rolodex, to-dos and feeds. Never anyone I'm not connected with. Every word must be there, whatever its case or accents.
+        A POST so that the words are in no address. 60 a minute. Errors invalid_query (2 to 100 characters, at most 8 words),
+        invalid_tab, invalid_cursor (400), rate_limited (429)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [q]
+              properties:
+                q: { type: string }
+                tab: { $ref: "#/components/schemas/SearchTab" }
+                filter: { type: string, description: "One of the tab's filters, as an answer gave them" }
+                cursor: { type: string, description: "A section's next; only with tab" }
+      responses:
+        "200":
+          description: "Without tab, the first 3 of each kind; with one, that tab's section, 20 at a time"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sections]
+                properties:
+                  sections: { type: array, items: { $ref: "#/components/schemas/SearchSection" } }
+        "400": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /v1/todos:
     get:
       summary: My to-do lists (in my order; General is made on first use) and my open to-dos (by list, then my order)
@@ -2504,6 +2535,34 @@ components:
           schema: { type: array, items: { $ref: "#/components/schemas/Post" } }
   schemas:
     Id: { type: string, format: uuid }
+    SearchTab: { type: string, enum: [posts, people, messages, shelf, rolodex, todos, feeds] }
+    SearchSection:
+      type: object
+      required: [tab, hits, countMore, failed]
+      properties:
+        tab: { $ref: "#/components/schemas/SearchTab" }
+        hits: { type: array, items: { $ref: "#/components/schemas/SearchHit" } }
+        next: { type: [string, "null"], description: "Asks for more; null when that's all" }
+        count: { type: [integer, "null"], description: "How many I may see, up to 100 (a tab's first page only)" }
+        countMore: { type: boolean, description: There are more than count }
+        filters: { type: [array, "null"], items: { type: string }, description: "The filters there are results for (a tab's first page only)" }
+        failed: { type: boolean, description: This kind couldn't be searched just now }
+    SearchHit:
+      type: object
+      required: [type, id]
+      properties:
+        type: { type: string, enum: [post, reply, person, circle, chat, message, shelf, contact, list, todo, source, article] }
+        id: { type: string }
+        title: { type: [string, "null"] }
+        text: { type: [string, "null"], description: Its words around the match }
+        person: { oneOf: [{ $ref: "#/components/schemas/Person" }, { type: "null" }] }
+        image: { type: [string, "null"], description: A signed link or Circlo path }
+        detail: { type: [string, "null"], description: "A chat's, list's or feed's name, a Shelf item's byline, a @username, a date's label" }
+        at: { type: [string, "null"], format: date-time }
+        parentId: { type: [string, "null"], description: "What it's opened in: a reply's post, a message's chat, a to-do's list, an article's feed" }
+        seq: { type: [integer, "null"], description: A message's place in its chat }
+        kind: { type: [string, "null"], description: A Shelf item's kind }
+        done: { type: [boolean, "null"], description: A to-do that's ticked }
     TodoList:
       type: object
       required: [listId, name, general]

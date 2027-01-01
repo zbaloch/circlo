@@ -197,7 +197,7 @@ public class ShelfItems {
     }
 
     /** Leaves out of a Shelf list the kinds and states the calling app doesn't know (`i` is shelf_items). */
-    private static String knownKinds() {
+    public static String knownKinds() {
         return (ClientFeatures.has("things") ? "" : " AND i.kind <> 'thing'") + (ClientFeatures.has("dropped") ? "" : " AND i.state <> 'dropped'")
                 + (ClientFeatures.has("bookmarks") ? "" : " AND i.kind <> 'bookmark'");
     }

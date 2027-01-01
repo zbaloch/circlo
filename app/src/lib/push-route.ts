@@ -25,7 +25,7 @@ export function pushRoute(data: Record<string, unknown> | null | undefined, chat
   const type = data?.type;
   if (type === 'reply' && str('postId') && str('replyId')) return { pathname: '/post/[id]', params: { id: str('postId')!, reply: str('replyId')! } };
   if (type === 'message' && chat && str('chatId')) return { pathname: '/chat/[id]', params: { id: str('chatId')! } };
-  if (type === 'request') return { pathname: '/search', params: { section: 'friends' } };
+  if (type === 'request') return { pathname: '/people', params: { section: 'friends' } };
   // A Rolodex reminder (scheduled on this phone): that person's page.
   if (type === 'people' && str('contactId')) return { pathname: '/rolodex/[id]', params: { id: str('contactId')! } };
   // Security alerts (new sign-in, password changed, a device signed out): the timeline, which shows a new sign-in in full.
