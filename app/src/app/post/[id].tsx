@@ -12,6 +12,7 @@ import { ReplyBox } from '@/components/reply-box';
 import { Icon } from '@/components/ui/icon';
 import { PostDetail } from '@/components/post-card';
 import { loadAddressBook, type AddressBook } from '@/lib/addressbook';
+import { copyAction } from '@/lib/copy';
 import { putPost, usePost } from '@/lib/feed-store';
 import { fetchPost } from '@/lib/posts';
 import { useSession } from '@/lib/session';
@@ -210,6 +211,7 @@ export default function ThreadScreen() {
   const replyMenu = (r: Reply) => {
     const name = r.authorName;
     const options = [
+      ...copyAction(r.text),
       ...(r.mine ? [{ text: 'Edit reply', onPress: () => startEditing(r) }] : []),
       ...(r.mine || post.mine ? [{ text: 'Delete reply', style: 'destructive' as const, onPress: () => removeReply(r) }] : []),
       ...(!r.mine

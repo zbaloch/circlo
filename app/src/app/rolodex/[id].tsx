@@ -14,6 +14,7 @@ import { ChoiceChips } from '@/components/sheet';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Text, TextInput } from '@/components/ui/text';
+import { copyAction } from '@/lib/copy';
 import { showAlert } from '@/lib/dialog';
 import { CHAT_ENABLED } from '@/lib/features';
 import { startChat } from '@/lib/messaging';
@@ -190,6 +191,13 @@ function Person({ entry }: { entry: Contact }) {
     }
   };
 
+  // A note's long press: copy it, or delete it after asking.
+  const noteMenu = (n: ContactNote) =>
+    showAlert(n.caughtUp ? 'Catch-up' : 'Note', undefined, [
+      ...copyAction(n.body),
+      { text: n.caughtUp ? 'Delete catch-up' : 'Delete note', style: 'destructive', onPress: () => remove(n) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   const remove = (n: ContactNote) =>
     showAlert(n.caughtUp ? 'Delete this catch-up?' : 'Delete this note?', undefined, [
       { text: 'Cancel', style: 'cancel' },
@@ -331,8 +339,8 @@ function Person({ entry }: { entry: Contact }) {
         renderItem={({ item: n }) => (
           <Pressable
             accessibilityRole="text"
-            accessibilityHint="Long press to delete"
-            onLongPress={() => remove(n)}
+            accessibilityHint="Long press to copy or delete"
+            onLongPress={() => noteMenu(n)}
             delayLongPress={300}
             className="mx-5 mb-3 gap-1 rounded-2xl bg-surface-raised px-4 py-3 active:opacity-80 dark:bg-surface-raised-dark">
             <Text className="text-sm text-muted dark:text-muted-dark">

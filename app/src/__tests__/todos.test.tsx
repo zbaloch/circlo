@@ -296,9 +296,11 @@ describe('A to-do', () => {
     expect(screen.getByLabelText('New note').props.value).toBe('');
   });
 
-  it('a long press deletes a note', async () => {
+  it('a long press offers copying a note or deleting it, after asking', async () => {
     await render(<TodoScreen />);
     await fireEvent(await screen.findByText(/Flights look cheaper/), 'longPress');
+    expect(mockAlert.mock.calls[0][0]).toBe('Note');
+    expect(mockAlert.mock.calls[0][2]?.map((b) => b.text)).toEqual(['Copy text', 'Delete note', 'Cancel']);
     expect(mockAlert).toHaveBeenCalledWith('Delete this note?', undefined, expect.anything());
     await waitFor(() => expect(mockDeleteNote).toHaveBeenCalledWith('t1', 'n1'));
     expect(screen.queryByText(/Flights look cheaper/)).toBeNull();

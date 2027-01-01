@@ -245,7 +245,7 @@ export function ProfileFeed({
                 </Text>
               ) : null}
               {bio ? (
-                <ContentText text={bio} className="text-base text-ink dark:text-ink-dark" />
+                <ContentText text={bio} selectable className="text-base text-ink dark:text-ink-dark" />
               ) : null}
               {friendCount !== undefined ? (
                 <Text className="text-muted dark:text-muted-dark">

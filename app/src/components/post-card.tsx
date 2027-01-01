@@ -80,8 +80,8 @@ function Action({ icon, label, count, active, onPress }: { icon: IconName; label
 
 /** Post card (PLAN.md 2A). No repost action, deliberately: resharing would leak a post beyond its circle. */
 /** Post text: each paragraph in its own direction and its script's font (ContentText), with tappable links. */
-export function PostText({ text, className }: { text: string; className: string }) {
-  return <ContentText text={text} className={className} />;
+export function PostText({ text, className, selectable }: { text: string; className: string; selectable?: boolean }) {
+  return <ContentText text={text} className={className} selectable={selectable} />;
 }
 
 /** The thread's main post, X style: author row, full-width text and media, the full time, then actions. */
@@ -106,7 +106,7 @@ export function PostDetail({ post, name, handle, avatarUrl, audience, onReply, o
           </Pressable>
         ) : null}
       </View>
-      {post.text ? <PostText text={post.text} className="text-[17px] leading-6 text-ink dark:text-ink-dark" /> : null}
+      {post.text ? <PostText text={post.text} selectable className="text-[17px] leading-6 text-ink dark:text-ink-dark" /> : null}
       {post.shelf ? <ShelfPostCard card={post.shelf} /> : null}
       {post.media.length ? <MediaGrid media={post.media} onPress={onMediaPress} /> : null}
       <View className="flex-row flex-wrap items-center gap-2">

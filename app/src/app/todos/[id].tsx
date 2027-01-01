@@ -12,6 +12,7 @@ import { ChoiceChips } from '@/components/todo-ui';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Text, TextInput } from '@/components/ui/text';
+import { copyAction } from '@/lib/copy';
 import { showAlert } from '@/lib/dialog';
 import { showToast } from '@/lib/toast';
 import { addNote, deleteNote, loadNotes, type Todo, type TodoNote } from '@/lib/todos';
@@ -150,6 +151,13 @@ function Editor({ todo }: { todo: Todo }) {
     }
   };
 
+  // A note's long press: copy it, or delete it after asking.
+  const noteMenu = (n: TodoNote) =>
+    showAlert('Note', undefined, [
+      ...copyAction(n.body),
+      { text: 'Delete note', style: 'destructive', onPress: () => remove(n) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   const remove = (n: TodoNote) =>
     showAlert('Delete this note?', undefined, [
       { text: 'Cancel', style: 'cancel' },
@@ -220,8 +228,8 @@ function Editor({ todo }: { todo: Todo }) {
         renderItem={({ item: n }) => (
           <Pressable
             accessibilityRole="text"
-            accessibilityHint="Long press to delete"
-            onLongPress={() => remove(n)}
+            accessibilityHint="Long press to copy or delete"
+            onLongPress={() => noteMenu(n)}
             delayLongPress={300}
             className="mx-5 mb-3 rounded-2xl bg-surface-raised px-4 py-3 active:opacity-80 dark:bg-surface-raised-dark">
             <ContentText text={n.body} className="text-base leading-6 text-ink dark:text-ink-dark" />

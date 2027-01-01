@@ -8,6 +8,7 @@ import { showToast } from '@/lib/toast';
 import { CHAT_ENABLED } from '@/lib/features';
 
 import { type AddressBook } from '@/lib/addressbook';
+import { copyAction } from '@/lib/copy';
 import { audienceLabel } from '@/lib/circles';
 import { getPost, openViewer, putPost, removePost } from '@/lib/feed-store';
 import type { StoredAccount } from '@/lib/keystore';
@@ -67,8 +68,9 @@ export function usePostActions(account: StoredAccount | null, book: AddressBook 
   const more = (post: FeedPost) => {
     if (!account) return;
     if (!post.mine) {
-      // Blocking lives on the person's profile; a post only offers reporting.
+      // Blocking lives on the person's profile; a post offers copying and reporting.
       showAlert('Post options', undefined, [
+        ...copyAction(post.text),
         { text: 'Report post', style: 'destructive', onPress: () => router.push({ pathname: '/report/[id]', params: { id: post.postId } }) },
         { text: 'Cancel', style: 'cancel' },
       ]);
@@ -90,6 +92,7 @@ export function usePostActions(account: StoredAccount | null, book: AddressBook 
         },
       ]);
     showAlert('Your post', undefined, [
+      ...copyAction(post.text),
       { text: 'Edit post', onPress: () => setRewriting(post) },
       ...(book ? [{ text: 'Change who can see this', onPress: () => setEditing(post) }] : []),
       { text: 'Delete post', style: 'destructive' as const, onPress: confirmDelete },

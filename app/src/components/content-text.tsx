@@ -25,12 +25,14 @@ function openUrl(url: string) {
  * Links are tappable and underlined, in the brand colour, or in `linkClassName` where the background is the brand colour
  * (my own chat bubbles: owner 2026-12-02, the links there were invisible).
  */
-export function ContentText({ text, className, links = true, numberOfLines, linkClassName = 'text-primary dark:text-primary-dark' }: {
+export function ContentText({ text, className, links = true, numberOfLines, linkClassName = 'text-primary dark:text-primary-dark', selectable }: {
   text: string;
   className: string;
   links?: boolean;
   numberOfLines?: number;
   linkClassName?: string;
+  /** Press and hold selects it on phones (an iPhone offers Copy for the paragraph). Not inside something with its own long press. */
+  selectable?: boolean;
 }) {
   const parts = runs(text);
   // A paragraph ending in a blank line keeps it: a trailing line break alone draws nothing, so add a zero-width space.
@@ -50,7 +52,7 @@ export function ContentText({ text, className, links = true, numberOfLines, link
   };
   if (parts.length === 1) {
     return (
-      <Text numberOfLines={numberOfLines} system={parts[0].system} className={runClass(className, parts[0])}>
+      <Text selectable={selectable} numberOfLines={numberOfLines} system={parts[0].system} className={runClass(className, parts[0])}>
         {body(parts[0].text)}
       </Text>
     );
@@ -58,7 +60,7 @@ export function ContentText({ text, className, links = true, numberOfLines, link
   return (
     <View>
       {parts.map((run, i) => (
-        <Text key={i} system={run.system} className={runClass(className, run)}>
+        <Text key={i} selectable={selectable} system={run.system} className={runClass(className, run)}>
           {body(run.text)}
         </Text>
       ))}
